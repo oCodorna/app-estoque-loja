@@ -64,15 +64,17 @@ GitHub Actions com `windows-latest`, se este método quebrar ou para testar em W
 autorização para enviar o código; os minutos de Windows custam mais que os de Linux.
 
 ## Comprovado
-- **No pacote 0.1.0** (111,7 MB), pelo `verificar.js`: programa e SQLite de Windows 64 bits, Electron 45.8.2, identidade certa e só build
+- **No pacote 1.0.0** (111,8 MB), pelo `verificar.js`: programa e SQLite de Windows 64 bits, Electron 45.8.2, identidade certa e só build
   mais dependências de execução. Sem testes, mapas, ferramentas, dados fictícios ou banco.
-- **No Wine**, pelo `testar-wine.mjs`: instalar com atalhos; criar o banco com as migrações; gravar e ver na tela; segunda abertura sai
-  sozinha; cópia do dia e de fechamento; atualizar para a 99.0.0 com os dados intactos, a migração aplicada e a cópia de antes dela
+- **No Wine**, pelo `testar-wine.mjs`: instalar com atalhos; criar o banco; cadastrar, vender e ver na tela; segunda abertura sai
+  sozinha; PDF de comprovante, etiqueta e relatório; Excel de relatório e modelo; cópia do dia, de fechamento e manual em pasta à
+  parte, e restauração dela; atualizar da 0.1.0 para a 1.0.0 com os dados intactos, as migrações aplicadas e a cópia de antes delas
   íntegra; desinstalar sem perder dados nem cópias. Nada é gravado na pasta do programa.
 - **No Linux**, pelo `npm run janela`: janela visível, menu, cadastro, restauração de cópia e campo de data em dia/mês/ano com o sistema
   em inglês.
 
 ## Não verificado
 - Windows de verdade: janela visível, instalação, tela do SmartScreen, antivírus, impressão, leitor de código de barras.
+- As janelas do Windows de escolher, salvar e abrir arquivo (simuladas no teste).
 - As telas do próprio instalador (no Wine ele rodou em modo silencioso) e atualizar com o programa aberto.
 - A caixa de areia do Chromium: no Wine o programa abriu com `--no-sandbox`.
