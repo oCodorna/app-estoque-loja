@@ -128,6 +128,12 @@ export function CampoBusca<T>({
                 e.preventDefault();
                 // Lê do campo, não do estado: o leitor digita mais rápido do que a tela se redesenha.
                 const codigo = e.currentTarget.value.trim();
+                // Lista já na tela para este mesmo texto (referência só de números): vale a linha escolhida.
+                const item = itens && buscado.current === e.currentTarget.value ? itens[ativo] : undefined;
+                if (item !== undefined) {
+                  escolher(item);
+                  return;
+                }
                 if (aoLerCodigo && CODIGO.test(codigo)) {
                   fechar();
                   setTexto('');
@@ -135,9 +141,7 @@ export function CampoBusca<T>({
                   aoLerCodigo(codigo);
                   return;
                 }
-                const item = itens && buscado.current === texto ? itens[ativo] : undefined;
-                if (item !== undefined) escolher(item);
-                else void procurar(texto, true);
+                void procurar(e.currentTarget.value, true);
               }
             }}
           />

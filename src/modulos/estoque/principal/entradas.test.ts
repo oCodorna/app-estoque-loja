@@ -125,6 +125,20 @@ describe('entrada de mercadoria', () => {
       cancelarEntrada(ctx, id, 'Erro');
     }).toThrow(/já tem conta paga/);
   });
+
+  it('não cancela com a conta paga só em parte', () => {
+    const id = concluirEntrada(ctx, dados({ freteCentavos: 0, descontoCentavos: 0, parcelas: [{ vencimento: '2027-01-22', valorCentavos: 18300 }] }));
+    comCaixaAberto(ctx);
+    registrarPagamento(ctx, {
+      documento: { tipo: 'conta_pagar', id: lerEntrada(ctx, id).contas[0]?.id ?? 0 },
+      forma: 'boleto',
+      valorCentavos: -4000,
+    });
+    expect(() => {
+      cancelarEntrada(ctx, id, 'Erro');
+    }).toThrow(/Desfaça o pagamento/);
+    expect(lerEntrada(ctx, id).status).toBe('confirmada');
+  });
 });
 
 describe('ajustes', () => {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { formatarMomento } from '../../../compartilhado/datas';
-import { lerDinheiro } from '../../../compartilhado/dinheiro';
+import { formatarDinheiro, lerDinheiro } from '../../../compartilhado/dinheiro';
 import { normalizar } from '../../../compartilhado/texto';
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
@@ -144,14 +144,24 @@ function chaveNaLista(l: Lida, lista: Lista): string {
   return normalizar(l.celulas[lista] ?? '');
 }
 
-function acharProdutos(ctx: Contexto): (l: Lida) => number | null {
-  const porReferencia = new Map<string, number>();
-  const porNome = new Map<string, number>();
-  for (const p of ctx.banco.todos<{ id: number; nome: string; referencia: string | null; marca: string | null }>(
-    'SELECT p.id, p.nome, p.referencia, m.nome AS marca FROM produtos p LEFT JOIN marcas m ON m.id = p.marca_id ORDER BY p.id DESC',
+interface Cadastrado {
+  id: number;
+  nome: string;
+  referencia: string | null;
+  marca: string | null;
+  preco: number;
+  promocional: number | null;
+}
+
+function acharProdutos(ctx: Contexto): (l: Lida) => Cadastrado | null {
+  const porReferencia = new Map<string, Cadastrado>();
+  const porNome = new Map<string, Cadastrado>();
+  for (const p of ctx.banco.todos<Cadastrado>(
+    `SELECT p.id, p.nome, p.referencia, m.nome AS marca, p.preco_centavos AS preco, p.preco_promocional_centavos AS promocional
+     FROM produtos p LEFT JOIN marcas m ON m.id = p.marca_id ORDER BY p.id DESC`,
   )) {
-    if (p.referencia) porReferencia.set(normalizar(p.referencia), p.id);
-    porNome.set(`nome ${normalizar(p.nome)}|${normalizar(p.marca ?? '')}`, p.id);
+    if (p.referencia) porReferencia.set(normalizar(p.referencia), p);
+    porNome.set(`nome ${normalizar(p.nome)}|${normalizar(p.marca ?? '')}`, p);
   }
   return (l) =>
     l.celulas.referencia ? (porReferencia.get(normalizar(l.celulas.referencia)) ?? null) : (porNome.get(l.chaveProduto) ?? null);
@@ -164,7 +174,15 @@ function cruzar(ctx: Contexto, linhas: Lida[], ids: Ids, pularExistentes: boolea
   const codigos = new Map<string, number>();
   const nomes = new Map<string, Lida>();
   for (const l of linhas) {
-    l.produtoId = achar(l);
+    const cadastrado = achar(l);
+    l.produtoId = cadastrado?.id ?? null;
+    // Só acontece quando a planilha tem referência: sem ela, a procura é pelo próprio nome.
+    const outroProduto = cadastrado !== null && normalizar(cadastrado.nome) !== normalizar(l.produto);
+    if (outroProduto && l.produto) {
+      l.erros.push(
+        `A referência "${l.celulas.referencia ?? ''}" já é do produto "${cadastrado.nome}". Se for ele, escreva o mesmo nome na planilha; se não, troque a referência.`,
+      );
+    }
     const primeira = nomes.get(l.chaveProduto);
     if (!primeira) nomes.set(l.chaveProduto, l);
     else if (normalizar(primeira.produto) !== normalizar(l.produto)) {
@@ -174,8 +192,9 @@ function cruzar(ctx: Contexto, linhas: Lida[], ids: Ids, pularExistentes: boolea
     const corId = ids.cor.get(l.chaveCor);
     const existente =
       l.produtoId !== null && tamanhoId !== undefined && corId !== undefined
-        ? ctx.banco.um<{ id: number; codigo: string; movimentada: number }>(
-            `SELECT id, codigo_barras AS codigo, EXISTS (SELECT 1 FROM movimentacoes m WHERE m.variacao_id = variacoes.id) AS movimentada
+        ? ctx.banco.um<{ id: number; codigo: string; preco: number; movimentada: number }>(
+            `SELECT id, codigo_barras AS codigo, COALESCE(preco_centavos, ${cadastrado?.preco ?? 0}) AS preco,
+               EXISTS (SELECT 1 FROM movimentacoes m WHERE m.variacao_id = variacoes.id) AS movimentada
              FROM variacoes WHERE produto_id = ? AND tamanho_id = ? AND cor_id = ?`,
             [l.produtoId, tamanhoId, corId],
           )
@@ -185,7 +204,7 @@ function cruzar(ctx: Contexto, linhas: Lida[], ids: Ids, pularExistentes: boolea
     const repetida = vistas.get(chave);
     if (repetida !== undefined) l.erros.push(`Mesma peça, tamanho e cor da linha ${repetida}. Junte as duas em uma linha só.`);
     else vistas.set(chave, l.numero);
-    if (existente?.movimentada) {
+    if (existente?.movimentada && !outroProduto) {
       if (pularExistentes) {
         l.pulada = true;
         l.erros = [];
@@ -193,6 +212,13 @@ function cruzar(ctx: Contexto, linhas: Lida[], ids: Ids, pularExistentes: boolea
         continue;
       }
       l.erros.push('Esta peça já tem estoque no programa. Para somar mais peças, use Entrada de mercadoria.');
+    }
+    if (existente && !outroProduto && l.precoCentavos > 0 && existente.preco !== l.precoCentavos) {
+      l.avisos.push(`O preço desta peça muda de ${formatarDinheiro(existente.preco)} para ${formatarDinheiro(l.precoCentavos)}.`);
+    }
+    const promocional = cadastrado?.promocional ?? null;
+    if (promocional !== null && !outroProduto && promocional < l.precoCentavos) {
+      l.avisos.push(`O produto está em promoção: continua saindo por ${formatarDinheiro(promocional)}.`);
     }
     if (l.codigo) {
       const mesmaPlanilha = codigos.get(l.codigo);
@@ -320,13 +346,17 @@ function importarProduto(ctx: Contexto, grupo: Lida[], ids: Ids, nomeArquivo: st
     [produtoId],
   );
   for (const l of grupo) {
+    const precoProprio = l.precoCentavos === base?.preco ? null : l.precoCentavos;
+    if (l.variacaoId !== null) {
+      ctx.banco.executar('UPDATE variacoes SET preco_centavos = ? WHERE id = ?', [precoProprio, l.variacaoId]);
+    }
     const variacaoId =
       l.variacaoId ??
       criarVariacao(ctx, produtoId, {
         tamanhoId: ids.tamanho.get(l.chaveTamanho) ?? 1,
         corId: ids.cor.get(l.chaveCor) ?? 1,
         codigoBarras: l.codigo,
-        precoCentavos: l.precoCentavos === base?.preco ? null : l.precoCentavos,
+        precoCentavos: precoProprio,
         estoqueMinimo: l.minimo === null || l.minimo === base?.minimo ? null : l.minimo,
       });
     // Peça que estava desativada volta, senão o estoque entraria escondido.
@@ -348,4 +378,16 @@ function importarProduto(ctx: Contexto, grupo: Lida[], ids: Ids, nomeArquivo: st
     }
   }
   ctx.banco.executar('UPDATE produtos SET ativo = 1 WHERE id = ? AND ativo = 0', [produtoId]);
+  juntarPrecos(ctx, produtoId);
+}
+
+/** Grade toda com o mesmo preço próprio: ele vira o do produto, que é o que o cadastro mostra. */
+function juntarPrecos(ctx: Contexto, produtoId: number): void {
+  const mudou = ctx.banco.executar(
+    `UPDATE produtos SET atualizado_em = :agora, preco_centavos = (SELECT MIN(preco_centavos) FROM variacoes WHERE produto_id = :id AND ativo)
+     WHERE id = :id AND (SELECT COUNT(*) = COUNT(preco_centavos) AND COUNT(DISTINCT preco_centavos) = 1
+         AND MIN(preco_centavos) > COALESCE(produtos.preco_promocional_centavos, 0) FROM variacoes WHERE produto_id = :id AND ativo)`,
+    { id: produtoId, agora: ctx.agora() },
+  );
+  if (mudou.alteradas > 0) ctx.banco.executar('UPDATE variacoes SET preco_centavos = NULL WHERE produto_id = ? AND ativo', [produtoId]);
 }

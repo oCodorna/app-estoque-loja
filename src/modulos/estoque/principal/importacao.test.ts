@@ -2,10 +2,10 @@ import writeXlsxFile from 'write-excel-file/node';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { criarContextoTeste, type ContextoTeste } from '../../../../testes/apoio';
 import { conferirSaldos } from '../../../principal/nucleo/estoque';
-import type { PedidoImportacao, PlanilhaLida } from '../contrato';
+import type { PedidoImportacao, PlanilhaLida, ProdutoParaSalvar } from '../contrato';
 import { aplicarImportacao, previaImportacao } from './importacao';
 import { decodificarTexto, gerarModeloPlanilha, lerPlanilha } from './planilha';
-import { lerProduto, listarProdutos } from './produtos';
+import { lerProduto, listarProdutos, salvarProduto } from './produtos';
 
 let ctx: ContextoTeste;
 beforeEach(() => {
@@ -59,6 +59,18 @@ describe('leitura', () => {
   it('o modelo para baixar é lido pelo próprio programa', async () => {
     const modelo = await gerarModeloPlanilha();
     await expect(lerPlanilha('modelo.xlsx', modelo)).rejects.toThrow(/só tem os títulos/);
+  });
+
+  it('recusa planilha pequena que se expande demais, sem abrir', async () => {
+    const titulos = [{ value: 'Produto' }, { value: 'Preço' }];
+    const excel = (linhas: ({ value: string } | null)[][]) => writeXlsxFile([{ data: linhas, sheet: 'P' }]).toBuffer();
+    const vazias = (n: number) => Array.from({ length: n }, () => []);
+    const larga = await excel([titulos, [...Array<null>(300).fill(null), { value: 'x' }]]);
+    await expect(lerPlanilha('x.xlsx', larga)).rejects.toThrow(/KO2.*200 colunas/);
+    const comprida = await excel([titulos, ...vazias(100_000), [{ value: 'x' }]]);
+    await expect(lerPlanilha('x.xlsx', comprida)).rejects.toThrow(/A100002.*100\.000 linhas/);
+    await expect(lerPlanilha('x.csv', texto(`Produto;Preço\n${';\n'.repeat(100_001)}`))).rejects.toThrow(/100\.000 linhas/);
+    await expect(lerPlanilha('x.csv', texto(`Produto;Preço\n${';'.repeat(300)}`))).rejects.toThrow(/200 colunas/);
   });
 
   it('explica quando o arquivo não serve', async () => {
@@ -150,5 +162,50 @@ C2;;M;1;10,00;ABC`);
     const [blusa, ...resto] = listarProdutos(ctx, {});
     expect(resto).toEqual([]);
     expect(blusa).toMatchObject({ variacoes: 2, disponivel: 3, precoMinCentavos: 1000, precoMaxCentavos: 1200 });
+  });
+
+  const cadastrar = (partes: Partial<ProdutoParaSalvar> = {}) =>
+    salvarProduto(ctx, {
+      nome: 'Camiseta',
+      referencia: '100',
+      custoCentavos: 2000,
+      precoCentavos: 5000,
+      estoqueMinimo: 0,
+      variacoes: [{ corId: 1, tamanhoId: 1 }],
+      ...partes,
+    });
+
+  it('referência que já é de outro produto é erro, mesmo deixando de fora as que têm estoque', async () => {
+    cadastrar();
+    const CAMISETA = 'Produto;Referência;Preço;Quantidade;Custo\ncamiseta;100;50,00;1;20';
+    const VESTIDO = 'Produto;Referência;Preço;Quantidade;Custo\nVestido longo;100;199,00;4;80';
+    expect(previaImportacao(ctx, await csv(VESTIDO)).linhas[0]?.erros).toEqual([
+      expect.stringContaining('A referência "100" já é do produto "Camiseta"'),
+    ]);
+    const vestido = await csv(VESTIDO);
+    expect(() => aplicarImportacao(ctx, vestido)).toThrow(/Camiseta/);
+
+    aplicarImportacao(ctx, await csv(CAMISETA));
+    const pulando = previaImportacao(ctx, { ...vestido, pularExistentes: true });
+    expect(pulando).toMatchObject({ comErro: 1, linhas: [{ pulada: false }] });
+  });
+
+  it('usa o preço da planilha na peça já cadastrada, e avisa na conferência', async () => {
+    const id = cadastrar({ referencia: null, variacoes: [{ corId: 1, tamanhoId: 3 }, { corId: 1, tamanhoId: 4 }] });
+    const so = await csv('Produto;Tamanho;Preço;Quantidade;Custo\nCamiseta;P;79,90;4;20');
+    expect(previaImportacao(ctx, so).linhas[0]?.avisos).toEqual([expect.stringMatching(/preço .*50,00.* para .*79,90/)]);
+    aplicarImportacao(ctx, so);
+    expect(lerProduto(ctx, id)).toMatchObject({ precoCentavos: 5000, variacoes: [{ precoAtualCentavos: 7990 }, { precoAtualCentavos: 5000 }] });
+    // A grade toda com o mesmo preço: ele passa a ser o do produto.
+    aplicarImportacao(ctx, await csv('Produto;Tamanho;Preço;Quantidade;Custo\nCamiseta;M;79,90;4;20'));
+    expect(lerProduto(ctx, id)).toMatchObject({ precoCentavos: 7990, variacoes: [{ precoCentavos: null }, { precoCentavos: null }] });
+  });
+
+  it('avisa quando a promoção continua valendo no lugar do preço da planilha', async () => {
+    const id = cadastrar({ precoPromocionalCentavos: 4000 });
+    const p = await csv('Produto;Referência;Preço;Quantidade;Custo\nCamiseta;100;50,00;4;20');
+    expect(previaImportacao(ctx, p).linhas[0]?.avisos).toEqual([expect.stringMatching(/promoção.*40,00/)]);
+    aplicarImportacao(ctx, p);
+    expect(lerProduto(ctx, id).variacoes[0]?.precoAtualCentavos).toBe(4000);
   });
 });

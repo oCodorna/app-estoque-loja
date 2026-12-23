@@ -16,8 +16,11 @@ import {
   Pagina,
   SeletorGrade,
   chaveGrade,
+  codigoDesconhecido,
+  codigoRepetido,
   useAvisos,
   useConfirmar,
+  useFilaDeLeitura,
   type ValoresGrade,
 } from '../../../tela/componentes';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
@@ -131,7 +134,13 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
   // Saiu da tela sem concluir nem guardar: guarda sozinho, para ninguém perder meia hora de digitação.
   const aoSair = useRef<EntradaParaSalvar | null>(null);
   const [mexeu, setMexeu] = useState(false);
+  /** Já está sendo gravada ou apagada: não grava de novo, nem no segundo clique nem ao sair da tela. */
   const encerrada = useRef(false);
+  const [ocupado, setOcupado] = useState(false);
+  const encerrar = (sim: boolean) => {
+    encerrada.current = sim;
+    setOcupado(sim);
+  };
   useEffect(() => {
     aoSair.current = mexeu && dados.itens.length > 0 ? dados : null;
   });
@@ -177,14 +186,29 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     }
   };
 
+  const lerCodigo = useFilaDeLeitura(async (codigo) => {
+    const peca = await chamar('comum.pecas.porCodigo', { codigo });
+    if (peca) {
+      await acrescentar(peca.produtoId, celula(peca));
+      return null;
+    }
+    // Referência só de números também é digitada aqui.
+    const [achado, outro] = (await chamar('estoque.produtos.listar', { texto: codigo })).filter((p) => p.referencia === codigo);
+    if (!achado) return codigoDesconhecido(codigo);
+    if (outro) return codigoRepetido(codigo);
+    await acrescentar(achado.id, null);
+    return null;
+  });
+
   const guardar = async () => {
+    if (encerrada.current) return;
+    encerrar(true);
     try {
-      encerrada.current = true;
       const id = await chamar('estoque.entradas.guardarRascunho', dados);
       avisos.sucesso(`Entrada nº ${id} guardada. Ela fica no alto da lista até você terminar.`);
       void navegar('/estoque/entradas');
     } catch (erro) {
-      encerrada.current = false;
+      encerrar(false);
       avisos.erro(erro);
     }
   };
@@ -195,14 +219,14 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       confirmar: 'Apagar',
       perigo: true,
     });
-    if (!sim) return;
+    if (!sim || encerrada.current) return;
+    encerrar(true);
     try {
-      encerrada.current = true;
       await chamar('estoque.entradas.apagarRascunho', { id });
       avisos.sucesso('Entrada apagada.');
       void navegar('/estoque/entradas');
     } catch (erro) {
-      encerrada.current = false;
+      encerrar(false);
       avisos.erro(erro);
     }
   };
@@ -224,8 +248,15 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       });
       if (!sim) return;
     }
-    const id = await chamar('estoque.entradas.concluir', { ...dados, parcelas: comContas ? parcelas : [] });
-    encerrada.current = true;
+    if (encerrada.current) return;
+    encerrar(true);
+    let id: number;
+    try {
+      id = await chamar('estoque.entradas.concluir', { ...dados, parcelas: comContas ? parcelas : [] });
+    } catch (erro) {
+      encerrar(false);
+      throw erro;
+    }
     avisos.sucesso(`Entrada nº ${id} concluída: ${pecas(quantidadeTotal)} no estoque.`);
     const etiquetas = await confirmar({
       titulo: 'Fazer as etiquetas agora?',
@@ -241,8 +272,12 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       titulo={rascunho ? `Entrada nº ${rascunho.id} (para terminar)` : 'Nova entrada de mercadoria'}
       acoes={
         <>
-          {rascunho && <Botao onClick={() => void apagar(rascunho.id)}>Apagar</Botao>}
-          <Botao onClick={() => void guardar()} disabled={itens.length === 0}>
+          {rascunho && (
+            <Botao disabled={ocupado} onClick={() => void apagar(rascunho.id)}>
+              Apagar
+            </Botao>
+          )}
+          <Botao onClick={() => void guardar()} disabled={ocupado || itens.length === 0}>
             Guardar para terminar depois
           </Botao>
         </>
@@ -314,6 +349,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                   const feito = a.tipo === 'peca' ? acrescentar(a.peca.produtoId, celula(a.peca)) : acrescentar(a.produto.id, null);
                   feito.catch(avisos.erro);
                 }}
+                aoLerCodigo={lerCodigo}
               />
             </div>
             <Botao

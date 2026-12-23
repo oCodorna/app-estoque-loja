@@ -126,6 +126,22 @@ describe('cadastro com grade', () => {
     expect(lerProduto(ctx, id)).toMatchObject({ custoCentavos: 3000, custosDiferentes: false });
   });
 
+  it('tamanho novo, ou que volta para a grade, fica com o custo que a tela mostra', () => {
+    const id = salvarProduto(ctx, dados({ variacoes: grade([PRETO], [P, G]) }));
+    const custos = () => lerProduto(ctx, id).variacoes.filter((v) => v.ativo).map((v) => v.custoAtualCentavos);
+    salvarProduto(ctx, { ...paraSalvar(ctx, id), variacoes: grade([PRETO], [P]) });
+    entrar(lerProduto(ctx, id).variacoes[0]?.id ?? 0, 1, 3500);
+    expect(lerProduto(ctx, id).custoCentavos).toBe(3500);
+    salvarProduto(ctx, { ...paraSalvar(ctx, id), variacoes: grade([PRETO], [P, M, G]) });
+    expect(custos()).toEqual([3500, 3500, 3500]);
+  });
+
+  it('promoção não encarece o tamanho que tem preço próprio menor', () => {
+    const variacoes = [{ corId: PRETO, tamanhoId: P, precoCentavos: 6000 }, { corId: PRETO, tamanhoId: M }];
+    const id = salvarProduto(ctx, dados({ precoCentavos: 10000, precoPromocionalCentavos: 8000, variacoes }));
+    expect(lerProduto(ctx, id).variacoes.map((v) => v.precoAtualCentavos)).toEqual([6000, 8000]);
+  });
+
   it('guarda, mantém e tira a foto', () => {
     const foto = `data:image/png;base64,${Buffer.from('imagem').toString('base64')}`;
     const id = salvarProduto(ctx, dados({ foto }));

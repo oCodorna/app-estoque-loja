@@ -139,6 +139,51 @@ it('sair no meio da entrada guarda para terminar depois', async () => {
   expect(await screen.findByLabelText('Azul, tamanho M')).toHaveProperty('value', '4');
 });
 
+/** Computador ocupado: cada resposta demora. */
+const demorar = (ms: number) => {
+  const { chamar } = window.loja;
+  window.loja.chamar = async (nome, entrada) => {
+    await new Promise((r) => setTimeout(r, ms));
+    return chamar(nome, entrada);
+  };
+};
+
+it('clique duplo em guardar cria uma entrada só', async () => {
+  const v = criarPeca(ctx, { nome: 'Calça' });
+  const u = abrir(`/estoque/entradas/nova?produto=${ctx.banco.valor<number>('SELECT produto_id FROM variacoes WHERE id = ?', [v])}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '4');
+  demorar(50);
+  await u.dblClick(await botao('Guardar para terminar depois'));
+  await screen.findByRole('heading', { name: 'Entrada de mercadoria' });
+  await new Promise((r) => setTimeout(r, 200));
+  expect(listarEntradas(ctx)).toHaveLength(1);
+});
+
+const CODIGO_SQL = 'SELECT codigo_barras FROM variacoes WHERE id = ?';
+it.each([
+  ['/estoque/entradas/nova', 'Procurar produto', () => screen.queryAllByLabelText('Azul, tamanho M')],
+  ['/estoque/ajustes', 'Procurar a peça', () => screen.queryAllByLabelText(/^Quant.*(Calça|Blusa)/)],
+  ['/estoque/etiquetas', 'Acrescentar peça', () => screen.queryAllByLabelText(/^(Quant|Etiq).*(Calça|Blusa)/)],
+])('%s: leituras seguidas com o computador lento entram todas', async (caminho, rotulo, campos) => {
+  const codigos = ['Calça', 'Blusa'].map((nome) => ctx.banco.valor<string>(CODIGO_SQL, [criarPeca(ctx, { nome, saldo: 5 })]));
+  const [calca = '', blusa = ''] = codigos;
+  const u = abrir(caminho);
+  await u.click(await screen.findByLabelText(rotulo));
+  demorar(300);
+  await u.keyboard(`${calca}{Enter}${blusa}{Enter}${calca}{Enter}`);
+  await waitFor(() => {
+    expect(campos().map((c) => (c as HTMLInputElement).value)).toEqual(['2', '1']);
+  });
+});
+
+it('código que não existe avisa e não atrapalha a leitura seguinte', async () => {
+  const calca = ctx.banco.valor<string>(CODIGO_SQL, [criarPeca(ctx, { nome: 'Calça', saldo: 5 })]);
+  const u = abrir('/estoque/ajustes');
+  await u.type(await screen.findByLabelText('Procurar a peça'), `9999999999999{Enter}${calca}{Enter}`);
+  expect(await screen.findByText(/9999999999999 não está cadastrado/)).toBeTruthy();
+  expect(await screen.findByLabelText(/^Quant.*Calça/)).toHaveProperty('value', '1');
+});
+
 it('ajuste pede motivo e explicação no campo, confirma e pode ser desfeito', async () => {
   const v = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
   const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [v]);

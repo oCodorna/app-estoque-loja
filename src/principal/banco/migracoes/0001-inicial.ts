@@ -546,7 +546,9 @@ SELECT
   p.categoria_id, p.marca_id, p.colecao_id, p.fornecedor_id,
   COALESCE(v.custo_centavos, p.custo_centavos) AS custo_centavos,
   COALESCE(v.preco_centavos, p.preco_centavos) AS preco_tabela_centavos,
-  COALESCE(p.preco_promocional_centavos, v.preco_centavos, p.preco_centavos) AS preco_centavos,
+  -- A promoção só vale para o tamanho que ela deixa mais barato.
+  MIN(COALESCE(v.preco_centavos, p.preco_centavos), COALESCE(p.preco_promocional_centavos, v.preco_centavos, p.preco_centavos))
+    AS preco_centavos,
   COALESCE(v.estoque_minimo, p.estoque_minimo) AS estoque_minimo,
   COALESCE(s.disponivel, 0) AS disponivel,
   COALESCE(s.condicional, 0) AS condicional,

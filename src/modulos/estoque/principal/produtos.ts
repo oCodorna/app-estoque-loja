@@ -264,7 +264,21 @@ function pecasDaVariacao(v: { disponivel: number; condicional: number }): string
   return partes.join(' e ');
 }
 
-function gravarVariacoes(ctx: Contexto, produtoId: number, novas: VariacaoParaSalvar[], existentes: Map<string, VariacaoCompleta>) {
+/** `custo`: o que a tela mostra para a grade toda; nulo se cada tamanho tem o seu. */
+function gravarVariacoes(
+  ctx: Contexto,
+  produtoId: number,
+  novas: VariacaoParaSalvar[],
+  existentes: Map<string, VariacaoCompleta>,
+  custo: number | null,
+) {
+  const usarCusto = (id: number) => {
+    if (custo === null) return;
+    ctx.banco.executar(
+      'UPDATE variacoes SET custo_centavos = NULLIF(?, (SELECT custo_centavos FROM produtos WHERE id = produto_id)) WHERE id = ?',
+      [custo, id],
+    );
+  };
   const pedidas = new Set(novas.map(celula));
   for (const [chave, v] of existentes) {
     if (pedidas.has(chave) || !v.ativo) continue;
@@ -287,7 +301,7 @@ function gravarVariacoes(ctx: Contexto, produtoId: number, novas: VariacaoParaSa
   for (const v of novas) {
     const atual = existentes.get(celula(v));
     if (!atual) {
-      criarVariacao(ctx, produtoId, v);
+      usarCusto(criarVariacao(ctx, produtoId, v));
       continue;
     }
     ctx.banco.executar('UPDATE variacoes SET codigo_barras = ?, preco_centavos = ?, estoque_minimo = ?, ativo = 1 WHERE id = ?', [
@@ -296,6 +310,7 @@ function gravarVariacoes(ctx: Contexto, produtoId: number, novas: VariacaoParaSa
       v.estoqueMinimo ?? null,
       atual.id,
     ]);
+    if (!atual.ativo) usarCusto(atual.id);
   }
 }
 
@@ -323,7 +338,7 @@ export function salvarProduto(ctx: Contexto, d: ProdutoParaSalvar): number {
     } else {
       id = criarProduto(ctx, d);
     }
-    gravarVariacoes(ctx, id, d.variacoes, existentes);
+    gravarVariacoes(ctx, id, d.variacoes, existentes, antes?.custosDiferentes ? null : d.custoCentavos);
     if (d.foto !== undefined) gravarFoto(ctx, id, d.foto);
     return id;
   });
