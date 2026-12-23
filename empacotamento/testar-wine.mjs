@@ -39,7 +39,7 @@ for (const s of ['system32', 'syswow64']) rmSync(join(prefixo, `drive_c/windows/
 
 const tela = await abrirTelaVirtual();
 const env = {
-  ...process.env, DISPLAY: tela.display, WINEPREFIX: prefixo, WINEDEBUG: '-all',
+  ...process.env, LANG: 'en_US.UTF-8', LANGUAGE: '', LC_ALL: '', DISPLAY: tela.display, WINEPREFIX: prefixo, WINEDEBUG: '-all',
   WINEDLLOVERRIDES: 'winemenubuilder.exe=d;mscoree=d;mshtml=d;powershell.exe=d',
   LD_LIBRARY_PATH: `${join(lib, 'x86_64-linux-gnu/wine/x86_64-unix')}:${join(lib, 'x86_64-linux-gnu')}`,
 };
@@ -102,6 +102,19 @@ async function novaMarca(pagina, nome) {
   await pagina.keyboard.press('Enter');
   await pagina.getByRole('cell', { name: nome, exact: true }).waitFor();
 }
+async function digitarData(pagina) {
+  // 23122026 só é aceito se o campo estiver em dia/mês/ano.
+  await pagina.evaluate(() => {
+    const campo = Object.assign(document.createElement('input'), { type: 'date', id: 'prova-data' });
+    campo.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
+    document.body.append(campo);
+  });
+  await pagina.locator('#prova-data').click({ position: { x: 8, y: 8 } });
+  await pagina.keyboard.type('23122026');
+  const valor = await pagina.locator('#prova-data').inputValue();
+  await pagina.locator('#prova-data').evaluate((campo) => campo.remove());
+  return valor;
+}
 const versaoNaTela = (pagina) => pagina.evaluate(() => navigator.userAgent);
 
 try {
@@ -113,6 +126,8 @@ try {
 
   let app = await abrir();
   conferir(true, `a janela abriu (${(await versaoNaTela(app.pagina)).match(/Electron\/\S+/)?.[0]})`);
+  const idioma = await app.pagina.evaluate(() => navigator.language);
+  conferir(idioma === 'pt-BR' && (await digitarData(app.pagina)) === '2026-12-23', 'programa em pt-BR, campo de data em dia/mês/ano');
   await novaMarca(app.pagina, 'Marca da versão antiga');
   await app.foto('1-instalado');
   conferir(true, 'gravou uma marca pela tela');
