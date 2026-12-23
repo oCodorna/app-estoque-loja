@@ -139,6 +139,23 @@ it('sair no meio da entrada guarda para terminar depois', async () => {
   expect(await screen.findByLabelText('Azul, tamanho M')).toHaveProperty('value', '4');
 });
 
+it('ajuste pela metade continua como estava ao sair e voltar', async () => {
+  const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [criarPeca(ctx, { nome: 'Blusa', saldo: 3 })]);
+  const u = abrir('/estoque/ajustes');
+  await u.type(await screen.findByLabelText('Procurar a peça'), `${codigo}{Enter}`);
+  await screen.findByLabelText('Quantidade de Blusa Azul M');
+  await u.type(screen.getByLabelText('Explicação'), 'mancha');
+  cleanup();
+  ctx.banco.executar('UPDATE saldos SET disponivel = 2');
+  const volta = abrir('/estoque/ajustes');
+  expect(await screen.findByLabelText('Quantidade de Blusa Azul M')).toHaveProperty('value', '1');
+  expect(screen.getByLabelText('Explicação')).toHaveProperty('value', 'mancha');
+  expect(await screen.findByRole('cell', { name: '2' })).toBeTruthy(); // saldo de agora
+  await volta.click(await botao('Limpar'));
+  expect(screen.queryByLabelText('Quantidade de Blusa Azul M')).toBeNull();
+  expect(screen.getByLabelText('Explicação')).toHaveProperty('value', '');
+});
+
 it('ajuste pede motivo e explicação no campo, confirma e pode ser desfeito', async () => {
   const v = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
   const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [v]);
