@@ -29,7 +29,7 @@ Teclas: F2 peça, F3 quantidade, F4 cliente, F6 vendedor, F8 desconto, F9 recebe
 1. **Trocas e devoluções**: ache a venda original.
 2. Diga quantas peças voltaram. Marque **Com defeito** se a peça não pode ser vendida de novo.
 3. Na troca, escolha a **Peça nova**. Na devolução, pule esta parte.
-4. Se a peça nova custa mais, use **Receber a diferença**. Se sobra valor para o cliente, escolha como devolver: crédito na loja, dinheiro ou Pix.
+4. Se a peça nova custa mais, use **Receber a diferença**. Se sobra valor para o cliente, escolha como devolver: crédito na loja, dinheiro ou Pix. Se a compra foi no fiado, o programa abate primeiro o que falta pagar, e só devolve o que o cliente pagou de fato.
 
 ## Receber mercadoria
 1. **Entrada de mercadoria** → **Nova entrada**: escolha o fornecedor.

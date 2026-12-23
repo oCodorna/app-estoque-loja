@@ -7,8 +7,9 @@ export interface Desconto {
 }
 export const SEM_DESCONTO: Desconto = { tipo: 'valor', valor: 0 };
 
+/** Nunca passa da base: o desconto em reais fica igual quando a quantidade diminui. */
 export function descontoEmCentavos(desconto: Desconto, base: number): number {
-  return desconto.tipo === 'valor' ? desconto.valor : Math.round((base * desconto.valor) / 10_000);
+  return Math.min(base, desconto.tipo === 'valor' ? desconto.valor : Math.round((base * desconto.valor) / 10_000));
 }
 
 export interface LinhaCalculo {
@@ -50,6 +51,16 @@ export function valorDaDevolucao(item: {
 }): number {
   const acumulado = Math.round((item.pagoCentavos * (item.jaDevolvida + item.devolver)) / item.quantidade);
   return Math.max(0, acumulado - item.jaDevolvidoCentavos);
+}
+
+/** Para onde vai o que sobra de uma devolução: primeiro o fiado em aberto, depois o cliente, até o que ele pagou de fato. */
+export function acertoDaSobra(
+  sobraCentavos: number,
+  limite: { fiadoAbertoCentavos: number; pagoCentavos: number },
+): { abateFiado: number; volta: number; naoPago: number } {
+  const abateFiado = Math.min(sobraCentavos, limite.fiadoAbertoCentavos);
+  const volta = Math.min(sobraCentavos - abateFiado, limite.pagoCentavos);
+  return { abateFiado, volta, naoPago: sobraCentavos - abateFiado - volta };
 }
 
 export interface PecaDaTroca {

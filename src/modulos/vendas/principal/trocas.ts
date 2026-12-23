@@ -13,9 +13,10 @@ import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import { baixarParcela, estornarBaixas } from '../../../principal/nucleo/crediario';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
-import { estornarMovimentacoes, movimentar } from '../../../principal/nucleo/estoque';
-import { precificarTroca, valorDaDevolucao } from '../calculo';
-import type { DevolucaoDetalhe, DevolucaoResumo, NovaTroca, TrocaFeita, VendaDetalhe } from '../contrato';
+import { estornarMovimentacoes, movimentar, reativandoPecas } from '../../../principal/nucleo/estoque';
+import { acertoDaSobra, precificarTroca, valorDaDevolucao } from '../calculo';
+import type { DevolucaoDetalhe, DevolucaoResumo, NovaTroca, Reativados, TrocaFeita, VendaDetalhe } from '../contrato';
+import { parcelasDaCadeia } from './cadeia';
 import { desfazerVenda, exigirSemDevolucao, obterVenda, resumosDeDevolucao } from './feitas';
 import { exigirConfirmacao, umaVezPorChave } from './regras';
 import { conferirPecas, venderNoBalcao } from './vender';
@@ -66,10 +67,13 @@ function avaliarItens(ctx: Contexto, venda: VendaDetalhe, itens: NovaTroca['iten
 
 export function registrarTroca(ctx: Contexto, dados: NovaTroca): TrocaFeita {
   const { chave, confirmacoes, ...conteudo } = dados;
-  return umaVezPorChave(ctx, chave, conteudo, () => semFaltarDinheiro(ctx, () => gravarTroca(ctx, dados, confirmacoes)));
+  return umaVezPorChave(ctx, chave, conteudo, () => {
+    const { valor, reativados } = reativandoPecas(ctx, () => semFaltarDinheiro(ctx, () => gravarTroca(ctx, dados, confirmacoes)));
+    return { ...valor, reativados };
+  });
 }
 
-function gravarTroca(ctx: Contexto, dados: NovaTroca, confirmacoes: NovaTroca['confirmacoes']): TrocaFeita {
+function gravarTroca(ctx: Contexto, dados: NovaTroca, confirmacoes: NovaTroca['confirmacoes']): Omit<TrocaFeita, 'reativados'> {
   const caixa = exigirCaixaAberto(ctx);
   const venda = obterVenda(ctx, dados.vendaId);
   if (venda.situacao === 'cancelada') {
@@ -96,8 +100,7 @@ function gravarTroca(ctx: Contexto, dados: NovaTroca, confirmacoes: NovaTroca['c
   }
 
   const abatido = Math.min(total, totalNovas);
-  const abatidoFiado = Math.min(total - abatido, venda.fiadoAbertoCentavos);
-  const resta = total - abatido - abatidoFiado;
+  const { abateFiado, volta: resta, naoPago } = acertoDaSobra(total - abatido, venda.paraDevolver);
   const clienteId = venda.clienteId ?? dados.clienteId ?? null;
   if (resta > 0 && !dados.destinoSobra) {
     throw new ErroNegocio('Escolha se o valor vira crédito ou volta para o cliente.', 'validacao', 'destinoSobra');
@@ -135,8 +138,9 @@ function gravarTroca(ctx: Contexto, dados: NovaTroca, confirmacoes: NovaTroca['c
        abatido_venda_centavos, reembolsado_centavos, credito_centavos, abatido_fiado_centavos, motivo, criado_em)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     // Vendedor da venda original: é da venda dele que o valor sai.
+    // O que foi perdoado ou descontado entra junto do fiado: é a parte da compra que ninguém pagou nem deve mais.
     [venda.id, nova?.vendaId ?? null, clienteId, venda.vendedorId, caixa.id, total, abatido, resta - credito, credito,
-      abatidoFiado, dados.motivo, ctx.agora()],
+      abateFiado + naoPago, dados.motivo, ctx.agora()],
   ).id;
   const origem = { tipo: 'devolucao', id: devolucaoId } as const;
   for (const i of devolvidos) {
@@ -151,7 +155,7 @@ function gravarTroca(ctx: Contexto, dados: NovaTroca, confirmacoes: NovaTroca['c
       movimentar(ctx, { ...movimento, tipo: 'ajuste_saida', motivo: 'defeito', observacao: `Devolução nº ${devolucaoId}` });
     }
   }
-  abaterFiado(ctx, venda.id, devolucaoId, abatidoFiado);
+  abaterFiado(ctx, venda.id, devolucaoId, abateFiado);
   if (credito > 0 && clienteId) {
     lancarCredito(ctx, { clienteId, valorCentavos: credito, devolucaoId, motivo: `Devolução nº ${devolucaoId}` });
   } else if (resta > 0 && dados.destinoSobra?.tipo === 'reembolso') {
@@ -163,17 +167,15 @@ function gravarTroca(ctx: Contexto, dados: NovaTroca, confirmacoes: NovaTroca['c
     trocoCentavos: nova?.trocoCentavos ?? 0,
     creditoCentavos: credito,
     reembolsadoCentavos: resta - credito,
-    abatidoFiadoCentavos: abatidoFiado,
+    abatidoFiadoCentavos: abateFiado,
+    naoPagoCentavos: naoPago,
   };
 }
 
-/** Abate das últimas parcelas para as primeiras: o que o cliente já combinou de pagar logo não muda. */
+/** Abate a compra original antes da troca e, em cada uma, das últimas parcelas para as primeiras: o que o cliente já combinou de pagar logo não muda. */
 function abaterFiado(ctx: Contexto, vendaId: number, devolucaoId: number, valorCentavos: number): void {
   let falta = valorCentavos;
-  for (const p of ctx.banco.todos<{ id: number; aberto: number }>(
-    'SELECT parcela_id AS id, aberto_centavos AS aberto FROM v_parcelas WHERE venda_id = ? AND aberto_centavos > 0 ORDER BY numero DESC',
-    [vendaId],
-  )) {
+  for (const p of parcelasDaCadeia(ctx, vendaId)) {
     if (falta === 0) return;
     const parte = Math.min(falta, p.aberto);
     baixarParcela(ctx, { parcelaId: p.id, tipo: 'devolucao', valorCentavos: parte, devolucaoId });
@@ -184,6 +186,9 @@ function abaterFiado(ctx: Contexto, vendaId: number, devolucaoId: number, valorC
 export const listarDevolucoes = (ctx: Contexto, de: string, ate: string): DevolucaoResumo[] =>
   resumosDeDevolucao(ctx, 'd.criado_em >= ? AND d.criado_em < ?', [de, somarDias(ate, 1)]);
 
+/** O que a devolução tirou da dívida. O resto de abatido_fiado_centavos já tinha sido perdoado ou descontado. */
+const BAIXADO = `(SELECT COALESCE(SUM(b.valor_centavos), 0) FROM parcela_baixas b WHERE b.devolucao_id = d.id AND b.tipo = 'devolucao')`;
+
 export function obterDevolucao(ctx: Contexto, devolucaoId: number): DevolucaoDetalhe {
   const resumo = resumosDeDevolucao(ctx, 'd.id = ?', [devolucaoId])[0];
   const extra = ctx.banco.um<{
@@ -193,11 +198,13 @@ export function obterDevolucao(ctx: Contexto, devolucaoId: number): DevolucaoDet
     reembolsadoCentavos: number;
     creditoCentavos: number;
     abatidoFiadoCentavos: number;
+    naoPagoCentavos: number;
     reembolsoForma: FormaPagamento | null;
   }>(
     `SELECT cancelada_em AS canceladaEm, motivo_cancelamento AS motivoCancelamento,
        abatido_venda_centavos AS abatidoVendaCentavos, reembolsado_centavos AS reembolsadoCentavos,
-       credito_centavos AS creditoCentavos, abatido_fiado_centavos AS abatidoFiadoCentavos,
+       credito_centavos AS creditoCentavos, ${BAIXADO} AS abatidoFiadoCentavos,
+       abatido_fiado_centavos - ${BAIXADO} AS naoPagoCentavos,
        (SELECT forma FROM pagamentos p WHERE p.devolucao_id = d.id AND p.estorno_de_id IS NULL LIMIT 1) AS reembolsoForma
      FROM devolucoes d WHERE id = ?`,
     [devolucaoId],
@@ -220,8 +227,8 @@ export function obterDevolucao(ctx: Contexto, devolucaoId: number): DevolucaoDet
 }
 
 /** Desfaz a troca inteira: a peça nova volta para a loja e a devolvida volta para o cliente. */
-export function cancelarDevolucao(ctx: Contexto, devolucaoId: number, motivo: string): void {
-  semFaltarDinheiro(ctx, () => {
+export function cancelarDevolucao(ctx: Contexto, devolucaoId: number, motivo: string): Reativados {
+  const { reativados } = reativandoPecas(ctx, () => semFaltarDinheiro(ctx, () => {
     const d = obterDevolucao(ctx, devolucaoId);
     if (d.situacao === 'cancelada') throw new ErroNegocio('Esta troca ou devolução já foi cancelada.', 'conflito');
     if (d.vendaNova) exigirSemDevolucao(d.vendaNova);
@@ -252,5 +259,6 @@ export function cancelarDevolucao(ctx: Contexto, devolucaoId: number, motivo: st
         motivo: `Devolução nº ${devolucaoId} cancelada`,
       });
     }
-  });
+  }));
+  return { reativados };
 }

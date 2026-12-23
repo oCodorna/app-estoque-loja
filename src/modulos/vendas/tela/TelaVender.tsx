@@ -76,16 +76,28 @@ export function TelaVender() {
       if (mudaram.length > 0) avisos.erro(`O preço mudou no cadastro: ${mudaram.join(', ')}. Confira o total.`);
     }
     if (cliente) {
-      const { id, nome, telefone, dividaCentavos, creditoCentavos, ativo } = await chamar('vendas.clientes.obter', { id: cliente.id });
-      mudarRascunho(() => ({ cliente: ativo ? { id, nome, telefone, dividaCentavos, creditoCentavos } : null }));
+      const achado = await chamar('vendas.clientes.obter', { id: cliente.id }).catch((erro: unknown) => {
+        // Não existe mais (cópia restaurada). Qualquer outra falha não pode tirar o cliente da venda.
+        if (erro instanceof ErroOperacao && erro.codigo === 'nao_encontrado') return null;
+        throw erro;
+      });
+      // A pessoa pode ter trocado de cliente enquanto a resposta não vinha.
+      if (rascunhoAtual().cliente?.id !== cliente.id) return;
+      if (achado?.ativo) {
+        const { id, nome, telefone, dividaCentavos, creditoCentavos } = achado;
+        mudarRascunho(() => ({ cliente: { id, nome, telefone, dividaCentavos, creditoCentavos } }));
+      } else {
+        mudarRascunho(() => ({ cliente: null }));
+        avisos.erro(`${cliente.nome} saiu desta venda, porque o cadastro foi ${achado ? 'desativado' : 'apagado'}. Escolha o cliente de novo.`);
+      }
     }
   }, [avisos]);
   useEffect(() => {
+    // A venda fica como estava: a gravação confere tudo de novo.
     conferir().catch(() => {
-      // Cliente ou dados que não existem mais (cópia restaurada): a gravação confere tudo de novo.
-      mudarRascunho(() => ({ cliente: null }));
+      avisos.erro('Não deu para conferir os preços e o cliente desta venda. Confira antes de receber.');
     });
-  }, [conferir]);
+  }, [conferir, avisos]);
 
   const fechar = () => {
     setJanela(null);

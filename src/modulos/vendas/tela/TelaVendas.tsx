@@ -2,6 +2,7 @@ import { useDeferredValue, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { avisoReativados } from '../../../compartilhado/texto';
 import type { FormaPagamento } from '../../../compartilhado/dominio';
 import {
   AvisoFixo,
@@ -117,6 +118,8 @@ export function TelaVendas() {
             {formatarDinheiro(lista.dados.totalCentavos)}
           </strong>
           {lista.dados.cortada && ' (a lista mostra as 500 mais novas: diminua o período para ver as outras)'}
+          <br />
+          <span className="secundario">Numa troca, conta só a diferença paga. Peças devolvidas não são descontadas aqui.</span>
         </p>
       )}
       <Tabela
@@ -306,8 +309,9 @@ function DialogoCancelar({ venda, aoFechar, aoCancelar }: { venda: VendaDetalhe;
         textoCancelar="Voltar"
         aoCancelar={aoFechar}
         aoSalvar={async () => {
-          await chamar('vendas.feitas.cancelar', { vendaId: venda.id, motivo, devolverFiadoPagoEm: destino });
+          const { reativados } = await chamar('vendas.feitas.cancelar', { vendaId: venda.id, motivo, devolverFiadoPagoEm: destino });
           avisos.sucesso(`Venda nº ${venda.id} cancelada.`);
+          if (reativados.length > 0) avisos.sucesso(avisoReativados(reativados));
           aoCancelar();
         }}
       >

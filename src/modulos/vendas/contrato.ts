@@ -19,7 +19,7 @@ export interface ContratoVendas {
       /** Obrigatório quando o cliente já pagou parte do fiado: como o valor volta para ele. */
       devolverFiadoPagoEm?: DestinoFiadoPago | null;
     },
-    null
+    Reativados
   >;
   /** Monta o PDF e abre no leitor do computador, de onde a pessoa imprime. */
   'vendas.feitas.comprovante': Operacao<{ vendaId: number; formato: FormatoPapel }, null>;
@@ -27,7 +27,7 @@ export interface ContratoVendas {
   'vendas.trocas.listar': Operacao<{ de: string; ate: string }, DevolucaoResumo[]>;
   'vendas.trocas.obter': Operacao<{ devolucaoId: number }, DevolucaoDetalhe>;
   'vendas.trocas.registrar': Operacao<NovaTroca, TrocaFeita>;
-  'vendas.trocas.cancelar': Operacao<{ devolucaoId: number; motivo: string }, null>;
+  'vendas.trocas.cancelar': Operacao<{ devolucaoId: number; motivo: string }, Reativados>;
   'vendas.trocas.comprovante': Operacao<{ devolucaoId: number; formato: FormatoPapel }, null>;
 
   'vendas.clientes.listar': Operacao<{ incluirInativos?: boolean }, ClienteLista[]>;
@@ -147,6 +147,7 @@ export interface ListaVendas {
   vendas: VendaResumo[];
   /** Só vendas válidas, contando também as que passaram do limite da lista. */
   quantidade: number;
+  /** Sem o que foi pago com peça devolvida: esse valor já está na venda original. */
   totalCentavos: number;
   /** Verdadeiro se há mais vendas do que as mostradas. */
   cortada: boolean;
@@ -177,6 +178,10 @@ export interface ParcelaFiado {
   valorCentavos: number;
   abertoCentavos: number;
 }
+/** Produtos desativados que voltaram a aparecer porque a peça voltou. */
+export interface Reativados {
+  reativados: string[];
+}
 export interface VendaDetalhe {
   id: number;
   criadoEm: string;
@@ -200,6 +205,13 @@ export interface VendaDetalhe {
   /** O que já foi recebido do fiado desta venda. */
   fiadoPagoCentavos: number;
   fiadoAbertoCentavos: number;
+  /** Para devolver peça desta venda. Contam também as compras de onde ela veio, quando saiu numa troca. */
+  paraDevolver: {
+    /** Fiado em aberto, abatido antes de voltar qualquer valor. */
+    fiadoAbertoCentavos: number;
+    /** O máximo que volta em dinheiro ou crédito: o que o cliente pagou de fato, menos o já devolvido. */
+    pagoCentavos: number;
+  };
   /** Trocas e devoluções das peças desta venda. */
   devolucoes: DevolucaoResumo[];
   /** Se esta venda é a parte nova de uma troca, o número da troca. */
@@ -230,13 +242,15 @@ export interface NovaTroca {
   diferencaCentavos: number;
   confirmacoes?: Confirmacao[];
 }
-export interface TrocaFeita {
+export interface TrocaFeita extends Reativados {
   devolucaoId: number;
   vendaNovaId: number | null;
   trocoCentavos: number;
   creditoCentavos: number;
   reembolsadoCentavos: number;
   abatidoFiadoCentavos: number;
+  /** Parte que não volta, porque o fiado foi perdoado ou teve desconto. */
+  naoPagoCentavos: number;
 }
 export interface DevolucaoResumo {
   id: number;
@@ -255,6 +269,8 @@ export interface DevolucaoDetalhe extends DevolucaoResumo {
   reembolsadoCentavos: number;
   creditoCentavos: number;
   abatidoFiadoCentavos: number;
+  /** Parte que não volta, porque o fiado foi perdoado ou teve desconto. */
+  naoPagoCentavos: number;
   reembolsoForma: FormaPagamento | null;
   itens: { descricao: string; quantidade: number; totalCentavos: number; comDefeito: boolean }[];
   vendaNova: VendaDetalhe | null;

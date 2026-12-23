@@ -5,7 +5,7 @@ import { estornarPagamentos, lancarCredito, registrarPagamento, semFaltarDinheir
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { baixarParcela } from '../../../principal/nucleo/crediario';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
-import { estornarMovimentacoes, movimentar } from '../../../principal/nucleo/estoque';
+import { estornarMovimentacoes, movimentar, reativandoPecas } from '../../../principal/nucleo/estoque';
 import type {
   DestinoFiadoPago,
   DevolucaoResumo,
@@ -14,9 +14,11 @@ import type {
   ListaVendas,
   PagamentoFeito,
   ParcelaFiado,
+  Reativados,
   VendaDetalhe,
   VendaResumo,
 } from '../contrato';
+import { FIADO_PAGO, pagoQuePodeVoltar, parcelasDaCadeia } from './cadeia';
 import { condicaoDePalavras } from './regras';
 
 const LIMITE_LISTA = 500;
@@ -74,7 +76,9 @@ export function listarVendas(ctx: Contexto, filtro: FiltroVendas): ListaVendas {
     parametros,
   );
   const soma = ctx.banco.um<{ quantidade: number; total: number }>(
-    `SELECT COUNT(*) AS quantidade, COALESCE(SUM(v.total_centavos), 0) AS total ${ORIGEM} ${onde} AND v.status = 'concluida'`,
+    `SELECT COUNT(*) AS quantidade, COALESCE(SUM(v.total_centavos - (
+       SELECT COALESCE(SUM(t.valor_centavos), 0) FROM pagamentos t WHERE t.venda_id = v.id AND t.forma = 'troca')), 0) AS total
+     ${ORIGEM} ${onde} AND v.status = 'concluida'`,
     parametros,
   );
   return {
@@ -98,13 +102,6 @@ export function resumosDeDevolucao(ctx: Contexto, onde: string, parametros: (str
     parametros,
   );
 }
-
-/** Recebido do fiado da venda e ainda não estornado. Juros e descontos não entram. */
-const FIADO_PAGO = `
-  SELECT COALESCE(SUM(b.valor_centavos), 0) FROM parcela_baixas b
-  JOIN crediario_parcelas cp ON cp.id = b.parcela_id JOIN crediarios cr ON cr.id = cp.crediario_id
-  WHERE cr.venda_id = ? AND b.tipo = 'recebimento'
-    AND NOT EXISTS (SELECT 1 FROM parcela_baixas e WHERE e.estorno_de_id = b.id)`;
 
 type LinhaVenda = Pick<
   VendaDetalhe,
@@ -150,6 +147,10 @@ export function obterVenda(ctx: Contexto, vendaId: number): VendaDetalhe {
     parcelas,
     fiadoAbertoCentavos: parcelas.reduce((s, p) => s + p.abertoCentavos, 0),
     fiadoPagoCentavos: ctx.banco.valor<number>(FIADO_PAGO, [vendaId]),
+    paraDevolver: {
+      fiadoAbertoCentavos: parcelasDaCadeia(ctx, vendaId).reduce((s, p) => s + p.aberto, 0),
+      pagoCentavos: pagoQuePodeVoltar(ctx, vendaId),
+    },
     devolucoes: resumosDeDevolucao(ctx, 'd.venda_id = ?', [vendaId]),
     veioDaTroca: ctx.banco.um<{ id: number }>('SELECT id FROM devolucoes WHERE venda_nova_id = ? ORDER BY id DESC', [vendaId])?.id ?? null,
   };
@@ -168,8 +169,8 @@ export function exigirSemDevolucao(venda: VendaDetalhe): void {
 export function cancelarVenda(
   ctx: Contexto,
   dados: { vendaId: number; motivo: string; devolverFiadoPagoEm?: DestinoFiadoPago | null },
-): void {
-  semFaltarDinheiro(ctx, () => {
+): Reativados {
+  const { reativados } = reativandoPecas(ctx, () => semFaltarDinheiro(ctx, () => {
     const venda = obterVenda(ctx, dados.vendaId);
     if (venda.situacao === 'cancelada') throw new ErroNegocio('Esta venda já foi cancelada.', 'conflito');
     exigirSemDevolucao(venda);
@@ -180,7 +181,8 @@ export function cancelarVenda(
       );
     }
     desfazerVenda(ctx, venda, dados.motivo, dados.devolverFiadoPagoEm ?? null);
-  });
+  }));
+  return { reativados };
 }
 
 /** Desfaz a venda inteira: estoque, pagamentos, fiado e condicional. Quem chama já conferiu se pode. */

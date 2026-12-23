@@ -2,6 +2,7 @@ import { useDeferredValue, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { avisoReativados } from '../../../compartilhado/texto';
 import {
   AvisoFixo,
   Botao,
@@ -20,7 +21,7 @@ import {
 } from '../../../tela/componentes';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
-import { precificarTroca, valorDaDevolucao } from '../calculo';
+import { acertoDaSobra, precificarTroca, valorDaDevolucao } from '../calculo';
 import { FORMAS_REEMBOLSO, type FormaReembolso, type VendaDetalhe } from '../contrato';
 import { BotoesImprimir, BuscaBalcao, Dados, DialogoAbrirCaixa, DialogoGrade, rotuloForma, SeletorPeriodo, useEnviar, Voltar } from './comum';
 import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
@@ -173,8 +174,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
   const totalVolta = voltam.reduce((s, i) => s + i.valorCentavos, 0);
   const totalNovas = precos.reduce((s, p) => s + p.totalCentavos, 0);
   const diferenca = totalNovas - totalVolta;
-  const abateFiado = Math.min(Math.max(0, -diferenca), venda.fiadoAbertoCentavos);
-  const sobra = Math.max(0, -diferenca) - abateFiado;
+  const { abateFiado, volta: sobra, naoPago } = acertoDaSobra(Math.max(0, -diferenca), venda.paraDevolver);
   const mesmoModelo = t.novas.some((n) => voltam.some((v) => v.produtoId === n.peca.produtoId));
 
   const somarNova = (peca: Peca) => {
@@ -205,8 +205,9 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
       );
       if (!feita) return;
       esquecer(guardado);
-      const { devolucaoId, trocoCentavos } = feita.valor;
+      const { devolucaoId, trocoCentavos, reativados } = feita.valor;
       avisos.sucesso(`Troca ou devolução nº ${devolucaoId} gravada.${trocoCentavos > 0 ? ` Troco: ${formatarDinheiro(trocoCentavos)}.` : ''}`);
+      if (reativados.length > 0) avisos.sucesso(avisoReativados(reativados));
       void navegar(`/vendas/trocas/feita/${devolucaoId}`);
     } catch (erro) {
       if (erro instanceof ErroOperacao && erro.campo === 'precos') {
@@ -253,7 +254,8 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
       titulo: t.novas.length > 0 ? 'Concluir a troca?' : 'Concluir a devolução?',
       mensagem: (
         <>
-          {abateFiado > 0 && <p>{formatarDinheiro(abateFiado)} serão abatidos do fiado desta venda.</p>}
+          {abateFiado > 0 && <p>{formatarDinheiro(abateFiado)} serão abatidos do fiado desta compra.</p>}
+          {naoPago > 0 && <p>{formatarDinheiro(naoPago)} não voltam, porque o cliente não chegou a pagar.</p>}
           {sobra > 0 && t.destino && (
             <p>
               {t.destino === 'credito'
@@ -398,7 +400,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
             ['Valor do que voltou', formatarDinheiro(totalVolta)],
             ['Valor das peças novas', formatarDinheiro(totalNovas)],
             [
-              diferenca > 0 ? 'Cliente paga' : 'Volta para o cliente',
+              diferenca > 0 ? 'Cliente paga' : abateFiado + naoPago > 0 ? 'Sobra da troca ou devolução' : 'Volta para o cliente',
               <strong key="d" className="vendas-diferenca">
                 {formatarDinheiro(Math.abs(diferenca))}
               </strong>,
@@ -407,8 +409,14 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
         />
         {abateFiado > 0 && (
           <p>
-            O cliente ainda deve {formatarDinheiro(venda.fiadoAbertoCentavos)} desta venda. {formatarDinheiro(abateFiado)} vão ser
+            O cliente ainda deve {formatarDinheiro(venda.paraDevolver.fiadoAbertoCentavos)} desta compra. {formatarDinheiro(abateFiado)} vão ser
             abatidos dessa dívida.
+          </p>
+        )}
+        {naoPago > 0 && (
+          <p>
+            {formatarDinheiro(naoPago)} não voltam para o cliente: ele não chegou a pagar esse valor, porque a dívida foi perdoada ou
+            teve desconto.
           </p>
         )}
         {sobra > 0 && (
@@ -533,6 +541,7 @@ export function TelaTrocaFeita() {
   const destinos: [string, string][] = [
     ['Usado nas peças novas', d.abatidoVendaCentavos],
     ['Abatido do fiado', d.abatidoFiadoCentavos],
+    ['Não volta: o cliente não tinha pago', d.naoPagoCentavos],
     ['Crédito na loja', d.creditoCentavos],
     [`Devolvido em ${rotuloForma(d.reembolsoForma ?? 'dinheiro').toLowerCase()}`, d.reembolsadoCentavos],
   ].flatMap(([rotulo, valor]) => (Number(valor) > 0 ? [[String(rotulo), formatarDinheiro(Number(valor))] as [string, string]] : []));
@@ -628,8 +637,9 @@ function CancelarTroca(p: { id: number; nome: string; temPecaNova: boolean; aoFe
         textoSalvar={`Cancelar a ${p.nome.toLowerCase()}`}
         aoCancelar={p.aoFechar}
         aoSalvar={async () => {
-          await chamar('vendas.trocas.cancelar', { devolucaoId: p.id, motivo });
+          const { reativados } = await chamar('vendas.trocas.cancelar', { devolucaoId: p.id, motivo });
           avisos.sucesso(`${p.nome} nº ${p.id} cancelada.`);
+          if (reativados.length > 0) avisos.sucesso(avisoReativados(reativados));
           p.aoCancelar();
         }}
       >
