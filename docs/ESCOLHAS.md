@@ -52,11 +52,11 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Cancelar entrada**: não deixa se alguma conta dela já foi paga, mesmo em parte, ou se alguma peça já saiu. Alternativa: cancelar só uma parte.
 - **Entrada pela metade**: fica guardada para terminar depois. Alternativa: perguntar antes.
 - **Peça com custo zero**: avisa, mas deixa entrar. Alternativa: não deixar.
-- **Promoção**: preço "de/por" que vale até você apagar. Alternativa: com data para acabar.
+- **Promoção**: preço "de/por" que vale até você apagar. Tamanho que já custa menos que a promoção fica com o preço dele. Alternativa: com data para acabar.
 - **Remarcar preços**: o preço novo vem terminando em ,90, e dá para trocar. O preço antigo não fica guardado. Alternativa: sem arredondar; guardar os preços antigos.
 - **Desativar produto, tamanho ou cor**: só sem peça na loja nem em condicional. Alternativa: deixar com peça sobrando.
 - **Estoque mínimo**: avisa quando há menos que o mínimo, sem contar as peças em condicional. Alternativa: avisar ao chegar no mínimo, ou contar a condicional.
-- **Importar planilha**: ou entra tudo, ou nada, com cópia de segurança antes. A mesma planilha não entra duas vezes. Excel antigo (.xls) não abre: salve como .xlsx. Alternativa para planilha repetida: somar as quantidades.
+- **Importar planilha**: ou entra tudo, ou nada, com cópia de segurança antes. A mesma planilha não entra duas vezes. Se a peça já está cadastrada sem estoque, vale o preço da planilha, e a conferência avisa a mudança. Referência que já é de outro produto é erro. Lê até 20.000 peças e 200 colunas. Excel antigo (.xls) não abre: salve como .xlsx. Alternativa para planilha repetida: somar as quantidades.
 - **Balanço**: um de cada vez. Peça que ninguém contou fica como está, a não ser que você escolha zerar. Alternativa: vários ao mesmo tempo; já vir marcado para zerar.
 
 ## 6. Como os relatórios contam

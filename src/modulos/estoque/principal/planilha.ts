@@ -4,6 +4,7 @@ import writeXlsxFile from 'write-excel-file/node';
 import { normalizar } from '../../../compartilhado/texto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
 import { COLUNAS_PLANILHA, type ColunaPlanilha, type LinhaPlanilha, type PlanilhaLida } from '../contrato';
+import { conferirMedidas, conferirXlsx } from './limites-planilha';
 
 const TAMANHO_MAXIMO = 20 * 1024 * 1024;
 export const MAXIMO_LINHAS = 20_000;
@@ -115,11 +116,13 @@ export function lerCsv(texto: string): string[][] {
       if (c === '\r' && texto[i + 1] === '\n') i += 1;
       linha.push(campo);
       linhas.push(linha);
+      conferirMedidas(linhas.length, linha.length);
       linha = [];
       campo = '';
     } else campo += c;
   }
   if (campo !== '' || linha.length > 0) linhas.push([...linha, campo]);
+  conferirMedidas(linhas.length, linhas.at(-1)?.length ?? 0);
   return linhas;
 }
 
@@ -131,8 +134,10 @@ export async function lerPlanilha(nome: string, dados: Uint8Array): Promise<Plan
   let abas: (readonly (readonly Celula[])[])[];
   if (dados[0] === 0x50 && dados[1] === 0x4b) {
     try {
+      await conferirXlsx(Buffer.from(dados));
       abas = (await readXlsxFile(Buffer.from(dados))).map((a) => a.data as Celula[][]);
-    } catch {
+    } catch (erro) {
+      if (erro instanceof ErroNegocio) throw erro;
       throw new ErroNegocio('Não consegui abrir esta planilha. Abra no Excel, salve de novo como .xlsx e tente outra vez.');
     }
   } else {
