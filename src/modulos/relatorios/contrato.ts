@@ -122,12 +122,12 @@ export const RELATORIOS = {
     listas: DO_PRODUTO,
     busca: BUSCA_PRODUTO,
     situacao: [
-      { valor: 'mais', rotulo: 'Mais vendidos primeiro' },
-      { valor: 'menos', rotulo: 'Menos vendidos primeiro' },
+      { valor: 'mais', rotulo: 'Mais vendidos' },
+      { valor: 'menos', rotulo: 'Menos vendidos' },
     ],
     agrupar: [
       { valor: 'produto', rotulo: 'Produto' },
-      { valor: 'peca', rotulo: 'Produto, cor e tamanho' },
+      { valor: 'peca', rotulo: 'Cor e tamanho' },
     ],
   },
   'curva-abc': {
@@ -150,7 +150,7 @@ export const RELATORIOS = {
       { valor: 'todos', rotulo: 'Todas as peças' },
     ],
     agrupar: [
-      { valor: 'peca', rotulo: 'Produto, cor e tamanho' },
+      { valor: 'peca', rotulo: 'Cor e tamanho' },
       { valor: 'produto', rotulo: 'Produto' },
       { valor: 'categoria', rotulo: 'Categoria' },
       { valor: 'marca', rotulo: 'Marca' },
@@ -170,7 +170,7 @@ export const RELATORIOS = {
     dias: { rotulo: 'Sem vender há (dias)' },
     agrupar: [
       { valor: 'produto', rotulo: 'Produto' },
-      { valor: 'peca', rotulo: 'Produto, cor e tamanho' },
+      { valor: 'peca', rotulo: 'Cor e tamanho' },
     ],
     acao: { rotulo: 'Ir para Remarcar preços', caminho: '/estoque/remarcacao' },
   },

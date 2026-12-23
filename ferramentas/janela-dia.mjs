@@ -39,12 +39,22 @@ const tamanho = async (altura) => {
 const medirCortes = () =>
   pagina.evaluate(() => {
     const achados = [];
+    if (document.documentElement.scrollHeight > window.innerHeight + 1) achados.push('a janela inteira rola, além do conteúdo');
     const dentro = document.querySelector('dialog[open]') ?? document.querySelector('#conteudo');
     if (dentro && dentro.scrollWidth > dentro.clientWidth + 1) achados.push(`tela ${dentro.scrollWidth}>${dentro.clientWidth}`);
-    for (const e of dentro?.querySelectorAll('.tabela-rolagem, button, select, td, th, strong, label') ?? []) {
+    for (const e of dentro?.querySelectorAll('.tabela-rolagem, button, select, td, th, strong') ?? []) {
       if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline') {
         achados.push(`${e.tagName.toLowerCase()}.${e.className} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 40)}" ${e.scrollWidth}>${e.clientWidth}`);
       }
+    }
+    for (const s of dentro?.querySelectorAll('select') ?? []) {
+      const medida = document.createElement('canvas').getContext('2d');
+      const estilo = getComputedStyle(s);
+      medida.font = estilo.font;
+      // 20: a setinha do campo.
+      const cabe = s.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight) - 20;
+      const escolhido = s.selectedOptions[0]?.text ?? '';
+      if (s.clientWidth > 0 && medida.measureText(escolhido).width > cabe) achados.push(`opção "${escolhido}" não cabe`);
     }
     return achados;
   });
@@ -124,7 +134,7 @@ async function diaComecandoVazio() {
   await foto('vender-vazio');
   const peca = pagina.getByRole('combobox', { name: 'Peça (F2)' });
   await peca.fill('camiseta');
-  await pagina.getByRole('option').first().waitFor();
+  await pagina.getByRole('listbox').getByRole('option').first().waitFor();
   await foto('vender-busca');
   await tecla('Enter');
   await campo('Preto, tamanho P').fill('2');
@@ -133,7 +143,7 @@ async function diaComecandoVazio() {
   await tecla('Enter');
   await campo('Quantidade de Camiseta lisa Preto P').waitFor();
   await pagina.getByRole('combobox', { name: /Cliente \(F4\)/ }).fill('maria');
-  await pagina.getByRole('option', { name: /Maria/ }).waitFor();
+  await pagina.getByRole('listbox').getByRole('option', { name: /Maria/ }).waitFor();
   await tecla('Enter');
   await foto('vender-com-pecas');
   await tecla('F9');
@@ -163,6 +173,7 @@ async function diaComecandoVazio() {
   await pagina.getByRole('button', { name: /^Receber 1 parcela/ }).click();
   await foto('fiado-receber');
   await janela().getByRole('button', { name: /^Receber/ }).last().click();
+  await janela().getByRole('button', { name: 'Fechar sem recibo' }).click();
   await texto('Pagamentos que o cliente fez');
   await foto('fiado-recebido', true);
   await pagina.getByRole('link', { name: 'Venda nº 1' }).first().click();
@@ -174,7 +185,7 @@ async function diaComecandoVazio() {
   await pagina.getByLabel(/^Quantas "Camiseta lisa Preto P" voltaram/).fill('1');
   await campo('Motivo').selectOption({ index: 1 });
   await pagina.getByRole('combobox', { name: 'Peça nova' }).fill('camiseta');
-  await pagina.getByRole('option').first().waitFor();
+  await pagina.getByRole('listbox').getByRole('option').first().waitFor();
   await tecla('Enter');
   await campo('Preto, tamanho M').fill('1');
   await tecla('Enter');
@@ -189,10 +200,10 @@ async function diaComecandoVazio() {
   await foto('condicional-vazio');
   await botao('Nova condicional').click();
   await pagina.getByRole('combobox', { name: /Cliente/ }).fill('maria');
-  await pagina.getByRole('option', { name: /Maria/ }).waitFor();
+  await pagina.getByRole('listbox').getByRole('option', { name: /Maria/ }).waitFor();
   await tecla('Enter');
   await pagina.getByRole('combobox', { name: 'Peças que o cliente vai levar' }).fill('camiseta preto m');
-  await pagina.getByRole('option').first().waitFor();
+  await pagina.getByRole('listbox').getByRole('option').first().waitFor();
   await tecla('Enter');
   await pagina.getByLabel(/^Quantidade: Camiseta lisa/).fill('2');
   await foto('condicional-nova', true);

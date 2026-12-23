@@ -123,7 +123,7 @@ export function TelaRemarcacao() {
     <Pagina titulo="Remarcar preços" descricao="Mude o preço de vários produtos de uma vez. Antes de gravar, você vê como fica.">
       <Formulario aoSalvar={verPrevia} textoSalvar="Ver como fica">
         <Grupo titulo="1. O que fazer">
-          <div className="campos-lado-a-lado">
+          <div className="campos-lado-a-lado estoque-dois-por-linha">
             <CampoSelecao<Acao>
               rotulo="Ação"
               nome="modo"

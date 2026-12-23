@@ -1,6 +1,6 @@
 .estoque-filtros {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
   gap: 0.8rem;
   align-items: end;
 }
@@ -210,4 +210,8 @@
   padding-left: 1.4rem;
   display: grid;
   gap: 0.4rem;
+}
+/* Nomes compridos precisam caber no campo de escolha. */
+.campos-lado-a-lado.estoque-dois-por-linha {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

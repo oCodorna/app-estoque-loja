@@ -21,6 +21,10 @@
   grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
   gap: 1rem;
 }
+/* Os cinco números da tela Início: três em cima e dois embaixo, com espaço para valores grandes. */
+.relatorios-numeros:has(> :nth-child(5):last-child) {
+  grid-template-columns: repeat(3, 1fr);
+}
 /* Quatro números: dois em cima e dois embaixo, em vez de um sozinho na segunda linha. */
 .relatorios-numeros:has(> :nth-child(4):last-child) {
   grid-template-columns: repeat(2, 1fr);
@@ -255,6 +259,10 @@
 .relatorios-corpo .tabela th,
 .relatorios-corpo .tabela td {
   padding: 0.5rem 0.6rem;
+}
+/* Tabela com muitas colunas: mais junta, para rolar o mínimo para o lado. */
+.relatorios-corpo .tabela:has(th:nth-child(8)) :is(th, td) {
+  padding-inline: 0.4rem;
 }
 .relatorios-corpo .tabela td.direita {
   white-space: nowrap;

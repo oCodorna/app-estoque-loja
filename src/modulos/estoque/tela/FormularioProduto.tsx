@@ -177,7 +177,7 @@ export function FormularioProduto({
           <CampoTexto rotulo="Nome" {...texto('nome')} dica="Ex.: Camiseta básica" autoFocus />
           <CampoTexto rotulo="Referência (se tiver)" {...texto('referencia')} ajuda="Código do modelo, da etiqueta do fornecedor." />
         </div>
-        <div className="campos-lado-a-lado">
+        <div className="campos-lado-a-lado estoque-dois-por-linha">
           <SelecaoComNovo
             rotulo="Categoria"
             nome="categoriaId"
@@ -217,7 +217,7 @@ export function FormularioProduto({
           <SelecaoComNovo
             rotulo="Fornecedor"
             nome="fornecedorId"
-            vazio="Sem fornecedor"
+            vazio="Nenhum"
             tituloNovo="Novo fornecedor"
             opcoes={paraEscolher(opcoes.fornecedores, campos.fornecedorId)}
             valor={campos.fornecedorId}
