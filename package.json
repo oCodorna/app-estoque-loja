@@ -1,7 +1,7 @@
 {
   "name": "estoque-loja",
   "productName": "Estoque da Loja",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Estoque e vendas da loja de roupas (uso interno, sem internet)",
   "license": "UNLICENSED",
