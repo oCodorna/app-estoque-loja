@@ -1,0 +1,203 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, type ContextoTeste } from '../../../../testes/apoio';
+import { creditoDoCliente, esperadoNoCaixa, lancarCredito } from '../../../principal/nucleo/caixa';
+import { gravarConfig } from '../../../principal/nucleo/configuracoes';
+import { dividaDoCliente } from '../../../principal/nucleo/crediario';
+import { registrarVenda } from '../../../principal/nucleo/vendas';
+import type { NovoRecebimento } from '../contrato';
+import {
+  estornarRecebimento,
+  htmlCarne,
+  htmlRecibo,
+  lancarDividaAntiga,
+  listarDevedores,
+  obterFicha,
+  perdoarParcelas,
+  receberFiado,
+  renegociar,
+} from './fiado';
+
+let ctx: ContextoTeste;
+let cliente: number;
+let caixa: number;
+let n = 0;
+const pedido = () => `pedido-${++n}`;
+const parcelas = () => obterFicha(ctx, cliente).parcelas;
+const ids = (...numeros: number[]) => parcelas().filter((p) => numeros.includes(p.numero)).map((p) => p.parcelaId);
+const abertos = () => parcelas().map((p) => p.abertoCentavos);
+const receber = (dados: Partial<NovoRecebimento>) =>
+  receberFiado(ctx, { pedido: pedido(), clienteId: cliente, parcelaIds: ids(1), pagamentos: [], ...dados });
+const pix = (valorCentavos: number) => ({ forma: 'pix' as const, valorCentavos });
+
+beforeEach(() => {
+  ctx = criarContextoTeste();
+  cliente = criarCliente(ctx, 'Maria');
+  caixa = comCaixaAberto(ctx, 0);
+  registrarVenda(ctx, {
+    clienteId: cliente,
+    itens: [{ variacaoId: criarPeca(ctx, { preco: 10000, saldo: 1 }), quantidade: 1 }],
+    pagamentos: [{ forma: 'crediario', valorCentavos: 10000 }],
+    fiado: { parcelas: 3, primeiroVencimento: '2027-01-31' },
+  });
+});
+
+describe('ficha e devedores', () => {
+  it('parcelas somam o total e o dia 31 respeita fevereiro', () => {
+    expect(parcelas().map((p) => [p.vencimento, p.valorCentavos])).toEqual([
+      ['2027-01-31', 3334], ['2027-02-28', 3333], ['2027-03-31', 3333],
+    ]);
+  });
+
+  it('separa o que está atrasado do que está em dia', () => {
+    const outro = criarCliente(ctx, 'Bia');
+    lancarDividaAntiga(ctx, { pedido: pedido(), clienteId: outro, valorCentavos: 5000, parcelas: 1, primeiroVencimento: '2027-06-01' });
+    ctx.irPara('2027-02-10 10:00:00');
+    expect(listarDevedores(ctx, false)).toMatchObject([
+      { nome: 'Maria', abertoCentavos: 10000, atrasadoCentavos: 3334, diasAtraso: 10, proximoVencimento: '2027-02-28' },
+      { nome: 'Bia', abertoCentavos: 5000, atrasadoCentavos: 0, diasAtraso: 0, proximoVencimento: '2027-06-01' },
+    ]);
+  });
+
+  it('quem quitou só aparece quando pedido', () => {
+    receber({ parcelaIds: ids(1, 2, 3), pagamentos: [pix(10000)] });
+    expect(listarDevedores(ctx, false)).toEqual([]);
+    expect(listarDevedores(ctx, true)).toMatchObject([{ nome: 'Maria', abertoCentavos: 0, diasAtraso: 0 }]);
+  });
+});
+
+describe('receber', () => {
+  it('várias parcelas em duas formas, com troco, uma quitada e outra parcial', () => {
+    const r = receber({
+      parcelaIds: ids(2, 1),
+      pagamentos: [{ forma: 'dinheiro', valorCentavos: 3000, entregueCentavos: 5000 }, pix(2000)],
+    });
+    expect(r.trocoCentavos).toBe(2000);
+    expect(abertos()).toEqual([0, 1667, 3333]);
+    expect(esperadoNoCaixa(ctx, caixa)).toEqual({ dinheiro: 3000, pix: 2000 });
+  });
+
+  it('parcial seguido de estorno devolve a dívida e o dinheiro, e dá para receber de novo', () => {
+    const { recebimentoId } = receber({ pagamentos: [pix(1000)] });
+    expect(abertos()).toEqual([2334, 3333, 3333]);
+    estornarRecebimento(ctx, recebimentoId, 'Engano');
+    expect(abertos()).toEqual([3334, 3333, 3333]);
+    expect(esperadoNoCaixa(ctx, caixa).pix).toBe(0);
+    expect(obterFicha(ctx, cliente).recebimentos).toMatchObject([{ cancelado: true, motivoCancelamento: 'Engano', totalCentavos: 1000 }]);
+    expect(() => { estornarRecebimento(ctx, recebimentoId, 'De novo'); }).toThrow(/já foi desfeito/);
+    expect(abertos()).toEqual([3334, 3333, 3333]);
+    receber({ pagamentos: [pix(3334)] });
+    expect(abertos()).toEqual([0, 3333, 3333]);
+  });
+
+  it('desconto quita a parcela sem entrar no caixa, e o estorno desfaz os dois', () => {
+    const { recebimentoId } = receber({ pagamentos: [pix(3000)], descontoCentavos: 334 });
+    expect(abertos()[0]).toBe(0);
+    expect(esperadoNoCaixa(ctx, caixa).pix).toBe(3000);
+    expect(obterFicha(ctx, cliente).recebimentos[0]).toMatchObject({ descontoCentavos: 334, totalCentavos: 3000 });
+    estornarRecebimento(ctx, recebimentoId, 'x');
+    expect(abertos()[0]).toBe(3334);
+  });
+
+  it('juros entram no caixa mas não abatem a dívida', () => {
+    receber({ pagamentos: [pix(3400)], jurosCentavos: 66 });
+    expect(dividaDoCliente(ctx, cliente)).toBe(6666);
+    expect(ctx.banco.um('SELECT total_centavos, juros_centavos FROM recebimentos')).toEqual({ total_centavos: 3400, juros_centavos: 66 });
+  });
+
+  it('multa e juros só são sugeridos quando a loja liga', () => {
+    ctx.irPara('2027-03-02 10:00:00');
+    expect(parcelas()[0]?.encargosCentavos).toBe(0);
+    gravarConfig(ctx, { 'crediario.multa_pontos': 200, 'crediario.juros_mes_pontos': 100 });
+    expect(parcelas()[0]?.encargosCentavos).toBe(67 + 33);
+    expect(parcelas()[2]?.encargosCentavos).toBe(0);
+  });
+
+  it('crédito da loja paga a dívida e volta no estorno', () => {
+    lancarCredito(ctx, { clienteId: cliente, valorCentavos: 2000, motivo: 'x' });
+    const { recebimentoId } = receber({ pagamentos: [{ forma: 'credito_loja', valorCentavos: 2000 }] });
+    expect(creditoDoCliente(ctx, cliente)).toBe(0);
+    estornarRecebimento(ctx, recebimentoId, 'x');
+    expect(creditoDoCliente(ctx, cliente)).toBe(2000);
+  });
+
+  it('clique duplo recebe uma vez só', () => {
+    const dados = { pedido: 'mesmo-pedido', pagamentos: [pix(1000)] };
+    const primeiro = receber(dados);
+    expect(receber(dados)).toEqual(primeiro);
+    expect(dividaDoCliente(ctx, cliente)).toBe(9000);
+  });
+
+  it.each([
+    ['mais que a dívida', { pagamentos: [pix(3335)] }, /máximo a receber é R\$\s33,34/],
+    ['sem valor', { pagamentos: [] }, /quanto o cliente está pagando/],
+    ['só juros', { pagamentos: [pix(100)], jurosCentavos: 100 }, /maior que a multa/],
+    ['fiado com fiado', { pagamentos: [{ forma: 'crediario' as const, valorCentavos: 10 }] }, /Escolha outra forma/],
+    ['crédito que não tem', { pagamentos: [{ forma: 'credito_loja' as const, valorCentavos: 10 }] }, /não tem esse valor/],
+    ['desconto maior que a dívida', { pagamentos: [pix(1)], descontoCentavos: 4000 }, /desconto é maior/],
+    ['parcela de ninguém', { parcelaIds: [999], pagamentos: [pix(1)] }, /não encontrada/],
+  ])('recusa %s e não grava nada', (_nome, dados, mensagem) => {
+    expect(() => receber(dados)).toThrow(mensagem);
+    expect(ctx.banco.valor('SELECT COUNT(*) FROM recebimentos')).toBe(0);
+    expect(dividaDoCliente(ctx, cliente)).toBe(10000);
+  });
+
+  it('recusa parcela já quitada, parcela de outro cliente e caixa fechado', () => {
+    const [primeira = 0] = ids(1);
+    receber({ pagamentos: [pix(3334)] });
+    expect(() => receber({ parcelaIds: [primeira], pagamentos: [pix(1)] })).toThrow(/já está quitada/);
+    expect(() => receber({ clienteId: criarCliente(ctx, 'Outra'), parcelaIds: ids(2), pagamentos: [pix(1)] })).toThrow(/não encontrada/);
+    ctx.banco.executar("UPDATE caixas SET status = 'fechado', fechado_em = ?", [ctx.agora()]);
+    expect(() => receber({ parcelaIds: ids(2), pagamentos: [pix(1)] })).toThrow(/caixa está fechado/);
+  });
+
+  it('não desfaz recebimento de venda cancelada', () => {
+    const { recebimentoId } = receber({ pagamentos: [pix(3334)] });
+    ctx.banco.executar("UPDATE vendas SET status = 'cancelada', cancelada_em = ?, motivo_cancelamento = 'x'", [ctx.agora()]);
+    expect(() => { estornarRecebimento(ctx, recebimentoId, 'x'); }).toThrow(/venda desta parcela foi cancelada/);
+  });
+});
+
+describe('renegociar, perdoar e dívida antiga', () => {
+  it('muda os vencimentos mês a mês e guarda o original', () => {
+    ctx.irPara('2027-02-10 10:00:00');
+    const primeiras = ids(1, 2);
+    renegociar(ctx, { pedido: pedido(), clienteId: cliente, parcelaIds: primeiras, primeiroVencimento: '2027-05-31', motivo: 'Doença' });
+    renegociar(ctx, { pedido: pedido(), clienteId: cliente, parcelaIds: primeiras.slice(0, 1), primeiroVencimento: '2027-07-01' });
+    const ficha = obterFicha(ctx, cliente);
+    expect(ficha.parcelas.map((p) => [p.numero, p.vencimento, p.vencimentoOriginal])).toEqual([
+      [3, '2027-03-31', null], [2, '2027-06-30', '2027-02-28'], [1, '2027-07-01', '2027-01-31'],
+    ]);
+    expect(ficha.atrasadoCentavos).toBe(0);
+    expect(ficha.renegociacoes).toHaveLength(3);
+    expect(() => ctx.banco.executar('DELETE FROM parcela_renegociacoes')).toThrow(/histórico/);
+    expect(() => renegociar(ctx, { pedido: pedido(), clienteId: cliente, parcelaIds: primeiras, primeiroVencimento: '2027-01-01' })).toThrow(/hoje em diante/);
+  });
+
+  it('perdoar zera a parcela sem mexer no caixa', () => {
+    perdoarParcelas(ctx, { clienteId: cliente, parcelaIds: ids(2, 3), motivo: 'Mudou de cidade' });
+    expect(abertos()).toEqual([3334, 0, 0]);
+    expect(esperadoNoCaixa(ctx, caixa)).toEqual({ dinheiro: 0 });
+    expect(() => { perdoarParcelas(ctx, { clienteId: cliente, parcelaIds: ids(2), motivo: 'x' }); }).toThrow(/já está quitada/);
+  });
+
+  it('dívida do caderno pode já estar vencida e o clique duplo não duplica', () => {
+    const dados = { pedido: 'caderno-1', clienteId: cliente, valorCentavos: 10001, parcelas: 2, primeiroVencimento: '2026-10-31' };
+    lancarDividaAntiga(ctx, dados);
+    lancarDividaAntiga(ctx, dados);
+    const antigas = parcelas().filter((p) => p.vendaId === null);
+    expect(antigas.map((p) => [p.vencimento, p.valorCentavos])).toEqual([['2026-10-31', 5001], ['2026-11-30', 5000]]);
+    expect(() => lancarDividaAntiga(ctx, { ...dados, pedido: pedido(), valorCentavos: 1 })).toThrow(/parcelas demais/);
+  });
+});
+
+it('recibo e carnê', () => {
+  const { recebimentoId } = receber({ pagamentos: [pix(3334)] });
+  expect(htmlRecibo(ctx, recebimentoId).html).toMatch(/33,34[\s\S]*parcela 1\/3[\s\S]*Pix[\s\S]*66,66/);
+  const crediarioId = parcelas()[0]?.crediarioId ?? 0;
+  const carne = htmlCarne(ctx, crediarioId).html;
+  expect(carne.match(/class="via"/g)).toHaveLength(2); // a parcela paga não sai
+  receber({ parcelaIds: ids(2, 3), pagamentos: [pix(6666)] });
+  expect(() => htmlCarne(ctx, crediarioId)).toThrow(/quitadas/);
+  estornarRecebimento(ctx, recebimentoId, 'x');
+  expect(() => htmlRecibo(ctx, recebimentoId)).toThrow(/desfeito/);
+});
