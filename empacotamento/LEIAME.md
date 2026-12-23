@@ -47,12 +47,6 @@ No Windows 11 com Controle Inteligente de Aplicativos ligado, pode bloquear sem 
 Fontes: [SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation),
 [Smart App Control](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003).
 
-## Se o computador da loja for antigo
-O método foi provado com um app mínimo (commit `8fda8f0`), não com o app de verdade:
-- **Windows 7/8**: Electron 22.3.27 e better-sqlite3 8.7.0, baixado com `prebuild-install`. Sem correções de segurança desde 2023.
-- **32 bits**: Electron 42.11.18 e better-sqlite3 12.11.1. O Electron 44 e o better-sqlite3 13 já não têm 32 bits.
-- Se o PC aguentar, é melhor instalar Windows 10/11 de 64 bits.
-
 ## Alternativa
 GitHub Actions com `windows-latest`, se este método quebrar ou para testar em Windows. Exige do dono conta, repositório privado e
 autorização para enviar o código; os minutos de Windows custam mais que os de Linux.

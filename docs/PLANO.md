@@ -78,4 +78,4 @@ Decisão do dono (2026-12-23): construir tudo em paralelo e entregar junto. As f
 
 - Construção: vários workers em simultâneo, entregar tudo junto, sem esperar as respostas do sogro.
 
-Em aberto: sistema do computador da loja (dono ainda não sabe; padrão assumido: Windows 10/11 64 bits) e as respostas do sogro (item 7).
+Computador da loja: Windows 10 ou 11 de 64 bits (dono confirmou em 2026-12-23). Em aberto: as respostas do sogro (item 7).

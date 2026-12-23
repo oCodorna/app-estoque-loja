@@ -41,7 +41,7 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
   O que nasce do calendário (despesa fixa) confere também no serviço.
 - **SQL**: valor sempre por parâmetro. Só `principal/banco/driver.ts` importa o driver do SQLite.
 - Módulo não importa `electron`: use `ctx.plataforma` (escolher/salvar arquivo, `gerarPdf`). Em HTML de PDF, `escaparHtml`.
-- Pode ter que rodar no Electron 22 (Windows 7/8): sem API nova de Node ou Electron. A versão fica só no `package.json`.
+- A loja usa Windows 10 ou 11 de 64 bits (dono, 2026-12-23). A versão do Electron fica só no `package.json`.
 
 ## Combinações entre módulos
 - **Custo**: a entrada com custo atualiza `variacoes.custo_centavos` (custo da última compra). Ao editar o custo do produto

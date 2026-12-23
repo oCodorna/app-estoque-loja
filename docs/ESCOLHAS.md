@@ -80,7 +80,7 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Valor do estoque**: inclui as peças em condicional, pelo custo da última compra. Alternativa: custo médio.
 
 ## O que não foi verificado
-- **Windows de verdade**: o programa rodou em Linux, e o instalador só no Wine, um imitador do Windows. Falta o computador da loja, inclusive a velocidade nele. Windows 7, 8 ou de 32 bits precisa de outra versão, ainda não feita.
+- **Windows de verdade**: o programa rodou em Linux, e o instalador só no Wine, um imitador do Windows. Falta o computador da loja, inclusive a velocidade nele.
 - **Impressão em papel**: cupom, A4 e etiquetas foram olhados em PDF; nada foi impresso.
 - **Medidas das folhas de etiqueta A4**: vieram dos modelos comuns. Imprima em folha comum e confira por cima da etiqueta antes de gastar uma folha.
 - **Leitor de código de barras**: foi imitado pelo teclado. O bipe da contagem do balanço não foi ouvido.

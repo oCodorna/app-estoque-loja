@@ -1,6 +1,6 @@
 /**
  * ÚNICO arquivo que conhece o driver do SQLite (better-sqlite3).
- * Para trocar o driver (por exemplo, num Electron 22 para Windows 7/8), mexa só aqui e no package.json.
+ * Para trocar o driver, mexa só aqui e no package.json.
  */
 import SQLite from 'better-sqlite3';
 import { normalizar } from '../../compartilhado/texto';

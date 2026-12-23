@@ -495,4 +495,149 @@ describe('um dia de loja, do cadastro ao fechamento', () => {
     await conferir();
     await recusa('vendas.feitas.cancelar', { vendaId: pegar('venda1'), motivo: 'x' }, /já foi cancelada/);
   });
+
+  // Segundo dia: casos que cruzam as regras de mais de um módulo.
+  const vendaDe = async (peca: string, forma: 'dinheiro' | 'crediario', quantidade = 1) => {
+    const preco = peca === 'calca' ? 12000 : 5000;
+    const custo = peca === 'calca' ? 6000 : 2200;
+    const valor = preco * quantidade;
+    const { vendaId } = await pedir('vendas.venda.registrar', {
+      chave: chave(), clienteId: pegar('maria'), vendedorId: pegar('ana'), ...semDesconto,
+      itens: [{ variacaoId: pegar(peca), quantidade, precoUnitarioCentavos: preco, descontoCentavos: 0 }],
+      pagamentos: [{ forma, valorCentavos: valor }],
+      ...(forma === 'crediario' ? { fiado: { parcelas: 1, primeiroVencimento: '2027-01-22' } } : {}),
+    });
+    mover(peca, -quantidade);
+    if (forma === 'dinheiro') certo.caixa.dinheiro = (certo.caixa.dinheiro ?? 0) + valor;
+    else certo.fiado += valor;
+    certo.vendas += valor;
+    certo.custoVendido += custo * quantidade;
+    certo.estoqueCusto -= custo * quantidade;
+    certo.numeroVendas += 1;
+    await conferir();
+    return vendaId;
+  };
+  const mover = (peca: string, loja: number, condicional = 0) => {
+    const [l = 0, c = 0] = certo.saldos[peca] ?? [];
+    certo.saldos[peca] = [l + loja, c + condicional];
+  };
+  /** Volta 1 peça da venda; com peça nova, a troca é de camiseta por camiseta, sem diferença. */
+  const voltar = async (vendaId: number, nova?: string) => {
+    const venda = await pedir('vendas.feitas.obter', { vendaId });
+    return pedir('vendas.trocas.registrar', {
+      chave: chave(), vendaId, motivo: 'Não serviu', manterValorPago: true, vendedorId: pegar('ana'),
+      itens: [{ vendaItemId: venda.itens[0]?.id ?? 0, quantidade: 1, comDefeito: false }],
+      novas: nova ? [{ variacaoId: pegar(nova), quantidade: 1 }] : [],
+      pagamentos: [], diferencaCentavos: nova ? 0 : -5000,
+    });
+  };
+  /** Camiseta de 50,00 que voltou sem sair outra: some da receita e entra no estoque. Caixa e crédito não mudam aqui. */
+  const devolvida = (peca: string) => {
+    mover(peca, 1);
+    certo.vendas -= 5000;
+    certo.custoVendido -= 2200;
+    certo.estoqueCusto += 2200;
+  };
+
+  it('outro dia: dívida perdoada e depois a peça volta: não sai dinheiro nem nasce crédito', async () => {
+    ctx.irPara('2026-12-22 08:30:00');
+    await pedir('vendas.caixa.abrir', { trocoInicialCentavos: 10000 });
+    certo.caixa = { dinheiro: 10000 };
+    const venda = await vendaDe('camP', 'crediario');
+    const parcela = (await emAberto()).find((p) => p.vendaId === venda);
+    await pedir('rotinas.fiado.perdoar', { clienteId: pegar('maria'), parcelaIds: [parcela?.parcelaId ?? 0], motivo: 'Acordo' });
+    certo.fiado -= 5000;
+    await conferir();
+    expect(await voltar(venda)).toMatchObject({ reembolsadoCentavos: 0, creditoCentavos: 0, abatidoFiadoCentavos: 0, naoPagoCentavos: 5000 });
+    devolvida('camP');
+    await conferir();
+  });
+
+  it('troca de compra fiada e depois devolução: abate a dívida da compra original', async () => {
+    const venda = await vendaDe('camP', 'crediario');
+    const troca = await voltar(venda, 'camM');
+    mover('camP', 1);
+    mover('camM', -1);
+    await conferir(); // a dívida continua na primeira compra
+    expect(await voltar(troca.vendaNovaId ?? 0)).toMatchObject({ reembolsadoCentavos: 0, creditoCentavos: 0, abatidoFiadoCentavos: 5000 });
+    devolvida('camM');
+    certo.fiado -= 5000;
+    await conferir();
+    expect((await emAberto()).some((p) => p.vendaId === venda)).toBe(false);
+  });
+
+  it('balanço com venda, troca e condicional no meio: só acerta o que foi contado de novo', async () => {
+    ctx.irPara('2026-12-22 10:00:00');
+    const id = await pedir('rotinas.balanco.criar', {});
+    const contar = async (peca: string, quantidade: number) => {
+      await pedir('rotinas.balanco.definirQuantidade', { id, variacaoId: pegar(peca), quantidade });
+    };
+    for (const p of PECAS) await contar(p, certo.saldos[p]?.[0] ?? 0);
+    const venda = await vendaDe('camP', 'dinheiro');
+    await voltar(venda, 'camM');
+    mover('camP', 1);
+    mover('camM', -1);
+    ids.condicional = await pedir('rotinas.condicional.criar', {
+      pedido: chave(), clienteId: pegar('maria'), vendedorId: pegar('ana'), retornoPrevisto: '2026-12-26',
+      itens: [{ variacaoId: pegar('calca'), quantidade: 1 }],
+    });
+    mover('calca', -1, 1);
+    await conferir();
+    let revisao = await pedir('rotinas.balanco.revisao', { id });
+    // A camisa P saiu e voltou: o saldo é o mesmo, mas a contagem é de antes, então também se conta de novo.
+    expect(revisao.recontar.map((l) => l.variacaoId).sort()).toEqual(PECAS.map(pegar).sort());
+    expect(revisao.diferencas).toEqual([]);
+    expect(certo.saldos).toEqual({ camP: [8, 0], camM: [8, 0], calca: [3, 1] });
+    await contar('camM', 7); // falta uma de verdade
+    await contar('calca', 3); // a que está com a cliente não conta
+    revisao = await pedir('rotinas.balanco.revisao', { id });
+    expect(revisao.recontar.map((l) => l.variacaoId)).toEqual([pegar('camP')]);
+    expect(revisao.diferencas.map((l) => [l.variacaoId, l.diferenca])).toEqual([[pegar('camM'), -1]]);
+    await pedir('rotinas.balanco.aplicar', { id, naoContadas: 'zerar', conferencia: revisao.conferencia });
+    mover('camM', -1); // e a camisa P, que ficou para contar de novo, não é zerada
+    certo.estoqueCusto -= 2200;
+    await conferir();
+  });
+
+  it('produto desativado volta a ser vendido quando uma peça dele volta', async () => {
+    ctx.irPara('2026-12-22 14:00:00');
+    const venda = await vendaDe('calca', 'dinheiro', 3);
+    const produto = ctx.banco.valor<number>('SELECT produto_id FROM variacoes WHERE id = ?', [pegar('calca')]);
+    await recusa('estoque.produtos.definirAtivo', { id: produto, ativo: false }, /condicional|estoque|peça/); // a última está com a cliente
+    const [item] = (await pedir('rotinas.condicional.obter', { id: pegar('condicional') })).itens;
+    await pedir('rotinas.condicional.acertar', {
+      pedido: chave(), id: pegar('condicional'),
+      itens: [{ itemId: item?.id ?? 0, devolver: 0, vender: 1 }], pagamentos: [{ forma: 'pix', valorCentavos: 12000 }],
+    });
+    mover('calca', 0, -1);
+    certo.caixa.pix = 12000;
+    certo.vendas += 12000;
+    certo.custoVendido += 6000;
+    certo.estoqueCusto -= 6000;
+    certo.numeroVendas += 1;
+    await conferir();
+    await pedir('estoque.produtos.definirAtivo', { id: produto, ativo: false });
+    await conferir();
+
+    expect(await pedir('vendas.feitas.cancelar', { vendaId: venda, motivo: 'Desistiu' })).toEqual({ reativados: ['Calça'] });
+    mover('calca', 3);
+    certo.caixa.dinheiro = (certo.caixa.dinheiro ?? 0) - 36000;
+    certo.vendas -= 36000;
+    certo.custoVendido -= 18000;
+    certo.estoqueCusto += 18000;
+    certo.numeroVendas -= 1;
+    await conferir();
+    await vendaDe('calca', 'dinheiro'); // o caixa acha e vende de novo
+  });
+
+  it('fecha o caixa do segundo dia batendo', async () => {
+    ctx.irPara('2026-12-22 18:00:00');
+    // 100,00 de troco + 50,00 da camiseta + 120,00 da calça
+    expect(certo.caixa).toEqual({ dinheiro: 27000, pix: 12000 });
+    const { aberto } = await pedir('vendas.caixa.situacao', undefined);
+    await pedir('vendas.caixa.fechar', { caixaId: aberto?.id ?? 0, contado: { ...certo.caixa } });
+    expect(await doRelatorio('caixas', 'Diferença na contagem')).toBe(0);
+    expect(certo).toMatchObject({ vendas: 51000, fiado: 3000, credito: 0, saldos: { camP: [8, 0], camM: [7, 0], calca: [2, 0] } });
+    await conferir();
+  });
 });
