@@ -308,12 +308,15 @@ export function salvarFixa(ctx: Contexto, dados: DadosDespesaFixa): number {
            dia_vencimento = ? WHERE id = ?`,
         [...campos, dados.id],
       );
-      // Contas ainda por vencer e sem pagamento acompanham, menos o que foi ajustado à mão naquele mês.
+      // Contas ainda por vencer e sem pagamento acompanham, menos o que foi ajustado à mão naquele mês. As que saíram
+      // porque a despesa está parada também: são elas que voltam quando a despesa for retomada.
       for (const conta of ctx.banco.todos<{ id: number; competencia: string; vencimento: string; valor: number }>(
         `SELECT id, competencia, vencimento, valor_centavos AS valor FROM contas_pagar c
-         WHERE despesa_fixa_id = ? AND status = 'aberta' AND vencimento >= ?
+         WHERE despesa_fixa_id = :id
+           AND ((status = 'aberta' AND vencimento >= :hoje)
+             OR (status = 'cancelada' AND motivo_cancelamento = :parada AND competencia >= :mes))
            AND NOT EXISTS (SELECT 1 FROM pagamentos p WHERE p.conta_pagar_id = c.id)`,
-        [dados.id, hoje(ctx)],
+        { id: dados.id, hoje: hoje(ctx), parada: MOTIVO_FIXA_DESATIVADA, mes: mesAtual(ctx) },
       )) {
         const vencimentoIntocado = conta.vencimento === vencimentoNoMes(conta.competencia, antes.dia);
         ctx.banco.executar(

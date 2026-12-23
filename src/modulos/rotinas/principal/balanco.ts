@@ -3,7 +3,7 @@ import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
-import { movimentar } from '../../../principal/nucleo/estoque';
+import { movimentar, reativandoPecas } from '../../../principal/nucleo/estoque';
 import type { ItemLista } from '../../comum/contrato';
 import type { Balanco, BalancoResumo, LinhaRevisao, PecaContada, RevisaoBalanco } from '../contrato';
 import { documentoPdf, tabelaPdf } from './pdf';
@@ -252,8 +252,9 @@ export function revisarBalanco(ctx: Contexto, id: number): RevisaoBalanco {
 export function aplicarBalanco(
   ctx: Contexto,
   dados: { id: number; naoContadas: 'manter' | 'zerar'; conferencia: string },
-): void {
-  ctx.banco.transacao(() => {
+): { reativados: string[] } {
+  // Peça achada de produto desativado: sem reativar, o leitor e a busca não a mostrariam.
+  const { reativados } = reativandoPecas(ctx, () => {
     exigirEmAndamento(ctx, dados.id);
     const revisao = revisarBalanco(ctx, dados.id);
     if (revisao.modelosContados === 0) {
@@ -300,6 +301,7 @@ export function aplicarBalanco(
     }
     ctx.banco.executar("UPDATE balancos SET status = 'concluido', concluido_em = ? WHERE id = ?", [ctx.agora(), dados.id]);
   });
+  return { reativados };
 }
 
 export function htmlRelatorio(ctx: Contexto, id: number): string {

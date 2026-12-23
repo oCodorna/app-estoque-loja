@@ -76,7 +76,7 @@ export interface ContratoRotinas {
   'rotinas.balanco.apagarContagem': Operacao<{ id: number; variacaoId: number }, null>;
   'rotinas.balanco.revisao': Operacao<{ id: number }, RevisaoBalanco>;
   /** conferencia vem da revisão: se algo mudou desde que a pessoa olhou, nada é aplicado. */
-  'rotinas.balanco.aplicar': Operacao<{ id: number; naoContadas: 'manter' | 'zerar'; conferencia: string }, null>;
+  'rotinas.balanco.aplicar': Operacao<{ id: number; naoContadas: 'manter' | 'zerar'; conferencia: string }, { reativados: string[] }>;
   'rotinas.balanco.cancelar': Operacao<{ id: number }, null>;
   'rotinas.balanco.relatorio': Operacao<{ id: number }, string | null>;
 }

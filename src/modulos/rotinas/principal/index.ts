@@ -234,10 +234,7 @@ export const rotinas = definirModulo<ContratoRotinas>({
     'rotinas.balanco.revisao': consulta(soId, (ctx, e) => balanco.revisarBalanco(ctx, e.id)),
     'rotinas.balanco.aplicar': gravacao(
       z.object({ id, naoContadas: z.enum(['manter', 'zerar']), conferencia: z.string() }),
-      (ctx, e) => {
-        balanco.aplicarBalanco(ctx, e);
-        return null;
-      },
+      balanco.aplicarBalanco,
     ),
     'rotinas.balanco.cancelar': gravacao(soId, (ctx, e) => {
       balanco.cancelarBalanco(ctx, e.id);

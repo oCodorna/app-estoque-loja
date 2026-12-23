@@ -193,7 +193,8 @@ export function estornarRecebimento(ctx: Contexto, recebimentoId: number, motivo
       throw new ErroNegocio('A venda desta parcela foi cancelada, então o recebimento não pode mais ser desfeito.', 'conflito');
     }
     // Peça já devolvida com dinheiro, crédito ou troca: reabrir a parcela cobraria de novo o que o cliente devolveu.
-    // Segue as trocas, porque a peça que saiu nelas também pode ter voltado. Se só abateu a dívida, não atrapalha.
+    // Segue as trocas, porque a peça que saiu nelas também pode ter voltado. Só não atrapalha a devolução que baixou a
+    // dívida no valor inteiro: a parte que tinha sido desconto ou perdão não baixou nada e voltaria a ser cobrada.
     const devolucao = ctx.banco.um<{ id: number }>(
       `WITH RECURSIVE ligadas (venda_id) AS (
          SELECT p.venda_id FROM parcela_baixas b JOIN v_parcelas p ON p.parcela_id = b.parcela_id
@@ -203,7 +204,8 @@ export function estornarRecebimento(ctx: Contexto, recebimentoId: number, motivo
            WHERE d.status = 'concluida' AND d.venda_nova_id IS NOT NULL
        )
        SELECT d.id FROM devolucoes d JOIN ligadas l ON l.venda_id = d.venda_id
-       WHERE d.status = 'concluida' AND d.total_centavos > d.abatido_fiado_centavos
+       WHERE d.status = 'concluida' AND d.total_centavos > COALESCE((SELECT SUM(b.valor_centavos) FROM parcela_baixas b
+           WHERE b.devolucao_id = d.id AND b.tipo = 'devolucao'), 0)
          AND d.criado_em >= (SELECT criado_em FROM recebimentos WHERE id = :id)
        ORDER BY d.id DESC LIMIT 1`,
       { id: recebimentoId },

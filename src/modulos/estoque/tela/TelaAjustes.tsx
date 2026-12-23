@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatarMomento, paraDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { avisoReativados } from '../../../compartilhado/texto';
 import { MOTIVOS_AJUSTE, type MotivoAjuste } from '../../../compartilhado/dominio';
 import {
   Botao,
@@ -145,9 +146,10 @@ export function TelaAjustes() {
             setDesfazendo(null);
           }}
           aoConfirmar={async (motivo) => {
-            await chamar('estoque.ajustes.desfazer', { id: desfazendo.id, motivo });
+            const { reativados } = await chamar('estoque.ajustes.desfazer', { id: desfazendo.id, motivo });
             setDesfazendo(null);
             avisos.sucesso('Ajuste desfeito.');
+            if (reativados.length > 0) avisos.sucesso(avisoReativados(reativados));
             ajustes.recarregar();
           }}
         />

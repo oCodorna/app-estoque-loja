@@ -235,6 +235,25 @@ describe('achado 6: desfazer recebimento confere a gaveta e as devoluções', ()
     expect(() => { desfazer(recebimentoId); }).toThrow(/devolução nº 2/);
   });
 
+  it('N4: recusa quando a peça voltou sem baixar a dívida, porque o valor dela tinha sido desconto', () => {
+    cliente = criarCliente(ctx, 'Bia');
+    const { vendaId } = registrarVenda(ctx, {
+      clienteId: cliente,
+      itens: [1, 2].map(() => ({ variacaoId: criarPeca(ctx, { preco: 5000, saldo: 1 }), quantidade: 1 })),
+      pagamentos: [{ forma: 'crediario', valorCentavos: 10000 }], fiado: { parcelas: 1, primeiroVencimento: '2027-01-23' },
+    });
+    const { recebimentoId } = receber({ descontoCentavos: 5000, pagamentos: [dinheiro(5000)] });
+    const itens = obterVenda(ctx, vendaId).itens.map((i) => [{ vendaItemId: i.id, quantidade: 1, comDefeito: false }]);
+    const primeira = devolver(vendaId, { itens: itens[0], diferencaCentavos: -5000 }); // volta tudo o que foi pago
+    const segunda = devolver(vendaId, { itens: itens[1], diferencaCentavos: -5000 }); // não volta nada
+    cancelarDevolucao(ctx, primeira.devolucaoId, 'A peça ficou com o cliente');
+    expect(() => { desfazer(recebimentoId); }).toThrow(new RegExp(`devolução nº ${segunda.devolucaoId}`));
+    expect(dividaDoCliente(ctx, cliente)).toBe(0);
+    cancelarDevolucao(ctx, segunda.devolucaoId, 'Engano');
+    desfazer(recebimentoId);
+    expect(dividaDoCliente(ctx, cliente)).toBe(10000);
+  });
+
   it('continua deixando quando a devolução só abateu a dívida: o que volta é de peça que ficou com o cliente', () => {
     const vendaId = registrarVenda(ctx, {
       clienteId: criarCliente(ctx, 'Bia'),
