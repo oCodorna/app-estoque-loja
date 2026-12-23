@@ -98,7 +98,7 @@ export function lerAlertas(ctx: ContextoOperacao): Alerta[] {
       tipo: 'grade_furada',
       nivel: 'atencao',
       titulo: 'Grade furada',
-      detalhe: `${plural(furadas, 'produto que vende está', 'produtos que vendem estão')} sem algum tamanho.`,
+      detalhe: `${plural(furadas, 'produto e cor que vende está', 'produtos e cores que vendem estão')} sem algum tamanho.`,
       destino: '/relatorios/grade-furada',
     });
   }
