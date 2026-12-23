@@ -8,6 +8,8 @@ import { movimentar } from '../../../principal/nucleo/estoque';
 import { registrarVenda } from '../../../principal/nucleo/vendas';
 import type { Filtros, IdRelatorio } from '../contrato';
 import { cancelarVenda, cartao, comoOperacao, linhaDe, outraVariacao } from './apoio-teste';
+import { estornarConta, pagarConta, resumirContas } from '../../rotinas/principal/contas';
+import { resumoContas } from './dinheiro';
 import { gerarRelatorio } from './gerar';
 import { lerPainel } from './painel';
 
@@ -149,6 +151,24 @@ describe('fiado, contas e condicionais', () => {
     expect([quantas('aberto'), quantas('semana'), quantas('atrasado'), quantas('pagas')]).toEqual([3, 2, 1, 1]);
     expect(gerar('contas').periodo).toBeNull();
     expect(gerar('contas', { situacao: 'pagas', periodo: 'mes_passado' }).linhas).toEqual([]);
+  });
+
+  it('achado 8: conta paga em parte aparece com o que falta, igual a Contas a pagar', () => {
+    const [vencida = 0, perto = 0] = criarContasPagar(ctx, {
+      descricao: 'Boleto',
+      parcelas: [{ vencimento: '2026-12-20', valorCentavos: 50000 }, { vencimento: '2026-12-26', valorCentavos: 100000 }],
+    });
+    const pagar = (id: number, valorCentavos: number) =>
+      pagarConta(ctx, { pedido: `pagamento-${id}`, id, valorCentavos, jurosCentavos: 1000, forma: 'pix', doCaixa: false });
+    pagar(vencida, 20000);
+    pagar(perto, 60000);
+    const { atrasadas, semana, abertas } = resumirContas(ctx);
+    expect([atrasadas, semana, abertas].map((t) => t.totalCentavos)).toEqual([31000, 41000, 72000]);
+    expect(resumoContas(ctx)).toEqual({ vencidas: 1, valorVencido: 31000, proximas: 1, valorProximo: 41000 });
+    const r = gerar('contas');
+    expect([cartao(r, 'Total a pagar'), cartao(r, 'Vencido')]).toEqual([72000, 31000]);
+    estornarConta(ctx, perto);
+    expect(resumoContas(ctx).valorProximo).toBe(100000);
   });
 
   it('condicional conta só o que ainda está com o cliente', () => {
