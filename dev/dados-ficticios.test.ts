@@ -23,4 +23,4 @@ it('gera uma loja coerente, com dado em todas as telas', () => {
       AND (SELECT SUM(valor_centavos) FROM pagamentos WHERE venda_id = v.id) <> 0`),
   ).toEqual([]);
   expect(() => popular(banco, { hoje: '2026-12-23' })).toThrow(/vazio/);
-});
+}, 30_000); // Monta meses de loja: passa dos 5 s padrão em máquina carregada.
