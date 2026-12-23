@@ -1,7 +1,7 @@
 # App de estoque da loja — guia para quem mexe no código
 
 Programa Electron para o PC de uma loja de roupas: sem internet, sem login, um usuário, português do Brasil.
-O que entra e por quê: `docs/PLANO.md`. O lojista não é técnico: letra grande, frase simples, nada de termo de programador.
+O que entra e por quê: `docs/PLANO.md`. O que o dono ainda confirma: `docs/ESCOLHAS.md`. Manual do lojista: `docs/MANUAL.md`. O lojista não é técnico: letra grande, frase simples, nada de termo de programador.
 
 ## Estrutura
 ```
@@ -11,6 +11,7 @@ src/preload/         a ponte. Não precisa mudar
 src/tela/            React: componentes/ comuns, ponte/ (chamar, useConsulta), App, estilos.css
 src/modulos/<nome>/  contrato.ts · principal/ · tela/   ← o trabalho dos módulos é aqui
 dev/                 dados fictícios (nunca importar de src/)
+testes/              ponta-a-ponta (um dia de loja, contas à mão), ligacoes (endereços entre telas)
 testes/apoio.ts      banco em memória, peça, cliente e plataforma falsa para os testes
 ```
 Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `vendas` · C `rotinas` · D `relatorios`.
@@ -70,6 +71,7 @@ npm ci
 npm run verificar        # tipos + lint + testes + build. Tem que passar antes de entregar
 npm run janela           # abre o programa de verdade (com tela virtual na VPS), percorre o menu, imagens em .cache/telas
 npm run dados:ficticios  # cria .dados-dev/loja.db com uma loja inventada; "npm run dev" e "npm start" usam essa pasta
+node ferramentas/janela-dia.mjs ficticio   # um dia inteiro de loja na janela (ou "vazio"); precisa do build; imagens em .cache/telas-dia-*
 npx vitest run src/modulos/estoque   # só os testes de uma pasta
 ```
 Na VPS, `npm run dev` precisa de tela e de `-- --noSandbox`. Ela é compartilhada: não rode várias verificações juntas.
