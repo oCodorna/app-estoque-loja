@@ -18,7 +18,7 @@ export function umaVez<S>(ctx: Contexto, operacao: string, dados: { pedido: stri
     if (feito) {
       if (feito.conteudo !== null && feito.conteudo !== conteudo) {
         throw new ErroNegocio(
-          'Isto já foi gravado antes, com outros dados, e a mudança de agora não entrou. Saia, confira na lista o que ficou gravado e comece de novo.',
+          'Isto já foi gravado antes, com outros dados, e a mudança de agora não entrou. Cancele, confira na lista o que ficou gravado e comece de novo.',
           'conflito',
         );
       }

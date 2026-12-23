@@ -8,10 +8,11 @@ import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataforma
 import type { ServicoBackup } from '../../principal/backup/servico';
 import { dividaDoCliente } from '../../principal/nucleo/crediario';
 import { obterSaldo } from '../../principal/nucleo/estoque';
+import { registrarVenda } from '../../principal/nucleo/vendas';
 import { executarOperacao, montarRegistro } from '../../principal/registro';
 import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
 import { modulos } from '../principal';
-import { criarBalanco } from './principal/balanco';
+import { cancelarBalanco, contarCodigo, criarBalanco } from './principal/balanco';
 import { criarCondicional } from './principal/condicional';
 import { lancarDividaAntiga } from './principal/fiado';
 import { rotinas } from './tela';
@@ -99,6 +100,46 @@ describe('condicional', () => {
   });
 });
 
+describe('sair da tela no meio e voltar', () => {
+  it('nova condicional continua como estava; Cancelar limpa', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 5000, saldo: 3 });
+    const { unmount } = abrir('/rotinas/condicional/nova');
+    await userEvent.type(await screen.findByLabelText('Peças que o cliente vai levar'), `${codigo(blusa)}{Enter}`);
+    await userEvent.type(await screen.findByLabelText('Observação'), 'Festa');
+    await screen.findByText(/1 peça/);
+    unmount();
+    // Enquanto isso o preço mudou: a tela tem de mostrar o que vai ser gravado.
+    ctx.banco.executar('UPDATE produtos SET preco_centavos = 6000');
+    const volta = abrir('/rotinas/condicional/nova');
+    expect(await screen.findByLabelText('Quantidade: Blusa Azul M')).toHaveProperty('value', '1');
+    expect(screen.getByLabelText('Observação')).toHaveProperty('value', 'Festa');
+    expect(await screen.findByText(/1 peça, R\$\s60,00/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    volta.unmount();
+    abrir('/rotinas/condicional/nova');
+    expect(await screen.findByLabelText('Observação')).toHaveProperty('value', '');
+    expect(screen.queryByLabelText('Quantidade: Blusa Azul M')).toBeNull();
+  });
+
+  it('acerto de condicional continua como estava, e depois de gravar começa limpo', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 5000, saldo: 3 });
+    const id = criarCondicional(ctx, {
+      pedido: 'pedido-1', clienteId: criarCliente(ctx, 'Ana'), retornoPrevisto: '2030-01-13', itens: [{ variacaoId: blusa, quantidade: 3 }],
+    });
+    const { unmount } = abrir(`/rotinas/condicional/${id}`);
+    await userEvent.type(await screen.findByLabelText('Comprou: Blusa Azul M'), '1');
+    await userEvent.type(screen.getByLabelText('Desconto'), '10');
+    unmount();
+    abrir(`/rotinas/condicional/${id}`);
+    expect(await screen.findByLabelText('Comprou: Blusa Azul M')).toHaveProperty('value', '1');
+    expect(screen.getByLabelText('Desconto')).toHaveProperty('value', '10,00');
+    await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Gravar acerto' }));
+    await screen.findByText(/Venda nº 1 gravada/);
+    await waitFor(() => { expect(screen.getByLabelText('Comprou: Blusa Azul M')).toHaveProperty('value', ''); });
+  });
+});
+
 describe('fiado', () => {
   it('recebe parte em duas formas; clique duplo não recebe duas vezes', async () => {
     const cliente = criarCliente(ctx, 'Bia');
@@ -167,5 +208,26 @@ describe('balanço', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Acertar estoque' }));
     await screen.findByText('Balanço concluído. O estoque foi acertado.');
     expect([obterSaldo(ctx, blusa).disponivel, obterSaldo(ctx, saia).disponivel]).toEqual([1, 0]);
+  });
+
+  it('falha ao apagar a contagem de uma peça aparece na tela', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+    const id = criarBalanco(ctx, {});
+    contarCodigo(ctx, id, codigo(blusa));
+    abrir(`/rotinas/balanco/${id}`);
+    await userEvent.click(await screen.findByText('Blusa Azul M'));
+    cancelarBalanco(ctx, id); // outra tela terminou o balanço
+    await userEvent.click(await screen.findByRole('button', { name: 'Apagar a contagem desta peça' }));
+    expect(await screen.findByText(/Este balanço já foi cancelado/)).toBeTruthy();
+  });
+
+  it('venda depois da leitura aparece na revisão como "Contar de novo"', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 5000, saldo: 2 });
+    const id = criarBalanco(ctx, {});
+    contarCodigo(ctx, id, codigo(blusa));
+    registrarVenda(ctx, { itens: [{ variacaoId: blusa, quantidade: 1 }], pagamentos: [{ forma: 'pix', valorCentavos: 5000 }] });
+    abrir(`/rotinas/balanco/${id}/revisao`);
+    expect(await screen.findByRole('table', { name: 'Contar de novo' })).toBeTruthy();
+    expect(screen.queryByText('Faltam 1')).toBeNull();
   });
 });

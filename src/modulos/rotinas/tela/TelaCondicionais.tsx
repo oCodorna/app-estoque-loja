@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { formatarDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -19,6 +19,7 @@ import {
   useAvisos,
   type Coluna,
 } from '../../../tela/componentes';
+import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import type { CondicionalResumo } from '../contrato';
@@ -116,18 +117,44 @@ interface Escolhida {
   quantidade: number | null;
 }
 
+const GUARDADO = 'rotinas.condicional.nova';
+
 function NovaCondicional({ prazoDias }: { prazoDias: number }) {
   const navegar = useNavigate();
   const avisos = useAvisos();
   const vendedores = useConsulta('comum.vendedores.listar');
-  const [pedido] = useState(novoPedido);
-  const [cliente, setCliente] = useState<ClienteResumo | null>(null);
-  const [escolhido, setVendedorId] = useState<number | null>(null);
+  const [dados, setDados] = useGuardado(GUARDADO, {
+    pedido: novoPedido(),
+    cliente: null as ClienteResumo | null,
+    vendedorId: null as number | null,
+    /** null = o prazo normal da loja, contado de hoje. */
+    retorno: null as string | null,
+    observacao: '',
+    itens: [] as Escolhida[],
+  });
+  const { pedido, cliente, observacao, itens } = dados;
+  const mudar = (partes: Partial<typeof dados>) => {
+    setDados((antes) => ({ ...antes, ...partes }));
+  };
+  const setItens = (mudanca: (lista: Escolhida[]) => Escolhida[]) => {
+    setDados((antes) => ({ ...antes, itens: mudanca(antes.itens) }));
+  };
+  usePecasDeAgora(
+    itens.map((i) => i.peca),
+    useCallback(
+      (peca: Peca) => {
+        setDados((antes) => ({
+          ...antes,
+          itens: antes.itens.map((i) => (i.peca.variacaoId === peca.variacaoId ? { ...i, peca } : i)),
+        }));
+      },
+      [setDados],
+    ),
+  );
   // Com um vendedor só, ele já vem escolhido, como na tela Vender.
+  const escolhido = vendedores.dados?.some((v) => v.id === dados.vendedorId) ? dados.vendedorId : null;
   const vendedorId = escolhido ?? (vendedores.dados?.length === 1 ? (vendedores.dados[0]?.id ?? null) : null);
-  const [retorno, setRetorno] = useState(() => somarDias(hojeNaTela(), prazoDias));
-  const [observacao, setObservacao] = useState('');
-  const [itens, setItens] = useState<Escolhida[]>([]);
+  const retorno = dados.retorno ?? somarDias(hojeNaTela(), prazoDias);
 
   const incluir = (peca: Peca) => {
     setItens((lista) =>
@@ -180,7 +207,7 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
             <Botao
               tipo="discreto"
               onClick={() => {
-                setCliente(null);
+                mudar({ cliente: null });
               }}
             >
               Trocar cliente
@@ -190,7 +217,12 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
             )}
           </div>
         ) : (
-          <BuscaCliente aoEscolher={setCliente} autoFocus />
+          <BuscaCliente
+            aoEscolher={(escolha) => {
+              mudar({ cliente: escolha });
+            }}
+            autoFocus
+          />
         )}
         <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
       </div>
@@ -212,7 +244,10 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
       <div className="cartao">
         <Formulario
           textoSalvar="Gravar saída"
-          aoCancelar={() => void navegar('/rotinas/condicional')}
+          aoCancelar={() => {
+            esquecer(GUARDADO);
+            void navegar('/rotinas/condicional');
+          }}
           aoSalvar={async () => {
             const id = await chamar('rotinas.condicional.criar', {
               pedido,
@@ -223,22 +258,39 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
               observacao,
               itens: itens.map((i) => ({ variacaoId: i.peca.variacaoId, quantidade: i.quantidade ?? 0 })),
             });
+            esquecer(GUARDADO);
             avisos.sucesso(`Condicional nº ${id} gravada. Agora gere o comprovante para o cliente assinar.`);
             void navegar(`/rotinas/condicional/${id}`, { replace: true });
           }}
         >
           <div className="campos-lado-a-lado">
-            <CampoData rotulo="Devolver até" nome="retornoPrevisto" valor={retorno} aoMudar={setRetorno} />
+            <CampoData
+              rotulo="Devolver até"
+              nome="retornoPrevisto"
+              valor={retorno}
+              aoMudar={(novo) => {
+                mudar({ retorno: novo });
+              }}
+            />
             <CampoSelecao
               rotulo="Vendedor"
               nome="vendedorId"
               vazio={vendedores.dados?.length ? 'Escolha…' : 'Sem vendedor'}
               opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
               valor={vendedorId}
-              aoMudar={setVendedorId}
+              aoMudar={(novo) => {
+                mudar({ vendedorId: novo });
+              }}
             />
           </div>
-          <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+          <CampoTexto
+            rotulo="Observação"
+            nome="observacao"
+            valor={observacao}
+            aoMudar={(novo) => {
+              mudar({ observacao: novo });
+            }}
+          />
         </Formulario>
       </div>
     </>
