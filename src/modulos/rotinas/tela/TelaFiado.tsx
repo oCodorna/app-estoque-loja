@@ -21,6 +21,7 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo } from '../../comum/contrato';
+import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
 import type { Devedor } from '../contrato';
 import { Cartao, hojeNaTela, novoPedido, plural, Prazo } from './comuns';
 
@@ -195,50 +196,77 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
   const [parcelas, setParcelas] = useState<number | null>(1);
   const [vencimento, setVencimento] = useState(() => somarMeses(hojeNaTela(), 1));
   const [observacao, setObservacao] = useState('');
+  const [cadastrando, setCadastrando] = useState(false);
   const avisos = useAvisos();
   return (
-    <Dialogo titulo="Lançar dívida do caderno" aoFechar={aoFechar} largo>
-      <div className="rotinas-secao">
-        <p>Para dívida antiga, de antes de usar o programa. Venda nova no fiado é feita na tela de vender.</p>
-        {cliente ? (
-          <p>
-            Cliente: <strong>{cliente.nome}</strong>{' '}
-            <Botao
-              tipo="discreto"
-              onClick={() => {
-                setCliente(null);
-              }}
-            >
-              Trocar cliente
-            </Botao>
-          </p>
-        ) : (
-          <BuscaCliente aoEscolher={setCliente} autoFocus />
-        )}
-        <Formulario
-          aoCancelar={aoFechar}
-          textoSalvar="Lançar dívida"
-          aoSalvar={async () => {
-            await chamar('rotinas.fiado.lancarDivida', {
-              pedido,
-              clienteId: cliente?.id ?? (null as unknown as number),
-              valorCentavos: valor ?? (null as unknown as number),
-              parcelas: parcelas ?? 0,
-              primeiroVencimento: vencimento,
-              observacao,
-            });
-            avisos.sucesso('Dívida lançada.');
-            aoGravar(cliente?.id ?? 0);
+    <>
+      <Dialogo titulo="Lançar dívida do caderno" aoFechar={aoFechar} largo>
+        <div className="rotinas-secao">
+          <p>Para dívida antiga, de antes de usar o programa. Venda nova no fiado é feita na tela de vender.</p>
+          {cliente ? (
+            <p>
+              Cliente: <strong>{cliente.nome}</strong>{' '}
+              <Botao
+                tipo="discreto"
+                onClick={() => {
+                  setCliente(null);
+                }}
+              >
+                Trocar cliente
+              </Botao>
+            </p>
+          ) : (
+            <>
+              <BuscaCliente aoEscolher={setCliente} autoFocus />
+              <div className="rotinas-linha">
+                <Botao
+                  onClick={() => {
+                    setCadastrando(true);
+                  }}
+                >
+                  Cadastrar cliente novo
+                </Botao>
+              </div>
+            </>
+          )}
+          <Formulario
+            aoCancelar={aoFechar}
+            textoSalvar="Lançar dívida"
+            aoSalvar={async () => {
+              await chamar('rotinas.fiado.lancarDivida', {
+                pedido,
+                clienteId: cliente?.id ?? (null as unknown as number),
+                valorCentavos: valor ?? (null as unknown as number),
+                parcelas: parcelas ?? 0,
+                primeiroVencimento: vencimento,
+                observacao,
+              });
+              avisos.sucesso('Dívida lançada.');
+              aoGravar(cliente?.id ?? 0);
+            }}
+          >
+            <div className="campos-lado-a-lado">
+              <CampoDinheiro rotulo="Valor total que falta pagar" nome="valorCentavos" valor={valor} aoMudar={setValor} />
+              <CampoNumero rotulo="Parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
+              <CampoData rotulo="Primeiro vencimento" nome="primeiroVencimento" valor={vencimento} aoMudar={setVencimento} />
+            </div>
+            <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+          </Formulario>
+        </div>
+      </Dialogo>
+      {/* Ao lado, não dentro: Esc no cadastro não fecha a dívida que está sendo lançada. */}
+      {cadastrando && (
+        <DialogoCliente
+          cliente={null}
+          aoFechar={() => {
+            setCadastrando(false);
           }}
-        >
-          <div className="campos-lado-a-lado">
-            <CampoDinheiro rotulo="Valor total que falta pagar" nome="valorCentavos" valor={valor} aoMudar={setValor} />
-            <CampoNumero rotulo="Parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
-            <CampoData rotulo="Primeiro vencimento" nome="primeiroVencimento" valor={vencimento} aoMudar={setVencimento} />
-          </div>
-          <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
-        </Formulario>
-      </div>
-    </Dialogo>
+          aoSalvar={(id, nome) => {
+            setCliente({ id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 });
+            setCadastrando(false);
+          }}
+        />
+      )}
+    </>
   );
 }

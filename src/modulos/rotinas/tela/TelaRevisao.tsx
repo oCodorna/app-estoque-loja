@@ -74,8 +74,8 @@ export function TelaRevisao() {
           : `Contadas: tira ${plural(r.falta.pecas, 'peça que falta', 'peças que faltam')} e põe ${plural(r.sobra.pecas, 'peça que sobra', 'peças que sobram')}.`,
         r.naoContadas.length > 0 &&
           (zerar
-            ? `Não contadas: ${plural(pecasNaoContadas, 'peça sai', 'peças saem')} do estoque, como se estivessem perdidas.`
-            : 'Não contadas: o estoque delas fica como está.'),
+            ? `${plural(pecasNaoContadas, 'peça não foi contada e sai', 'peças não foram contadas e saem')} do estoque, como perda.`
+            : `${plural(pecasNaoContadas, 'peça não foi contada e continua', 'peças não foram contadas e continuam')} no estoque. Se você contou tudo e não achou, volte e escolha “Zerar”.`),
         r.recontar.length > 0 &&
           `${plural(r.recontar.length, 'item marcado', 'itens marcados')} para contar de novo não será acertado.`,
         'Não dá para desfazer.',
