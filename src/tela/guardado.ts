@@ -21,6 +21,10 @@ export function useGuardado<T>(chave: string, inicial: T): [T, (mudanca: T | ((a
   return [valor, mudar];
 }
 export const esquecer = (chave: string) => memoria.delete(chave);
+/** Para os testes: cada um começa como o programa recém-aberto. */
+export const esquecerTudo = () => {
+  memoria.clear();
+};
 
 /** Ao voltar para uma lista guardada, traz o preço e o saldo de agora. aoAtualizar precisa ser estável (useCallback). */
 export function usePecasDeAgora(pecas: readonly Peca[], aoAtualizar: (peca: Peca) => void): void {
