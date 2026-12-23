@@ -14,6 +14,7 @@ import { basename, join, resolve } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import { readSheet } from 'read-excel-file/node';
+import { defeitos, medirCodigos } from '../ferramentas/medir-barras.mjs';
 import { abrirTelaVirtual } from '../ferramentas/xvfb.mjs';
 
 const [antigo, novo] = process.argv.slice(2).map((a) => resolve(a));
@@ -178,10 +179,19 @@ async function usarTudo(app) {
   await app.chamar('vendas.feitas.comprovante', { vendaId, formato: 'cupom' });
   conferirPdf(guardar(await app.principal.avaliar('prova.aberto'), 'comprovante.pdf'), 'PDF do comprovante');
   const area = `C:\\users\\${basename(usuario)}\\Desktop\\`;
-  const modelos = await app.chamar('estoque.etiquetas.modelos');
-  await escolher(`${area}etiquetas.pdf`);
-  await app.chamar('estoque.etiquetas.gerar', { modeloId: modelos[0].id, itens: [{ variacaoId, quantidade: 3 }], posicaoInicial: 1, mostrarPreco: true, mostrarLoja: true, destino: 'salvar' });
-  conferirPdf(guardar(`${area}etiquetas.pdf`, 'etiquetas.pdf'), 'PDF das etiquetas');
+  for (const m of await app.chamar('estoque.etiquetas.modelos')) {
+    const nome = `etiquetas-${m.id}.pdf`;
+    const quantidade = m.colunas * 2;
+    await escolher(area + nome);
+    await app.chamar('estoque.etiquetas.gerar', { modeloId: m.id, itens: [{ variacaoId, quantidade }], posicaoInicial: 1, mostrarPreco: true, mostrarLoja: true, destino: 'salvar' });
+    guardar(area + nome, nome);
+    const codigos = medirCodigos(join(provas, nome));
+    const ruins = codigos.flatMap((c) => defeitos(c));
+    const ultimas = codigos.map(({ barras }) => Math.round((100 * barras.at(-1).visivel) / barras.at(-1).largura));
+    // EAN-13 tem 30 barras.
+    conferir(codigos.length === quantidade && codigos.every((c) => c.barras.length === 30) && ruins.length === 0,
+      `PDF de etiquetas "${m.nome}": ${codigos.length} códigos, última barra com ${Math.min(...ultimas)}% da largura ${ruins.slice(0, 3).join('; ')}`);
+  }
   for (const formato of ['pdf', 'excel']) {
     const nome = `relatorio.${formato === 'pdf' ? 'pdf' : 'xlsx'}`;
     await escolher(area + nome);

@@ -54,9 +54,9 @@ function paraHtml(md) {
 
 const CSS = `
   body { margin: 0; font: 12pt/1.45 'DejaVu Sans', 'Segoe UI', Arial, sans-serif; color: #1d1d1d; }
-  h1 { font-size: 24pt; line-height: 1.2; margin: 0 0 6mm; color: #14643c; }
-  h2 { font-size: 16pt; margin: 8mm 0 2mm; padding-bottom: 1mm; border-bottom: 2px solid #14643c; color: #14643c; break-after: avoid; }
-  p { margin: 0 0 3mm; } ul, ol { margin: 0 0 3mm; padding-left: 8mm; } li { margin-bottom: 2mm; break-inside: avoid; } li ul { margin: 2mm 0 0; }
+  h1 { font-size: 24pt; line-height: 1.2; margin: 0 0 4mm; color: #14643c; }
+  h2 { font-size: 16pt; margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 2px solid #14643c; color: #14643c; break-after: avoid; }
+  p { margin: 0 0 3mm; } ul, ol { margin: 0 0 3mm; padding-left: 8mm; } li { margin-bottom: 1.5mm; break-inside: avoid; } li ul { margin: 2mm 0 0; }
   p, li { orphans: 3; widows: 3; }`;
 
 mkdirSync(saida, { recursive: true });
@@ -72,7 +72,7 @@ try {
     await pagina.pdf({
       path: caminho, format: 'A4', printBackground: true, tagged: true, outline: true, displayHeaderFooter: true, headerTemplate: '<span></span>',
       footerTemplate: `<div style="width:100%;text-align:center;font:9pt sans-serif;color:#555">${titulo} · página <span class="pageNumber"></span> de <span class="totalPages"></span></div>`,
-      margin: { top: '18mm', bottom: '20mm', left: '18mm', right: '18mm' },
+      margin: { top: '14mm', bottom: '16mm', left: '16mm', right: '16mm' },
     });
     console.log(caminho);
   }

@@ -16,6 +16,14 @@ o pacote se faltar ou sobrar algo. Os caches ficam em `.tmp/`; pode apagar a pas
 node empacotamento/gerar-pdfs.mjs   # docs/GUIA-DA-LOJA.md e docs/MANUAL.md viram PDF em release/
 ```
 
+## Entregar em partes
+```sh
+node empacotamento/entrega.mjs        # release/entrega: partes de até 45 MB, o .bat que junta e os PDFs
+node empacotamento/testar-juntar.mjs  # roda o .bat no Wine: certo, parte faltando, incompleta e estragada
+```
+O `.bat` (modelo em `juntar.modelo.bat`) só usa comandos do Windows, confere o SHA-256 com o `certutil` e só então dá o nome final ao
+instalador. O `certutil` do Wine não funciona; no teste, outro programa de Windows calcula o SHA-256.
+
 ## Testar no Wine
 ```sh
 npm ci                                   # na raiz: o teste lê o banco com o better-sqlite3
@@ -67,7 +75,7 @@ autorização para enviar o código; os minutos de Windows custam mais que os de
 - **No pacote 1.0.0** (111,8 MB), pelo `verificar.js`: programa e SQLite de Windows 64 bits, Electron 45.8.2, identidade certa e só build
   mais dependências de execução. Sem testes, mapas, ferramentas, dados fictícios ou banco.
 - **No Wine**, pelo `testar-wine.mjs`: instalar com atalhos; criar o banco; cadastrar, vender e ver na tela; segunda abertura sai
-  sozinha; PDF de comprovante, etiqueta e relatório; Excel de relatório e modelo; cópia do dia, de fechamento e manual em pasta à
+  sozinha; PDF de comprovante, relatório e etiquetas dos 6 modelos, com todas as barras medidas; Excel de relatório e modelo; cópia do dia, de fechamento e manual em pasta à
   parte, e restauração dela; atualizar da 0.1.0 para a 1.0.0 com os dados intactos, as migrações aplicadas e a cópia de antes delas
   íntegra; desinstalar sem perder dados nem cópias. Nada é gravado na pasta do programa.
 - **No Linux**, pelo `npm run janela`: janela visível, menu, cadastro, restauração de cópia e campo de data em dia/mês/ano com o sistema
@@ -76,5 +84,6 @@ autorização para enviar o código; os minutos de Windows custam mais que os de
 ## Não verificado
 - Windows de verdade: janela visível, instalação, tela do SmartScreen, antivírus, impressão, leitor de código de barras.
 - As janelas do Windows de escolher, salvar e abrir arquivo (simuladas no teste).
+- O `certutil` dentro do `.bat` da entrega, que só existe de verdade no Windows.
 - As telas do próprio instalador (no Wine ele rodou em modo silencioso) e atualizar com o programa aberto.
 - A caixa de areia do Chromium: no Wine o programa abriu com `--no-sandbox`.

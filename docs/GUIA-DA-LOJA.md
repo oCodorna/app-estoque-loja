@@ -3,9 +3,16 @@
 Precisa de um computador com **Windows 10 ou 11 de 64 bits**. O programa funciona sem internet.
 Este guia é para instalar, atualizar e trocar de computador. Para o dia a dia (vender, trocar, caixa, fiado), veja o **manual** (`MANUAL.md`).
 
+## Se o programa veio em partes
+Se você recebeu arquivos chamados **instalador-parte-1**, **instalador-parte-2** e assim por diante, junte antes de instalar:
+1. Salve todas as partes e o arquivo **CLIQUE AQUI para juntar o instalador** na mesma pasta, sem mudar os nomes.
+2. Dê dois cliques em **CLIQUE AQUI para juntar o instalador**. Se o Windows perguntar, clique em **Executar**, ou em
+   **Mais informações** e **Executar assim mesmo**.
+3. Espere aparecer **PRONTO!** e feche a janela. O instalador aparece na mesma pasta. Se aparecer outro aviso, faça o que ele diz.
+
 ## Instalar
 1. Abra o arquivo **Estoque-da-Loja-Instalador** (do pendrive ou da pasta Downloads).
-2. O Windows deve mostrar a tela azul **"O Windows protegeu o computador"**. Ela aparece porque o programa foi feito só para a
+2. O Windows pode mostrar a tela azul **"O Windows protegeu o computador"**. Ela aparece porque o programa foi feito só para a
    loja e não tem registro na Microsoft. Clique em **Mais informações** e depois em **Executar assim mesmo**.
    Só faça isso com o arquivo que você recebeu de quem cuida do programa.
 3. Espere. O programa abre sozinho e deixa o ícone da camiseta verde na área de trabalho.
