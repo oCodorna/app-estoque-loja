@@ -40,6 +40,14 @@
 .vendas-item-ultimo {
   background: var(--marca-clara);
 }
+.vendas-itens .vendas-item tr:first-child td {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.vendas-itens .vendas-item .vendas-item-rodape {
+  border-bottom: 1px solid var(--linha);
+  padding-top: 0;
+}
 .vendas-item p {
   margin: 0;
 }
@@ -104,6 +112,16 @@
 .vendas-feita .acoes {
   grid-column: 1 / -1;
 }
+/* Total, falta e troco continuam à vista quando há muitas formas de pagamento. */
+.vendas-placar-fixo {
+  position: sticky;
+  top: -1.5rem;
+  z-index: 1;
+  display: grid;
+  gap: 0.6rem;
+  background: var(--papel);
+  padding: 0.5rem 0;
+}
 .vendas-placar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -129,7 +147,7 @@
 }
 .vendas-formas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   gap: 0.6rem;
 }
 .vendas-formas .botao {

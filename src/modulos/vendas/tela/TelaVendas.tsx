@@ -295,6 +295,7 @@ function DialogoCancelar({ venda, aoFechar, aoCancelar }: { venda: VendaDetalhe;
     <Dialogo titulo={`Cancelar a venda nº ${venda.id}?`} aoFechar={aoFechar}>
       <Formulario
         textoSalvar="Cancelar a venda"
+        textoCancelar="Voltar"
         aoCancelar={aoFechar}
         aoSalvar={async () => {
           await chamar('vendas.feitas.cancelar', { vendaId: venda.id, motivo, devolverFiadoPagoEm: destino });

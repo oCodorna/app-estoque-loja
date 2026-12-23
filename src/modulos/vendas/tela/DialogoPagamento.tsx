@@ -187,18 +187,20 @@ export function DialogoPagamento({
           void concluir();
         }}
       >
-        <div className="vendas-placar" aria-live="polite">
-          <p>
-            Total <strong>{formatarDinheiro(totalCentavos)}</strong>
-          </p>
-          <p className={falta === 0 ? '' : 'vendas-placar-falta'}>
-            {falta < 0 ? 'Passou' : 'Falta'} <strong>{formatarDinheiro(Math.abs(falta))}</strong>
-          </p>
-          <p className={troco > 0 ? 'vendas-placar-troco' : ''}>
-            Troco <strong>{formatarDinheiro(Math.max(0, troco))}</strong>
-          </p>
+        <div className="vendas-placar-fixo">
+          <div className="vendas-placar" aria-live="polite">
+            <p>
+              Total <strong>{formatarDinheiro(totalCentavos)}</strong>
+            </p>
+            <p className={falta === 0 ? '' : 'vendas-placar-falta'}>
+              {falta < 0 ? 'Passou' : 'Falta'} <strong>{formatarDinheiro(Math.abs(falta))}</strong>
+            </p>
+            <p className={troco > 0 ? 'vendas-placar-troco' : ''}>
+              Troco <strong>{formatarDinheiro(Math.max(0, troco))}</strong>
+            </p>
+          </div>
+          {erro && <AvisoFixo nivel="erro">{erro}</AvisoFixo>}
         </div>
-        {erro && <AvisoFixo nivel="erro">{erro}</AvisoFixo>}
         <div className="vendas-formas" role="group" aria-label="Formas de pagamento">
           {FORMAS_VENDA.map((forma, i) => (
             <Botao

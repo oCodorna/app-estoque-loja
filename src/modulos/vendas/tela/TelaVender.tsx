@@ -448,13 +448,13 @@ function ListaDeItens({
   aoAbrir: (janela: Janela) => void;
   aoLerCodigo: (codigo: string) => void;
 }) {
-  const corpo = useRef<HTMLTableSectionElement>(null);
+  const tabela = useRef<HTMLTableElement>(null);
   useEffect(() => {
-    corpo.current?.querySelector('.vendas-item-ultimo')?.scrollIntoView({ block: 'nearest' });
+    tabela.current?.querySelector('.vendas-item-ultimo')?.scrollIntoView({ block: 'nearest' });
   }, [ultima, itens.length]);
   return (
     <div className="tabela-rolagem">
-      <table className="tabela vendas-itens" aria-label="Peças da venda">
+      <table ref={tabela} className="tabela vendas-itens" aria-label="Peças da venda">
         <thead>
           <tr>
             <th scope="col">Peça</th>
@@ -464,11 +464,11 @@ function ListaDeItens({
             </th>
           </tr>
         </thead>
-        <tbody ref={corpo}>
-          {itens.map((i, n) => {
-            const desconto = descontos[n] ?? 0;
-            return (
-              <tr key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-item vendas-item-ultimo' : 'vendas-item'}>
+        {itens.map((i, n) => {
+          const desconto = descontos[n] ?? 0;
+          return (
+            <tbody key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-item vendas-item-ultimo' : 'vendas-item'}>
+              <tr>
                 <td>
                   <strong>{i.descricao}</strong>
                   <div className="secundario">
@@ -482,6 +482,17 @@ function ListaDeItens({
                       <p className="campo-erro">{i.disponivel > 0 ? `Só tem ${i.disponivel} no estoque.` : 'Sem estoque no sistema.'}</p>
                     )
                   )}
+                </td>
+                <td>
+                  <Quantidade item={i} aoLerCodigo={aoLerCodigo} />
+                </td>
+                <td className="direita">
+                  {desconto > 0 && <div className="secundario">- {formatarDinheiro(desconto)}</div>}
+                  <strong>{formatarDinheiro(i.precoCentavos * i.quantidade - desconto)}</strong>
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={3} className="vendas-item-rodape">
                   <div className="vendas-item-acoes">
                     <Botao
                       tipo="discreto"
@@ -513,17 +524,10 @@ function ListaDeItens({
                     </Botao>
                   </div>
                 </td>
-                <td>
-                  <Quantidade item={i} aoLerCodigo={aoLerCodigo} />
-                </td>
-                <td className="direita">
-                  {desconto > 0 && <div className="secundario">- {formatarDinheiro(desconto)}</div>}
-                  <strong>{formatarDinheiro(i.precoCentavos * i.quantidade - desconto)}</strong>
-                </td>
               </tr>
-            );
-          })}
-        </tbody>
+            </tbody>
+          );
+        })}
       </table>
     </div>
   );
