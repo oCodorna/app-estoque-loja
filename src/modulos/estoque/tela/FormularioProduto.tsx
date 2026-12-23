@@ -1,0 +1,473 @@
+import { useRef, useState } from 'react';
+import {
+  Botao,
+  Campo,
+  CampoDinheiro,
+  CampoNumero,
+  CampoTexto,
+  CampoTextoLongo,
+  Formulario,
+  SeletorGrade,
+  chaveGrade,
+  useAvisos,
+  type ValoresGrade,
+} from '../../../tela/componentes';
+import { chamar, ErroOperacao } from '../../../tela/ponte';
+import { formatarPontos, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
+import type { Opcoes, ProdutoCompleto, VariacaoParaSalvar } from '../contrato';
+import { CampoPorcentagem, DialogoNome, Grupo, paraEscolher, SelecaoComNovo } from './comum';
+import { reduzirFoto } from './foto';
+
+/** Peça sem tamanho ou sem cor usa o "Único" e a "Única" da base. */
+const SEM_GRADE = 1;
+interface Detalhe {
+  codigoBarras: string;
+  precoCentavos: number | null;
+  estoqueMinimo: number | null;
+}
+const SEM_DETALHE: Detalhe = { codigoBarras: '', precoCentavos: null, estoqueMinimo: null };
+
+function gradeInicial(produto: ProdutoCompleto | null, copia: boolean) {
+  const ativas = produto?.variacoes.filter((v) => v.ativo || (copia && !produto.ativo)) ?? [];
+  const distintos = (ids: number[]) => {
+    const unicos = [...new Set(ids)];
+    return unicos.length === 1 && unicos[0] === SEM_GRADE ? [] : unicos;
+  };
+  const tamanhos = distintos(ativas.map((v) => v.tamanhoId));
+  const cores = distintos(ativas.map((v) => v.corId));
+  const existem = new Set(ativas.map((v) => chaveGrade(v.corId, v.tamanhoId)));
+  const fora = ativas.length
+    ? (cores.length ? cores : [SEM_GRADE]).flatMap((c) =>
+        (tamanhos.length ? tamanhos : [SEM_GRADE]).map((t) => chaveGrade(c, t)).filter((k) => !existem.has(k)),
+      )
+    : [];
+  const detalhes = Object.fromEntries(
+    ativas.map((v) => [
+      chaveGrade(v.corId, v.tamanhoId),
+      { codigoBarras: copia ? '' : v.codigoBarras, precoCentavos: v.precoCentavos, estoqueMinimo: v.estoqueMinimo },
+    ]),
+  ) as Record<string, Detalhe>;
+  return { tamanhos, cores, fora: new Set(fora), detalhes };
+}
+
+/** Cadastro de produto. Usado na tela de produto e dentro da entrada de mercadoria. */
+export function FormularioProduto({
+  produto,
+  copia = false,
+  opcoes,
+  aoRecarregarOpcoes,
+  aoSalvar,
+  aoCancelar,
+}: {
+  /** O que editar ou copiar; null = em branco. */
+  produto: ProdutoCompleto | null;
+  copia?: boolean;
+  opcoes: Opcoes;
+  aoRecarregarOpcoes: () => void;
+  aoSalvar: (id: number, nome: string) => void;
+  aoCancelar: () => void;
+}) {
+  const avisos = useAvisos();
+  const editando = produto !== null && !copia;
+  const [campos, setCampos] = useState({
+    nome: produto ? `${produto.nome}${copia ? ' (cópia)' : ''}` : '',
+    referencia: copia ? '' : (produto?.referencia ?? ''),
+    descricao: produto?.descricao ?? '',
+    categoriaId: produto?.categoriaId ?? null,
+    marcaId: produto?.marcaId ?? null,
+    colecaoId: produto?.colecaoId ?? null,
+    fornecedorId: produto?.fornecedorId ?? null,
+    estoqueMinimo: produto?.estoqueMinimo ?? 0,
+  });
+  const [custo, setCusto] = useState(produto?.custoCentavos ?? null);
+  const [preco, setPreco] = useState(produto?.precoCentavos ?? null);
+  const [promocional, setPromocional] = useState(copia ? null : (produto?.precoPromocionalCentavos ?? null));
+  /** Enquanto a última conta foi feita pelo lucro, mudar o custo refaz o preço. */
+  const [lucroFixo, setLucroFixo] = useState<number | null>(null);
+  /** undefined = não mexeu. */
+  const [foto, setFoto] = useState<string | null | undefined>(copia ? produto?.foto : undefined);
+  const [grade, setGrade] = useState(() => gradeInicial(produto, copia));
+  const [detalhesAbertos, setDetalhesAbertos] = useState(false);
+  const [criando, setCriando] = useState<'tamanho' | 'cor' | null>(null);
+  const arquivo = useRef<HTMLInputElement>(null);
+
+  const mudar = <K extends keyof typeof campos>(chave: K, valor: (typeof campos)[K]) => {
+    setCampos((c) => ({ ...c, [chave]: valor }));
+  };
+  const texto = (chave: 'nome' | 'referencia' | 'descricao') => ({
+    nome: chave,
+    valor: campos[chave],
+    aoMudar: (v: string) => {
+      mudar(chave, v);
+    },
+  });
+  const criarItem = (lista: 'categorias' | 'marcas' | 'colecoes') => async (nome: string) => {
+    const id = await chamar('cadastros.itens.salvar', { lista, nome });
+    aoRecarregarOpcoes();
+    return id;
+  };
+
+  const naOrdem = <T extends { id: number; ativo: boolean }>(lista: T[], escolhidos: number[]) =>
+    lista.filter((i) => escolhidos.includes(i.id));
+  const semTamanho = opcoes.tamanhos.filter((t) => t.id === SEM_GRADE);
+  const semCor = opcoes.cores.filter((c) => c.id === SEM_GRADE);
+  const tamanhos = grade.tamanhos.length ? naOrdem(opcoes.tamanhos, grade.tamanhos) : semTamanho;
+  const cores = grade.cores.length ? naOrdem(opcoes.cores, grade.cores) : semCor;
+  const celulas = cores.flatMap((c) =>
+    tamanhos.map((t) => ({ cor: c, tamanho: t, chave: chaveGrade(c.id, t.id) })).filter((x) => !grade.fora.has(x.chave)),
+  );
+  const marcadas: ValoresGrade = Object.fromEntries(celulas.map((c) => [c.chave, 1]));
+
+  const alternar = (qual: 'tamanhos' | 'cores', id: number, sim: boolean) => {
+    setGrade((g) => ({ ...g, [qual]: sim ? [...g[qual], id] : g[qual].filter((x) => x !== id) }));
+  };
+  const mudarDetalhe = (chave: string, parte: Partial<Detalhe>) => {
+    setGrade((g) => ({ ...g, detalhes: { ...g.detalhes, [chave]: { ...(g.detalhes[chave] ?? SEM_DETALHE), ...parte } } }));
+  };
+  const opcoesDaGrade = (qual: 'tamanhos' | 'cores') => {
+    const lista: { id: number; nome: string; ativo: boolean; hex?: string | null }[] = opcoes[qual];
+    return lista
+      .filter((i) => (i.id === SEM_GRADE ? grade[qual].includes(i.id) : i.ativo || grade[qual].includes(i.id)))
+      .map((i) => (
+        <label key={i.id} className="estoque-opcao">
+          <input
+            type="checkbox"
+            checked={grade[qual].includes(i.id)}
+            onChange={(e) => {
+              alternar(qual, i.id, e.target.checked);
+            }}
+          />
+          {i.hex && <span className="amostra-cor" style={{ background: i.hex }} aria-hidden="true" />}
+          {i.nome}
+        </label>
+      ));
+  };
+
+  const margem = custo !== null && preco !== null ? margemSobreVenda(custo, preco) : null;
+  const fotoAtual = foto === undefined ? (produto?.foto ?? null) : foto;
+
+  const salvar = async () => {
+    const variacoes: VariacaoParaSalvar[] = celulas.map(({ cor, tamanho, chave }) => ({
+      corId: cor.id,
+      tamanhoId: tamanho.id,
+      ...(grade.detalhes[chave] ?? SEM_DETALHE),
+    }));
+    try {
+      const id = await chamar('estoque.produtos.salvar', {
+        ...campos,
+        id: editando ? produto.id : null,
+        custoCentavos: custo ?? 0,
+        precoCentavos: preco ?? 0,
+        precoPromocionalCentavos: promocional,
+        ...(foto === undefined ? {} : { foto }),
+        variacoes,
+      });
+      aoSalvar(id, campos.nome.trim());
+    } catch (erro) {
+      // O campo do erro está na parte recolhida: abre para a pessoa ver.
+      if (erro instanceof ErroOperacao && erro.campo?.startsWith('codigo:')) setDetalhesAbertos(true);
+      throw erro;
+    }
+  };
+
+  return (
+    <Formulario aoSalvar={salvar} aoCancelar={aoCancelar} textoSalvar="Salvar produto">
+      <Grupo titulo="Produto">
+        <div className="campos-lado-a-lado">
+          <CampoTexto rotulo="Nome" {...texto('nome')} dica="Ex.: Camiseta básica" autoFocus />
+          <CampoTexto rotulo="Referência (se tiver)" {...texto('referencia')} ajuda="Código do modelo, da etiqueta do fornecedor." />
+        </div>
+        <div className="campos-lado-a-lado">
+          <SelecaoComNovo
+            rotulo="Categoria"
+            nome="categoriaId"
+            vazio="Sem categoria"
+            tituloNovo="Nova categoria"
+            opcoes={paraEscolher(opcoes.categorias, campos.categoriaId)}
+            valor={campos.categoriaId}
+            aoMudar={(v) => {
+              mudar('categoriaId', v);
+            }}
+            criar={criarItem('categorias')}
+          />
+          <SelecaoComNovo
+            rotulo="Marca"
+            nome="marcaId"
+            vazio="Sem marca"
+            tituloNovo="Nova marca"
+            opcoes={paraEscolher(opcoes.marcas, campos.marcaId)}
+            valor={campos.marcaId}
+            aoMudar={(v) => {
+              mudar('marcaId', v);
+            }}
+            criar={criarItem('marcas')}
+          />
+          <SelecaoComNovo
+            rotulo="Coleção"
+            nome="colecaoId"
+            vazio="Sem coleção"
+            tituloNovo="Nova coleção"
+            opcoes={paraEscolher(opcoes.colecoes, campos.colecaoId)}
+            valor={campos.colecaoId}
+            aoMudar={(v) => {
+              mudar('colecaoId', v);
+            }}
+            criar={criarItem('colecoes')}
+          />
+          <SelecaoComNovo
+            rotulo="Fornecedor"
+            nome="fornecedorId"
+            vazio="Sem fornecedor"
+            tituloNovo="Novo fornecedor"
+            opcoes={paraEscolher(opcoes.fornecedores, campos.fornecedorId)}
+            valor={campos.fornecedorId}
+            aoMudar={(v) => {
+              mudar('fornecedorId', v);
+            }}
+            criar={async (nome) => {
+              const id = await chamar('estoque.fornecedores.salvar', { nome });
+              aoRecarregarOpcoes();
+              return id;
+            }}
+          />
+        </div>
+      </Grupo>
+
+      <Grupo titulo="Preço">
+        <div className="campos-lado-a-lado">
+          <CampoDinheiro
+            rotulo="Custo (quanto você paga)"
+            nome="custoCentavos"
+            valor={custo}
+            aoMudar={(v) => {
+              setCusto(v);
+              if (lucroFixo !== null && v) setPreco(precoPeloLucro(v, lucroFixo));
+            }}
+          />
+          <CampoPorcentagem
+            rotulo="Lucro sobre o custo"
+            nome="lucro"
+            valor={lucroFixo ?? (custo !== null && preco !== null ? lucroSobreCusto(custo, preco) : null)}
+            aoMudar={(v) => {
+              setLucroFixo(v);
+              if (v !== null && custo) setPreco(precoPeloLucro(custo, v));
+            }}
+            ajuda="Digite aqui para o programa calcular o preço."
+          />
+          <CampoDinheiro
+            rotulo="Preço de venda"
+            nome="precoCentavos"
+            valor={preco}
+            aoMudar={(v) => {
+              setLucroFixo(null);
+              setPreco(v);
+            }}
+            ajuda={margem === null ? undefined : `Da venda, ${formatarPontos(margem)} é lucro.`}
+          />
+          <CampoDinheiro
+            rotulo="Preço de promoção (se tiver)"
+            nome="precoPromocionalCentavos"
+            valor={promocional}
+            aoMudar={setPromocional}
+            ajuda="Vale no lugar do preço de venda até você apagar."
+          />
+        </div>
+        {editando && produto.custosDiferentes && (
+          <p className="estoque-atencao">
+            As últimas compras tiveram custos diferentes entre tamanhos ou cores. Se você mudar o custo aqui, ele passa a valer para todos.
+          </p>
+        )}
+      </Grupo>
+
+      <Grupo titulo="Tamanhos e cores" nome="variacoes">
+        <div role="group" aria-label="Tamanhos">
+          <p>
+            <b>Tamanhos</b> <span className="secundario">(não marque nenhum se for tamanho único)</span>
+          </p>
+          <div className="estoque-opcoes">
+            {opcoesDaGrade('tamanhos')}
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setCriando('tamanho');
+              }}
+            >
+              Outro tamanho
+            </Botao>
+          </div>
+        </div>
+        <div role="group" aria-label="Cores">
+          <p>
+            <b>Cores</b> <span className="secundario">(não marque nenhuma se não tiver cor)</span>
+          </p>
+          <div className="estoque-opcoes">
+            {opcoesDaGrade('cores')}
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setCriando('cor');
+              }}
+            >
+              Outra cor
+            </Botao>
+          </div>
+        </div>
+        {cores.length * tamanhos.length > 1 && (
+          <>
+            <p>Desmarque o que não existe:</p>
+            <SeletorGrade
+              rotulo="Peças que existem"
+              modo="marcar"
+              cores={cores}
+              tamanhos={tamanhos}
+              valores={marcadas}
+              aoMudar={(novos) => {
+                setGrade((g) => {
+                  const fora = new Set(g.fora);
+                  for (const c of cores) {
+                    for (const t of tamanhos) {
+                      const chave = chaveGrade(c.id, t.id);
+                      if (novos[chave] === undefined) fora.add(chave);
+                      else fora.delete(chave);
+                    }
+                  }
+                  return { ...g, fora };
+                });
+              }}
+            />
+          </>
+        )}
+        <CampoNumero
+          rotulo="Estoque mínimo de cada tamanho e cor"
+          nome="estoqueMinimo"
+          valor={campos.estoqueMinimo}
+          aoMudar={(v) => {
+            mudar('estoqueMinimo', v ?? 0);
+          }}
+          ajuda="O programa avisa quando tiver menos que isso. Zero: não avisa."
+        />
+        <details
+          className="estoque-detalhes"
+          open={detalhesAbertos}
+          onToggle={(e) => {
+            setDetalhesAbertos(e.currentTarget.open);
+          }}
+        >
+          <summary>Código de barras, preço e mínimo de cada peça (opcional)</summary>
+          <p className="secundario">
+            Se a peça já veio com código, clique no campo e passe o leitor. Em branco, o programa cria o código, usa o preço de cima e o
+            mínimo de cima.
+          </p>
+          <div className="tabela-rolagem">
+            <table className="tabela estoque-sem-rotulo" aria-label="Código, preço e mínimo de cada peça">
+              <thead>
+                <tr>
+                  <th scope="col">Peça</th>
+                  <th scope="col">Código de barras</th>
+                  <th scope="col">Preço diferente</th>
+                  <th scope="col">Mínimo diferente</th>
+                </tr>
+              </thead>
+              <tbody>
+                {celulas.map(({ cor, tamanho, chave }) => {
+                  const d = grade.detalhes[chave] ?? SEM_DETALHE;
+                  const peca = `${cor.nome} ${tamanho.nome}`;
+                  return (
+                    <tr key={chave}>
+                      <th scope="row">{peca}</th>
+                      <td>
+                        <Campo rotulo={`Código de barras de ${peca}`} nome={`codigo:${chave}`}>
+                          {(p) => (
+                            <input
+                              {...p}
+                              type="text"
+                              autoComplete="off"
+                              value={d.codigoBarras}
+                              onKeyDown={(e) => {
+                                // O leitor manda Enter no fim: não pode salvar o produto pela metade.
+                                if (e.key === 'Enter') e.preventDefault();
+                              }}
+                              onChange={(e) => {
+                                mudarDetalhe(chave, { codigoBarras: e.target.value });
+                              }}
+                            />
+                          )}
+                        </Campo>
+                      </td>
+                      <td>
+                        <CampoDinheiro
+                          rotulo={`Preço de ${peca}`}
+                          valor={d.precoCentavos}
+                          aoMudar={(v) => {
+                            mudarDetalhe(chave, { precoCentavos: v });
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <CampoNumero
+                          rotulo={`Estoque mínimo de ${peca}`}
+                          valor={d.estoqueMinimo}
+                          aoMudar={(v) => {
+                            mudarDetalhe(chave, { estoqueMinimo: v });
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </Grupo>
+
+      <Grupo titulo="Foto e observação" nome="foto">
+        <div className="estoque-foto">
+          {fotoAtual ? <img src={fotoAtual} alt={`Foto de ${campos.nome}`} /> : <span className="estoque-foto-vazia">Sem foto</span>}
+          <Botao onClick={() => arquivo.current?.click()}>{fotoAtual ? 'Trocar foto' : 'Escolher foto'}</Botao>
+          {fotoAtual && (
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setFoto(null);
+              }}
+            >
+              Tirar foto
+            </Botao>
+          )}
+          <input
+            ref={arquivo}
+            type="file"
+            accept="image/*"
+            hidden
+            aria-label="Arquivo da foto"
+            onChange={(e) => {
+              const escolhido = e.target.files?.[0];
+              e.target.value = '';
+              if (!escolhido) return;
+              reduzirFoto(escolhido).then(setFoto, () => {
+                avisos.erro('Não consegui abrir esta foto. Escolha uma imagem JPG ou PNG.');
+              });
+            }}
+          />
+        </div>
+        <CampoTextoLongo rotulo="Observação" {...texto('descricao')} />
+      </Grupo>
+      {criando && (
+        <DialogoNome
+          titulo={criando === 'tamanho' ? 'Novo tamanho' : 'Nova cor'}
+          ajuda={criando === 'tamanho' ? 'Ex.: G1, 52, 4 anos' : 'Ex.: Vinho, Xadrez'}
+          aoFechar={() => {
+            setCriando(null);
+          }}
+          aoCriar={async (nome) => {
+            const id =
+              criando === 'tamanho' ? await chamar('cadastros.tamanhos.salvar', { nome }) : await chamar('cadastros.cores.salvar', { nome });
+            aoRecarregarOpcoes();
+            alternar(criando === 'tamanho' ? 'tamanhos' : 'cores', id, true);
+          }}
+        />
+      )}
+    </Formulario>
+  );
+}

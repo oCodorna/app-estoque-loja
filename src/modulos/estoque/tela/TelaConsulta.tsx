@@ -1,0 +1,275 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { formatarMomento } from '../../../compartilhado/datas';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { rotuloMovimentacao } from '../../../compartilhado/dominio';
+import { Botao, EstadoVazio, Pagina, Tabela, type Coluna } from '../../../tela/componentes';
+import { useConsulta } from '../../../tela/ponte';
+import type { LinhaHistorico, ProdutoCompleto, ProdutoLinha, VariacaoCompleta } from '../contrato';
+import { faixaDePreco, FiltrosProduto, pecas, useFiltro } from './comum';
+
+const COLUNAS: Coluna<ProdutoLinha>[] = [
+  {
+    titulo: 'Produto',
+    ordenarPor: (p) => p.nome,
+    conteudo: (p) => (
+      <>
+        {p.nome} {p.referencia && <span className="secundario">({p.referencia})</span>}{' '}
+        {!p.ativo && <span className="etiqueta">Desativado</span>}
+      </>
+    ),
+  },
+  { titulo: 'Preço', alinhar: 'direita', ordenarPor: (p) => p.precoMinCentavos, conteudo: faixaDePreco },
+  { titulo: 'Na loja', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => <b>{p.disponivel}</b> },
+  { titulo: 'Em condicional', alinhar: 'direita', ordenarPor: (p) => p.condicional, conteudo: (p) => p.condicional || '–' },
+  {
+    titulo: 'Aviso',
+    ordenarPor: (p) => -p.abaixoMinimo,
+    conteudo: (p) =>
+      p.abaixoMinimo > 0 && (
+        <span className="estoque-atencao">
+          {p.variacoes === 1 ? 'Abaixo do mínimo' : `${p.abaixoMinimo} de ${p.variacoes} abaixo do mínimo`}
+        </span>
+      ),
+  },
+];
+
+export function TelaConsulta() {
+  const navegar = useNavigate();
+  const [filtro, setFiltro] = useFiltro('consulta');
+  const opcoes = useConsulta('estoque.opcoes.listar');
+  const produtos = useConsulta('estoque.produtos.listar', filtro);
+  const somar = (campo: 'disponivel' | 'condicional') => (produtos.dados ?? []).reduce((s, p) => s + p[campo], 0);
+  return (
+    <Pagina titulo="Consultar estoque" descricao="Escolha um produto para ver os tamanhos, as cores e tudo o que aconteceu com ele.">
+      <FiltrosProduto filtro={filtro} aoMudar={setFiltro} opcoes={opcoes.dados} comGrade autoFocus />
+      {produtos.erro && <p role="alert">{produtos.erro}</p>}
+      {produtos.dados && (
+        <div className="estoque-totais" role="status">
+          <span>
+            Na loja: <b>{pecas(somar('disponivel'))}</b>
+          </span>
+          <span>
+            Em condicional: <b>{pecas(somar('condicional'))}</b>
+          </span>
+        </div>
+      )}
+      <Tabela
+        rotulo="Estoque"
+        linhas={produtos.dados}
+        carregando={produtos.carregando}
+        colunas={COLUNAS}
+        chave={(p) => p.id}
+        aoAbrir={(p) => void navegar(`/estoque/consulta/${p.id}`)}
+        vazio={<EstadoVazio titulo="Nenhuma peça encontrada.">Confira a escrita ou limpe os filtros.</EstadoVazio>}
+      />
+    </Pagina>
+  );
+}
+
+export function TelaPeca() {
+  const { id } = useParams();
+  const produto = useConsulta('estoque.produtos.ler', { id: Number(id) });
+  if (produto.dados) return <Ficha key={id} produto={produto.dados} />;
+  return <Pagina titulo="Peça">{produto.erro ? <p role="alert">{produto.erro}</p> : <p className="carregando">Carregando…</p>}</Pagina>;
+}
+
+const POR_VEZ = 100;
+const comSinal = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+const COLUNAS_HISTORICO: Coluna<LinhaHistorico>[] = [
+  { titulo: 'Quando', conteudo: (l) => formatarMomento(l.criadoEm) },
+  { titulo: 'Peça', conteudo: (l) => l.variacao },
+  {
+    titulo: 'O que aconteceu',
+    conteudo: (l) => (
+      <>
+        {rotuloMovimentacao(l.tipo)} {l.estornada && <span className="etiqueta">Desfeito depois</span>}
+        <br />
+        <span className="secundario">
+          {l.origem}
+          {!l.origem.startsWith(l.motivo) && ` · ${l.motivo}`}
+          {l.observacao && ` · ${l.observacao}`}
+        </span>
+      </>
+    ),
+  },
+  { titulo: 'Na loja', alinhar: 'direita', conteudo: (l) => (l.deltaDisponivel === 0 ? '–' : comSinal(l.deltaDisponivel)) },
+  { titulo: 'Condicional', alinhar: 'direita', conteudo: (l) => (l.deltaCondicional === 0 ? '–' : comSinal(l.deltaCondicional)) },
+  { titulo: 'Ficou com', alinhar: 'direita', conteudo: (l) => <b>{l.saldoDepois}</b> },
+];
+
+function Ficha({ produto }: { produto: ProdutoCompleto }) {
+  const navegar = useNavigate();
+  const [escolhida, setEscolhida] = useState<VariacaoCompleta | null>(null);
+  const [limite, setLimite] = useState(POR_VEZ);
+  const historico = useConsulta('estoque.produtos.historico', { produtoId: produto.id, variacaoId: escolhida?.id ?? null, limite });
+  const mostradas = produto.variacoes.filter((v) => v.ativo || v.disponivel !== 0 || v.condicional !== 0);
+  const total = (campo: 'disponivel' | 'condicional') => mostradas.reduce((s, v) => s + v[campo], 0);
+  const linhas = historico.dados?.linhas;
+  return (
+    <Pagina
+      titulo={produto.nome}
+      descricao={[produto.referencia && `Referência ${produto.referencia}`, !produto.ativo && 'Desativado'].filter(Boolean).join(' · ')}
+      acoes={
+        <>
+          <Botao onClick={() => void navegar('/estoque/consulta')}>Voltar</Botao>
+          <Botao onClick={() => void navegar(`/estoque/etiquetas?produto=${produto.id}`)}>Etiquetas</Botao>
+          <Botao onClick={() => void navegar(`/estoque/produtos/${produto.id}`)}>Editar produto</Botao>
+        </>
+      }
+    >
+      <div className="cartao estoque-ficha">
+        {produto.foto && (
+          <span className="estoque-foto">
+            <img src={produto.foto} alt={`Foto de ${produto.nome}`} />
+          </span>
+        )}
+        <div>
+          <div className="estoque-totais">
+            <span>
+              Na loja: <b>{pecas(total('disponivel'))}</b>
+            </span>
+            <span>
+              Em condicional: <b>{pecas(total('condicional'))}</b>
+            </span>
+            <span>
+              Preço: <b>{formatarDinheiro(produto.precoPromocionalCentavos ?? produto.precoCentavos)}</b>
+              {produto.precoPromocionalCentavos !== null && ` (promoção; normal ${formatarDinheiro(produto.precoCentavos)})`}
+            </span>
+          </div>
+          <GradeSaldo
+            variacoes={mostradas}
+            minimo={produto.estoqueMinimo}
+            escolhida={escolhida}
+            aoEscolher={(v) => {
+              setEscolhida(v.id === escolhida?.id ? null : v);
+              setLimite(POR_VEZ);
+            }}
+          />
+        </div>
+      </div>
+      {escolhida && (
+        <div className="cartao estoque-bloco-topo" role="status">
+          <span>
+            <b>
+              {escolhida.corNome} {escolhida.tamanhoNome}
+            </b>{' '}
+            · código {escolhida.codigoBarras} · {formatarDinheiro(escolhida.precoAtualCentavos)} · custo{' '}
+            {formatarDinheiro(escolhida.custoAtualCentavos)}
+          </span>
+          <span className="acoes">
+            {escolhida.ativo && produto.ativo && (
+              <Botao onClick={() => void navegar(`/estoque/ajustes?codigo=${encodeURIComponent(escolhida.codigoBarras)}`)}>
+                Ajustar esta peça
+              </Botao>
+            )}
+            <Botao
+              onClick={() => {
+                setEscolhida(null);
+              }}
+            >
+              Ver todas
+            </Botao>
+          </span>
+        </div>
+      )}
+      <h2>
+        Histórico {escolhida ? `de ${escolhida.corNome} ${escolhida.tamanhoNome}` : 'de todos os tamanhos e cores'}
+      </h2>
+      {historico.erro && <p role="alert">{historico.erro}</p>}
+      <Tabela
+        rotulo="Histórico"
+        linhas={linhas}
+        carregando={historico.carregando}
+        colunas={COLUNAS_HISTORICO}
+        chave={(l) => l.id}
+        vazio={<EstadoVazio titulo="Nada aconteceu com esta peça ainda." />}
+        aoAbrir={(l) => {
+          if (l.origemTipo === 'entrada' && l.origemId !== null) void navegar(`/estoque/entradas/${l.origemId}`);
+        }}
+      />
+      {linhas && historico.dados && historico.dados.total > linhas.length && (
+        <Botao
+          onClick={() => {
+            setLimite((n) => n + POR_VEZ);
+          }}
+        >
+          Mostrar mais antigos ({historico.dados.total - linhas.length})
+        </Botao>
+      )}
+    </Pagina>
+  );
+}
+
+/** Cor × tamanho com o que tem de cada. Escolher uma peça filtra o histórico. */
+function GradeSaldo({
+  variacoes,
+  minimo,
+  escolhida,
+  aoEscolher,
+}: {
+  variacoes: VariacaoCompleta[];
+  minimo: number;
+  escolhida: VariacaoCompleta | null;
+  aoEscolher: (v: VariacaoCompleta) => void;
+}) {
+  const opcoes = useConsulta('estoque.opcoes.listar');
+  const cores = [...new Map(variacoes.map((v) => [v.corId, { nome: v.corNome, hex: v.corHex }]))];
+  const tamanhos = (opcoes.dados?.tamanhos ?? []).filter((t) => variacoes.some((v) => v.tamanhoId === t.id));
+  return (
+    <div className="tabela-rolagem">
+      <table className="grade estoque-saldo" aria-label="Quantidade por cor e tamanho">
+        <thead>
+          <tr>
+            <th scope="col">Cor</th>
+            {tamanhos.map((t) => (
+              <th key={t.id} scope="col">
+                {t.nome}
+              </th>
+            ))}
+            <th scope="col">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cores.map(([corId, cor]) => (
+            <tr key={corId}>
+              <th scope="row">
+                {cor.hex && <span className="amostra-cor" style={{ background: cor.hex }} aria-hidden="true" />}
+                {cor.nome}
+              </th>
+              {tamanhos.map((t) => {
+                const v = variacoes.find((x) => x.corId === corId && x.tamanhoId === t.id);
+                if (!v) {
+                  return (
+                    <td key={t.id} className="grade-sem">
+                      –
+                    </td>
+                  );
+                }
+                const baixo = v.disponivel < (v.estoqueMinimo ?? minimo);
+                return (
+                  <td key={t.id}>
+                    <button
+                      type="button"
+                      className={baixo ? 'estoque-baixo' : v.disponivel <= 0 ? 'estoque-zerado' : ''}
+                      aria-pressed={v.id === escolhida?.id}
+                      aria-label={`${v.corNome} ${v.tamanhoNome}: ${v.disponivel} na loja${v.condicional ? `, ${v.condicional} em condicional` : ''}${baixo ? ', abaixo do mínimo' : ''}`}
+                      onClick={() => {
+                        aoEscolher(v);
+                      }}
+                    >
+                      {v.disponivel}
+                    </button>
+                    {v.condicional > 0 && <small>+{v.condicional} em cond.</small>}
+                  </td>
+                );
+              })}
+              <td className="grade-total">{variacoes.filter((v) => v.corId === corId).reduce((s, v) => s + v.disponivel, 0)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
