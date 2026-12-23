@@ -1,46 +1,58 @@
-// Confere, sem executar nada, o pacote de uma variante. Uso: node verificar.js win10-x64
-const fs = require('fs'), path = require('path');
-const variante = process.argv[2] || 'win10-x64';
-const saida = path.join(__dirname, 'saida', variante);
-const trab = path.join(__dirname, '.tmp', variante);
-const arch = variante.endsWith('ia32') ? 'ia32' : 'x64';
-const pkg = require(path.join(trab, 'package.json'));
+// Confere o pacote pronto, sem executar. Chamado pelo gerar.sh; falha = instalador não serve.
+const fs = require('node:fs'), path = require('node:path');
+const asar = require('@electron/asar');
+const raiz = path.join(__dirname, '..');
+const copia = process.env.ESTOQUE_COPIA || path.join(__dirname, '.tmp/copia');
+const saida = process.env.ESTOQUE_SAIDA || path.join(raiz, 'release');
+process.env.ESTOQUE_COPIA = copia;
+const pkg = require(path.join(copia, 'package.json'));
+const cfg = require('./electron-builder.config.cjs');
+
 let falhas = 0;
-const ok = (nome, cond, extra = '') => { if (!cond) falhas++; console.log(`${cond ? 'OK   ' : 'FALHA'} ${nome} ${extra}`); };
-const pe = (arq) => {
-  const b = fs.readFileSync(arq), p = b.readUInt32LE(0x3c);
-  const valido = b.toString('latin1', 0, 2) === 'MZ' && b.toString('latin1', p, p + 4) === 'PE\0\0';
-  const so = p + 24 + 40; // MajorOperatingSystemVersion no optional header
-  return { valido, maquina: { 0x8664: 'x64', 0x14c: 'ia32' }[b.readUInt16LE(p + 4)] || '?',
-    winMin: `${b.readUInt16LE(so + 8)}.${b.readUInt16LE(so + 10)}`, buf: b };
+const ok = (texto, certo, extra = '') => { if (!certo) falhas++; console.log(`${certo ? 'ok   ' : 'FALHA'} ${texto} ${extra}`); };
+const lerPe = (arquivo) => {
+  const b = fs.readFileSync(arquivo), p = b.readUInt32LE(0x3c);
+  return { b, x64: b.toString('latin1', 0, 2) === 'MZ' && b.toString('latin1', p, p + 4) === 'PE\0\0' && b.readUInt16LE(p + 4) === 0x8664 };
 };
-const listar = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-  e.isDirectory() ? listar(path.join(d, e.name)) : [path.join(d, e.name)]);
-const instalador = fs.readdirSync(saida).filter((f) => /Instalador.*\.exe$/.test(f));
-ok('instalador gerado', instalador.length > 0);
-for (const f of instalador) {
-  // Cabecalho NSIS: marca 0xDEADBEEF "NullsoftInst", tamanho do cabecalho e tamanho total dos dados. Pega arquivo cortado.
-  const b = fs.readFileSync(path.join(saida, f));
-  const i = b.indexOf(Buffer.from('efbeadde4e756c6c736f6674496e7374', 'hex'));
-  // Menor que 30 MB e o instalador temporario do desinstalador, sobra de geracao interrompida.
-  const inteiro = b.length > 30 * 1048576 && i > 0 && b.length - (i - 4) === b.readUInt32LE(i + 20);
-  ok('instalador NSIS inteiro', inteiro, `${f} ${(b.length / 1048576).toFixed(1)} MB`);
-}
-const pastaApp = path.join(saida, arch === 'ia32' ? 'win-ia32-unpacked' : 'win-unpacked');
-const exe = pe(path.join(pastaApp, 'Estoque Loja Teste.exe'));
-ok('programa e PE ' + arch, exe.valido && exe.maquina === arch, `subsistema minimo Windows ${exe.winMin}`);
-ok('Electron ' + pkg.devDependencies.electron, exe.buf.includes('Electron/' + pkg.devDependencies.electron));
-ok('nome do programa nos recursos', exe.buf.includes(Buffer.from('Estoque Loja Teste', 'utf16le')));
-const nodes = listar(path.join(pastaApp, 'resources')).filter((f) => f.endsWith('.node'));
-ok('so um binario nativo, fora do asar', nodes.length === 1, nodes.map((f) => path.relative(pastaApp, f)).join(', '));
-for (const f of nodes) {
-  const m = pe(f);
-  ok('SQLite nativo e PE ' + arch, m.valido && m.maquina === arch, `subsistema minimo Windows ${m.winMin}`);
-  const napi = m.buf.includes('napi_module_register') || m.buf.includes('napi_register_module_v1') || m.buf.includes('napi_create_function');
-  console.log('     tipo: ' + (napi ? 'Node-API (nao depende da versao do Electron)' : 'preso ao ABI de uma versao do Electron'));
-}
-const asar = fs.readFileSync(path.join(pastaApp, 'resources', 'app.asar')).toString('latin1');
-ok('versao no pacote ' + pkg.version, asar.includes(`"version": "${pkg.version}"`));
-const cfg = require(path.join(trab, 'electron-builder.config.js'));
-ok('configuracao nao apaga dados ao desinstalar', cfg.nsis.deleteAppDataOnUninstall === false);
+
+// Identidade: escrita aqui de propósito, para uma troca sem querer parar a geração.
+ok('identidade não mudou', cfg.appId === 'br.com.estoquedaloja' && pkg.name === 'estoque-loja' && pkg.productName === 'Estoque da Loja');
+ok('desinstalar não apaga os dados', cfg.nsis.deleteAppDataOnUninstall === false);
+
+const nome = `Estoque-da-Loja-Instalador-${pkg.version}.exe`;
+const inst = fs.readFileSync(path.join(saida, nome));
+const i = inst.indexOf(Buffer.from('efbeadde4e756c6c736f6674496e7374', 'hex')); // marca do NSIS
+ok('instalador inteiro', inst.length > 30 * 1048576 && i > 0 && inst.length - (i - 4) === inst.readUInt32LE(i + 20), `${nome}, ${(inst.length / 1048576).toFixed(1)} MB`);
+
+const app = path.join(saida, 'win-unpacked');
+const exe = lerPe(path.join(app, `${pkg.productName}.exe`));
+ok(`programa de Windows 64 bits, Electron ${pkg.devDependencies.electron}`, exe.x64 && exe.b.includes(`Electron/${pkg.devDependencies.electron}`));
+ok('nome do programa nos recursos', exe.b.includes(Buffer.from(pkg.productName, 'utf16le')));
+
+const pacote = path.join(app, 'resources/app.asar');
+const itens = asar.listPackage(pacote, { isPack: false }).map((f) => f.replace(/\\/g, '/').replace(/^\//, ''));
+const arquivos = itens.filter((f) => !('files' in asar.statFile(pacote, f, false)));
+const lock = require(path.join(copia, 'package-lock.json')).packages;
+const execucao = (f) => {
+  const partes = f.split('node_modules/').slice(1).map((p) => p.split('/').slice(0, p[0] === '@' ? 2 : 1).join('/'));
+  const chave = 'node_modules/' + partes.join('/node_modules/');
+  return lock[chave] && !lock[chave].dev && !lock[chave].devOptional;
+};
+const estranhos = arquivos.filter((f) => !(f === 'package.json' || f.startsWith('out/') || (f.startsWith('node_modules/') && execucao(f))));
+ok('só há build e dependências de execução', estranhos.length === 0, estranhos.slice(0, 5).join(', '));
+const teste = arquivos.filter((f) => /\.(test|spec)\.|\.map$|(^|\/)(dev|testes|__tests__|ferramentas)\/|dados-ficticios/.test(f.replace(/^node_modules\/[^/]+\//, '')));
+ok('sem testes, mapas ou ferramentas', teste.length === 0, teste.slice(0, 5).join(', '));
+const ficticio = arquivos.filter((f) => f.startsWith('out/') && asar.extractFile(pacote, f).includes('LOJA-FICTICIA-SO-PARA-DESENVOLVIMENTO'));
+ok('sem dados fictícios', ficticio.length === 0, ficticio.join(', '));
+ok('nenhum banco de dados no pacote', !arquivos.some((f) => /\.db(-|$)/.test(f)));
+const dentro = JSON.parse(asar.extractFile(pacote, 'package.json'));
+ok('versão, name e productName dentro do pacote', dentro.version === pkg.version && dentro.name === pkg.name && dentro.productName === pkg.productName, dentro.version);
+const principal = asar.extractFile(pacote, 'out/main/index.js').toString();
+ok('appId do programa igual ao do instalador', principal.includes(cfg.appId));
+ok('trava de uma instância só', principal.includes('requestSingleInstanceLock'));
+
+const nativos = fs.readdirSync(path.join(app, 'resources'), { recursive: true }).filter((f) => f.endsWith('.node'));
+ok('um só binário nativo, o SQLite de Windows 64 bits', nativos.length === 1 && lerPe(path.join(app, 'resources', nativos[0])).x64, nativos.join(', '));
+const pacotes = new Set(arquivos.filter((f) => f.startsWith('node_modules/')).map((f) => f.split('/').slice(1, f.split('/')[1][0] === '@' ? 3 : 2).join('/')));
+console.log(`     ${arquivos.length} arquivos; dependências: ${[...pacotes].join(', ')}`);
 process.exit(falhas ? 1 : 0);
