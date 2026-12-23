@@ -40,7 +40,9 @@ const COLUNAS: Coluna<LinhaRevisao>[] = [
 const COLUNAS_NAO_CONTADAS = COLUNAS.filter((c) => c.titulo !== 'Contada' && c.titulo !== 'Diferença').map((c) =>
   c.titulo === 'Valor a custo' ? { ...c, titulo: 'Valor a custo do estoque' } : c,
 );
-const COLUNAS_RECONTAR = COLUNAS.filter((c) => c.titulo === 'Peça' || c.titulo === 'Contada');
+const COLUNAS_RECONTAR = COLUNAS.filter((c) => c.titulo === 'Peça' || c.titulo === 'Contada').map((c) =>
+  c.titulo === 'Contada' ? { ...c, conteudo: (l: LinhaRevisao) => (l.contada > 0 ? l.contada : '—') } : c,
+);
 
 export function TelaRevisao() {
   const id = Number(useParams().id);
@@ -59,7 +61,7 @@ export function TelaRevisao() {
     );
   }
   const aberto = r.status === 'em_andamento';
-  const contouAlgo = r.diferencas.length + r.certas + r.recontar.length > 0;
+  const contouAlgo = r.modelosContados > 0;
   const pecasNaoContadas = r.naoContadas.reduce((s, l) => s + Math.abs(l.sistema), 0);
 
   const aplicar = () =>
@@ -144,8 +146,8 @@ export function TelaRevisao() {
           <h2>Contar de novo</h2>
           <AvisoFixo nivel="atencao">
             {aberto
-              ? 'Estas peças tiveram venda ou entrada no meio da contagem. Volte a contar e digite quantas há agora. Sem isso, o estoque delas não será mexido.'
-              : 'Estas peças tiveram venda ou entrada no meio da contagem. O estoque delas não foi mexido.'}
+              ? 'O estoque destas peças mudou durante o balanço: venda, troca, entrada ou condicional. Volte a contar e digite quantas há na loja agora. Sem isso, o estoque delas não será mexido.'
+              : 'O estoque destas peças mudou durante o balanço: venda, troca, entrada ou condicional. Ele não foi acertado.'}
           </AvisoFixo>
           <Tabela rotulo="Contar de novo" linhas={r.recontar} colunas={COLUNAS_RECONTAR} chave={(l) => l.variacaoId} />
         </section>

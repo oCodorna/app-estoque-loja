@@ -95,7 +95,7 @@ function exigirPrazoFuturo(ctx: Contexto, dia: string, campo: string): void {
 }
 
 export function criarCondicional(ctx: Contexto, dados: NovaCondicional): number {
-  return umaVez(ctx, 'condicional.criar', dados.pedido, () => {
+  return umaVez(ctx, 'condicional.criar', dados, () => {
     if (dados.itens.length === 0) throw new ErroNegocio('Inclua pelo menos uma peça.', 'validacao', 'itens');
     exigirPrazoFuturo(ctx, dados.retornoPrevisto, 'retornoPrevisto');
     if (!ctx.banco.um('SELECT 1 FROM clientes WHERE id = ? AND ativo = 1', [dados.clienteId])) {
@@ -152,7 +152,7 @@ function devolver(ctx: Contexto, condicionalId: number, item: CondicionalItem, q
 }
 
 export function acertarCondicional(ctx: Contexto, dados: AcertoCondicional): ResultadoAcerto {
-  return umaVez(ctx, 'condicional.acertar', dados.pedido, () => {
+  return umaVez(ctx, 'condicional.acertar', dados, () => {
     const condicional = exigirAberta(ctx, dados.id);
     const linhas = dados.itens
       .filter((i) => i.devolver > 0 || i.vender > 0)

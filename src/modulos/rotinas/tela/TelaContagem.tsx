@@ -124,7 +124,7 @@ export function TelaContagem() {
               <span>
                 {ultima.peca.descricao}
                 {ultima.peca.recontar && (
-                  <> — o estoque desta peça mudou no meio da contagem. Conte todas de novo e digite a quantidade.</>
+                  <> — o estoque desta peça mudou depois de contada. Conte todas de novo e digite a quantidade.</>
                 )}
               </span>
               <strong>{ultima.peca.quantidade}</strong>
@@ -145,7 +145,7 @@ export function TelaContagem() {
       <div className="rotinas-cartoes">
         <Cartao rotulo="Peças contadas" valor={String(b.pecasContadas)} detalhe={`${b.modelosContados} tamanhos e cores`} />
         <Cartao rotulo="Falta contar" valor={String(b.naoContados)} detalhe="tamanhos e cores com estoque" />
-        {recontar > 0 && <Cartao rotulo="Contar de novo" valor={String(recontar)} alerta detalhe="mudaram no meio da contagem" />}
+        {recontar > 0 && <Cartao rotulo="Contar de novo" valor={String(recontar)} alerta detalhe="o estoque mudou depois de contar" />}
       </div>
       <Tabela
         rotulo="Já contadas"
@@ -192,6 +192,7 @@ function DigitarQuantidade({
 }) {
   const [quantidade, setQuantidade] = useState(alvo.quantidade);
   const { variacaoId } = alvo;
+  const acao = useAcao();
   return (
     <Dialogo titulo={alvo.descricao} aoFechar={aoFechar}>
       <Formulario
@@ -219,11 +220,13 @@ function DigitarQuantidade({
           <div>
             <Botao
               tipo="discreto"
-              onClick={() => {
-                void chamar('rotinas.balanco.apagarContagem', { id: balancoId, variacaoId }).then(() => {
+              disabled={acao.ocupado}
+              onClick={() =>
+                void acao.executar(async () => {
+                  await chamar('rotinas.balanco.apagarContagem', { id: balancoId, variacaoId });
                   aoGravar(null);
-                });
-              }}
+                })
+              }
             >
               Apagar a contagem desta peça
             </Botao>

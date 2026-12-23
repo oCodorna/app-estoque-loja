@@ -153,6 +153,19 @@ describe('acerto', () => {
   });
 });
 
+it('achado 14: acerto no fiado recusa primeiro vencimento no passado, e não grava nada', () => {
+  const vender = (primeiroVencimento: string) =>
+    acertar({
+      itens: [{ itemId: item(blusa), devolver: 0, vender: 1 }],
+      pagamentos: [{ forma: 'crediario', valorCentavos: 5000 }],
+      fiado: { parcelas: 1, primeiroVencimento },
+    });
+  for (const dia of ['2016-12-26', '2026-12-22']) expect(() => vender(dia)).toThrow(/primeiro vencimento/);
+  expect(dividaDoCliente(ctx, cliente)).toBe(0);
+  vender('2026-12-23');
+  expect(dividaDoCliente(ctx, cliente)).toBe(5000);
+});
+
 describe('cancelamento e comprovante', () => {
   it('cancelar traz tudo de volta, uma vez só', () => {
     acertar({ itens: [{ itemId: item(blusa), devolver: 1, vender: 0 }] });

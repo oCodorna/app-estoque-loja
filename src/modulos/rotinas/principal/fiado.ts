@@ -126,7 +126,7 @@ function parcelasAbertas(ctx: Contexto, clienteId: number, ids: readonly number[
 }
 
 export function receberFiado(ctx: Contexto, dados: NovoRecebimento): { recebimentoId: number; trocoCentavos: number } {
-  return umaVez(ctx, 'fiado.receber', dados.pedido, () => {
+  return umaVez(ctx, 'fiado.receber', dados, () => {
     const caixa = exigirCaixaAberto(ctx);
     const parcelas = parcelasAbertas(ctx, dados.clienteId, dados.parcelaIds);
     const juros = dados.jurosCentavos ?? 0;
@@ -192,6 +192,28 @@ export function estornarRecebimento(ctx: Contexto, recebimentoId: number, motivo
     if (vendaCancelada) {
       throw new ErroNegocio('A venda desta parcela foi cancelada, então o recebimento não pode mais ser desfeito.', 'conflito');
     }
+    // Peça já devolvida com dinheiro, crédito ou troca: reabrir a parcela cobraria de novo o que o cliente devolveu.
+    // Segue as trocas, porque a peça que saiu nelas também pode ter voltado. Se só abateu a dívida, não atrapalha.
+    const devolucao = ctx.banco.um<{ id: number }>(
+      `WITH RECURSIVE ligadas (venda_id) AS (
+         SELECT p.venda_id FROM parcela_baixas b JOIN v_parcelas p ON p.parcela_id = b.parcela_id
+           WHERE b.recebimento_id = :id AND p.venda_id IS NOT NULL
+         UNION
+         SELECT d.venda_nova_id FROM devolucoes d JOIN ligadas l ON l.venda_id = d.venda_id
+           WHERE d.status = 'concluida' AND d.venda_nova_id IS NOT NULL
+       )
+       SELECT d.id FROM devolucoes d JOIN ligadas l ON l.venda_id = d.venda_id
+       WHERE d.status = 'concluida' AND d.total_centavos > d.abatido_fiado_centavos
+         AND d.criado_em >= (SELECT criado_em FROM recebimentos WHERE id = :id)
+       ORDER BY d.id DESC LIMIT 1`,
+      { id: recebimentoId },
+    );
+    if (devolucao) {
+      throw new ErroNegocio(
+        `Depois deste recebimento houve a troca ou devolução nº ${devolucao.id}, que já acertou esse valor com o cliente. Para desfazer o recebimento, cancele antes a troca ou devolução.`,
+        'conflito',
+      );
+    }
     ctx.banco.executar(
       "UPDATE recebimentos SET status = 'cancelado', cancelado_em = ?, motivo_cancelamento = ? WHERE id = ?",
       [ctx.agora(), motivo, recebimentoId],
@@ -205,7 +227,7 @@ export function renegociar(
   ctx: Contexto,
   dados: { pedido: string; clienteId: number; parcelaIds: number[]; primeiroVencimento: string; motivo?: string | null },
 ): null {
-  return umaVez(ctx, 'fiado.renegociar', dados.pedido, () => {
+  return umaVez(ctx, 'fiado.renegociar', dados, () => {
     if (dados.primeiroVencimento < hoje(ctx)) {
       throw new ErroNegocio('O novo vencimento precisa ser de hoje em diante.', 'validacao', 'primeiroVencimento');
     }
@@ -247,7 +269,7 @@ export function lancarDividaAntiga(
     observacao?: string | null;
   },
 ): number {
-  return umaVez(ctx, 'fiado.lancarDivida', dados.pedido, () => {
+  return umaVez(ctx, 'fiado.lancarDivida', dados, () => {
     if (dados.parcelas > dados.valorCentavos) {
       throw new ErroNegocio('São parcelas demais para esse valor.', 'validacao', 'parcelas');
     }

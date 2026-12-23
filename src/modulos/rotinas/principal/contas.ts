@@ -124,7 +124,7 @@ function exigirAberta(ctx: Contexto, id: number): ContaDetalhe {
 }
 
 export function criarConta(ctx: Contexto, dados: NovaConta): number[] {
-  return umaVez(ctx, 'contas.criar', dados.pedido, () => {
+  return umaVez(ctx, 'contas.criar', dados, () => {
     if (dados.parcelas > dados.valorCentavos) {
       throw new ErroNegocio('São parcelas demais para esse valor.', 'validacao', 'parcelas');
     }
@@ -179,7 +179,7 @@ export function cancelarConta(ctx: Contexto, id: number, motivo: string): void {
 }
 
 export function pagarConta(ctx: Contexto, dados: PagamentoConta): null {
-  return umaVez(ctx, 'contas.pagar', dados.pedido, () => {
+  return umaVez(ctx, 'contas.pagar', dados, () => {
     const conta = exigirAberta(ctx, dados.id);
     const juros = dados.jurosCentavos ?? 0;
     const desconto = dados.descontoCentavos ?? 0;
@@ -287,7 +287,7 @@ export function gerarFixas(ctx: Contexto): number {
 }
 
 export function salvarFixa(ctx: Contexto, dados: DadosDespesaFixa): number {
-  return umaVez(ctx, 'contas.salvarFixa', dados.pedido, () => {
+  return umaVez(ctx, 'contas.salvarFixa', dados, () => {
     const campos = [
       dados.descricao,
       dados.categoriaId ?? null,

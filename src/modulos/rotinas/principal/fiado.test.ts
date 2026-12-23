@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, type ContextoTeste } from '../../../../testes/apoio';
-import { creditoDoCliente, esperadoNoCaixa, lancarCredito } from '../../../principal/nucleo/caixa';
+import { creditoDoCliente, esperadoNoCaixa, lancarCredito, lancarSangriaOuSuprimento } from '../../../principal/nucleo/caixa';
 import { gravarConfig } from '../../../principal/nucleo/configuracoes';
 import { dividaDoCliente } from '../../../principal/nucleo/crediario';
 import { registrarVenda } from '../../../principal/nucleo/vendas';
 import type { NovoRecebimento } from '../contrato';
+import { obterVenda } from '../../vendas/principal/feitas';
+import { cancelarDevolucao, registrarTroca } from '../../vendas/principal/trocas';
+import type { NovaTroca } from '../../vendas/contrato';
+import { criarConta, pagarConta } from './contas';
 import {
   estornarRecebimento,
   htmlCarne,
@@ -185,8 +189,63 @@ describe('renegociar, perdoar e dívida antiga', () => {
     lancarDividaAntiga(ctx, dados);
     lancarDividaAntiga(ctx, dados);
     const antigas = parcelas().filter((p) => p.vendaId === null);
+    expect(() => lancarDividaAntiga(ctx, { ...dados, valorCentavos: 20000 })).toThrow(/já foi gravad/);
     expect(antigas.map((p) => [p.vencimento, p.valorCentavos])).toEqual([['2026-10-31', 5001], ['2026-11-30', 5000]]);
     expect(() => lancarDividaAntiga(ctx, { ...dados, pedido: pedido(), valorCentavos: 1 })).toThrow(/parcelas demais/);
+  });
+});
+
+describe('achado 6: desfazer recebimento confere a gaveta e as devoluções', () => {
+  const dinheiro = (valorCentavos: number) => ({ forma: 'dinheiro' as const, valorCentavos });
+  const quitar = () => receber({ parcelaIds: ids(1, 2, 3), pagamentos: [dinheiro(10000)] }).recebimentoId;
+  const devolver = (vendaId: number, dados: Partial<NovaTroca> = {}) =>
+    registrarTroca(ctx, {
+      chave: pedido(), vendaId, motivo: 'Desistiu', novas: [], manterValorPago: false, pagamentos: [],
+      itens: [{ vendaItemId: obterVenda(ctx, vendaId).itens[0]?.id ?? 0, quantidade: 1, comDefeito: false }],
+      destinoSobra: { tipo: 'reembolso', forma: 'dinheiro' }, diferencaCentavos: -10000, ...dados,
+    });
+  const desfazer = (id: number) => { estornarRecebimento(ctx, id, 'Errei'); };
+
+  it('recusa quando o dinheiro já saiu da gaveta', () => {
+    const recebimentoId = quitar();
+    const [conta = 0] = criarConta(ctx, { pedido: pedido(), descricao: 'Aluguel', valorCentavos: 8000, parcelas: 1, primeiroVencimento: '2026-12-23' });
+    pagarConta(ctx, { pedido: pedido(), id: conta, valorCentavos: 8000, forma: 'dinheiro', doCaixa: true });
+    expect(() => { desfazer(recebimentoId); }).toThrow(/Não há dinheiro suficiente/);
+    expect(dividaDoCliente(ctx, cliente)).toBe(0);
+  });
+
+  it.each([{ tipo: 'reembolso', forma: 'dinheiro' }, { tipo: 'credito' }] as const)('recusa depois de devolver a peça com $tipo', (destinoSobra) => {
+    const recebimentoId = quitar();
+    const { devolucaoId } = devolver(1, { destinoSobra });
+    lancarSangriaOuSuprimento(ctx, { tipo: 'suprimento', valorCentavos: 50000, descricao: 'Reforço' });
+    expect(() => { desfazer(recebimentoId); }).toThrow(/devolução nº 1/);
+    expect(dividaDoCliente(ctx, cliente)).toBe(0);
+    cancelarDevolucao(ctx, devolucaoId, 'Engano');
+    desfazer(recebimentoId);
+    expect(dividaDoCliente(ctx, cliente)).toBe(10000);
+  });
+
+  it('recusa também quando a devolução foi da peça que saiu na troca, mesmo com a troca antes do recebimento', () => {
+    const { vendaNovaId } = devolver(1, { novas: [{ variacaoId: criarPeca(ctx, { preco: 10000, saldo: 1 }), quantidade: 1 }], diferencaCentavos: 0 });
+    ctx.irPara('2026-12-23 11:00:00');
+    const recebimentoId = quitar();
+    ctx.irPara('2026-12-23 12:00:00');
+    devolver(vendaNovaId ?? 0);
+    lancarSangriaOuSuprimento(ctx, { tipo: 'suprimento', valorCentavos: 50000, descricao: 'Reforço' });
+    expect(() => { desfazer(recebimentoId); }).toThrow(/devolução nº 2/);
+  });
+
+  it('continua deixando quando a devolução só abateu a dívida: o que volta é de peça que ficou com o cliente', () => {
+    const vendaId = registrarVenda(ctx, {
+      clienteId: criarCliente(ctx, 'Bia'),
+      itens: [1, 2].map(() => ({ variacaoId: criarPeca(ctx, { preco: 10000, saldo: 1 }), quantidade: 1 })),
+      pagamentos: [{ forma: 'crediario', valorCentavos: 20000 }], fiado: { parcelas: 1, primeiroVencimento: '2027-01-23' },
+    }).vendaId;
+    cliente = ctx.banco.valor<number>("SELECT id FROM clientes WHERE nome = 'Bia'");
+    const { recebimentoId } = receber({ pagamentos: [dinheiro(5000)] });
+    devolver(vendaId);
+    desfazer(recebimentoId);
+    expect(dividaDoCliente(ctx, cliente)).toBe(10000);
   });
 });
 
