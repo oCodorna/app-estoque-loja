@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+/** Telas de verdade ligadas ao serviço de verdade, com banco em memória: o caminho que o lojista faz. */
+import { configure, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
+import type { ServicoBackup } from '../../principal/backup/servico';
+import { dividaDoCliente } from '../../principal/nucleo/crediario';
+import { obterSaldo } from '../../principal/nucleo/estoque';
+import { executarOperacao, montarRegistro } from '../../principal/registro';
+import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
+import { modulos } from '../principal';
+import { criarBalanco } from './principal/balanco';
+import { criarCondicional } from './principal/condicional';
+import { lancarDividaAntiga } from './principal/fiado';
+import { rotinas } from './tela';
+
+// A VPS é compartilhada: o prazo padrão estoura quando ela está carregada.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 8000 });
+
+let ctx: ContextoTeste;
+let pedidos: string[];
+beforeEach(() => {
+  ctx = criarContextoTeste('2030-01-10 10:00:00'); // no futuro: a tela usa o relógio do computador
+  comCaixaAberto(ctx);
+  pedidos = [];
+  const registro = montarRegistro(modulos);
+  const operacao = {
+    ...ctx,
+    plataforma: plataformaFalsa(),
+    backup: { emManutencao: () => false } as unknown as ServicoBackup,
+    sistema: { versao: 'teste', problemaNosDados: () => null },
+  };
+  window.loja = {
+    chamar: (nome, entrada) => {
+      pedidos.push(nome);
+      return executarOperacao(registro, operacao, nome, entrada, (n, erro) => {
+        throw new Error(`Erro interno em ${n}: ${String(erro)}`);
+      });
+    },
+    ouvir: () => () => undefined,
+  };
+});
+
+const abrir = (endereco: string) =>
+  render(
+    <ProvedorAvisos>
+      <ProvedorConfirmacao>
+        <MemoryRouter initialEntries={[endereco]}>
+          <Routes>
+            {rotinas.rotas.map((r) => (
+              <Route key={r.caminho} path={r.caminho} element={<r.componente />} />
+            ))}
+          </Routes>
+        </MemoryRouter>
+      </ProvedorConfirmacao>
+    </ProvedorAvisos>,
+  );
+const codigo = (v: number) => ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [v]);
+
+it('todas as telas do menu abrem e nenhuma está em construção', async () => {
+  for (const r of rotinas.rotas.filter((x) => !x.foraDoMenu)) {
+    const { unmount } = abrir(r.caminho);
+    expect(await screen.findByRole('heading', { level: 1, name: r.titulo })).toBeTruthy();
+    expect(screen.queryByText(/construção/i)).toBeNull();
+    await waitFor(() => { expect(screen.queryByText('Carregando…')).toBeNull(); });
+    unmount();
+  }
+});
+
+describe('condicional', () => {
+  it('acerto com leitor: uma volta, a outra é vendida com troco', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 5000, saldo: 1 });
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 8000, saldo: 1 });
+    const id = criarCondicional(ctx, {
+      pedido: 'pedido-1', clienteId: criarCliente(ctx, 'Ana'), retornoPrevisto: '2030-01-13',
+      itens: [{ variacaoId: blusa, quantidade: 1 }, { variacaoId: saia, quantidade: 1 }],
+    });
+    abrir(`/rotinas/condicional/${id}`);
+    await userEvent.type(await screen.findByLabelText('Passe o leitor nas peças que voltaram'), `${codigo(blusa)}{Enter}`);
+    await userEvent.type(screen.getAllByLabelText('Comprou')[1] as HTMLElement, '1');
+    await userEvent.type(screen.getByLabelText('Cliente entregou'), '100');
+    expect(screen.getByText(/Troco: R\$\s20,00/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Gravar acerto' }));
+    expect(await screen.findByText(/Venda nº 1 gravada\. Troco: R\$\s20,00\. Condicional encerrada\./)).toBeTruthy();
+    expect(obterSaldo(ctx, blusa)).toEqual({ disponivel: 1, condicional: 0 });
+    expect(obterSaldo(ctx, saia)).toEqual({ disponivel: 0, condicional: 0 });
+  });
+
+  it('gravar sem cliente mostra o que falta', async () => {
+    abrir('/rotinas/condicional/nova');
+    await userEvent.click(await screen.findByRole('button', { name: 'Gravar saída' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Escolha o cliente');
+  });
+});
+
+describe('fiado', () => {
+  it('recebe parte em duas formas; clique duplo não recebe duas vezes', async () => {
+    const cliente = criarCliente(ctx, 'Bia');
+    lancarDividaAntiga(ctx, { pedido: 'pedido-1', clienteId: cliente, valorCentavos: 10000, parcelas: 2, primeiroVencimento: '2029-12-31' });
+    abrir(`/rotinas/fiado/${cliente}`);
+    await userEvent.click(await screen.findByLabelText('Escolher todas'));
+    await userEvent.click(screen.getByRole('button', { name: /Receber 2 parcelas/ }));
+    const dialogo = screen.getByRole('dialog');
+    const pagando = within(dialogo).getByLabelText('Quanto o cliente vai pagar agora');
+    await userEvent.clear(pagando);
+    await userEvent.type(pagando, '70');
+    expect(within(dialogo).getByText(/Ficam faltando R\$\s30,00/)).toBeTruthy();
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Dividir em mais uma forma' }));
+    await userEvent.type(within(dialogo).getAllByLabelText('Valor')[1] as HTMLElement, '20');
+    await userEvent.dblClick(within(dialogo).getByRole('button', { name: /^Receber R\$/ }));
+    await screen.findByText('Pagamento recebido');
+    expect(dividaDoCliente(ctx, cliente)).toBe(3000);
+    expect(pedidos.filter((p) => p === 'rotinas.fiado.receber')).toHaveLength(1);
+    expect(ctx.banco.todos('SELECT forma, valor_centavos FROM pagamentos')).toEqual([
+      { forma: 'dinheiro', valor_centavos: 5000 },
+      { forma: 'pix', valor_centavos: 2000 },
+    ]);
+  });
+});
+
+describe('contas', () => {
+  it('lança parcelada, paga uma e desfaz', async () => {
+    abrir('/rotinas/contas');
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova conta' }));
+    await userEvent.keyboard('Boleto');
+    await userEvent.type(screen.getByLabelText('Valor total'), '100');
+    await userEvent.clear(screen.getByLabelText('Em quantas parcelas'));
+    await userEvent.type(screen.getByLabelText('Em quantas parcelas'), '3');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByText(/Boleto \(1 de 3\)/));
+    await userEvent.click(await screen.findByRole('button', { name: 'Pagar' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Pagar R\$\s33,34/ }));
+    await screen.findByText('Conta paga.');
+    await waitFor(() => { expect(screen.queryByText(/Boleto \(1 de 3\)/)).toBeNull(); });
+    expect(ctx.banco.valor('SELECT status FROM contas_pagar WHERE parcela = 1')).toBe('paga');
+  });
+});
+
+describe('balanço', () => {
+  it('leitor rápido: nenhuma peça se perde, e o erro aparece grande', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+    const id = criarBalanco(ctx, {});
+    abrir(`/rotinas/balanco/${id}`);
+    const campo = await screen.findByLabelText('Passe o leitor em cada peça');
+    await userEvent.type(campo, `${codigo(blusa)}{Enter}${codigo(blusa)}{Enter}${codigo(blusa)}{Enter}999{Enter}`);
+    expect(await screen.findByText(/código 999 não está cadastrado/)).toBeTruthy();
+    expect(ctx.banco.valor('SELECT quantidade_contada FROM balanco_itens')).toBe(3);
+  });
+
+  it('confere, pergunta e acerta o estoque', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+    const saia = criarPeca(ctx, { nome: 'Saia', saldo: 2 });
+    const id = criarBalanco(ctx, {});
+    abrir(`/rotinas/balanco/${id}`);
+    await userEvent.type(await screen.findByLabelText('Passe o leitor em cada peça'), `${codigo(blusa)}{Enter}`);
+    await screen.findByRole('table', { name: 'Já contadas' });
+    await userEvent.click(screen.getByRole('button', { name: 'Conferir e terminar' }));
+    expect(await screen.findByText('Faltam 4')).toBeTruthy();
+    await userEvent.click(screen.getByLabelText(/^Zerar/));
+    await userEvent.click(screen.getByRole('button', { name: 'Acertar estoque e terminar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Acertar estoque' }));
+    await screen.findByText('Balanço concluído. O estoque foi acertado.');
+    expect([obterSaldo(ctx, blusa).disponivel, obterSaldo(ctx, saia).disponivel]).toEqual([1, 0]);
+  });
+});
