@@ -26,6 +26,8 @@ const PONTOS_POR_MODULO = [4, 3, 2];
 /** Área branca que o leitor exige de cada lado, em módulos. */
 const SILENCIO = 11;
 const ALTURA_MINIMA_BARRAS_MM = 5;
+/** Branco entre as barras e o texto de cima e de baixo. */
+const FOLGA_BARRAS_MM = 0.4;
 const CSS_FONTE = "font-family: Arial, 'Liberation Sans', sans-serif;";
 
 const ean8Valido = (codigo: string) =>
@@ -39,11 +41,16 @@ export function larguras(codigo: string): number[] {
   return simbolo.sbs;
 }
 
-/** Desenha só as barras, já na medida final em milímetros. */
-function desenharBarras(codigo: string, espacoMm: number, alturaMm: number): string {
+interface Barras {
+  /** Larguras em pontos da impressora, começando por barra. */
+  partes: number[];
+  total: number;
+}
+
+function medirBarras(codigo: string, larguraMm: number): Barras {
   const partes = larguras(codigo);
   const modulos = partes.reduce((a, b) => a + b, 0);
-  const pontos = PONTOS_POR_MODULO.find((p) => (modulos + 2 * SILENCIO) * p * PONTO_MM <= espacoMm);
+  const pontos = PONTOS_POR_MODULO.find((p) => (modulos + 2 * SILENCIO) * p * PONTO_MM <= larguraMm);
   if (pontos === undefined) {
     throw new ErroNegocio(
       `O código "${codigo}" não cabe nesta etiqueta sem ficar ilegível para o leitor. Escolha uma etiqueta mais larga.`,
@@ -51,18 +58,32 @@ function desenharBarras(codigo: string, espacoMm: number, alturaMm: number): str
       'modeloId',
     );
   }
-  let x = 0;
-  const barras = partes
-    .map((largura, i) => {
-      const barra = i % 2 === 0 ? `M${x} 0h${largura}v1h-${largura}z` : '';
-      x += largura;
-      return barra;
-    })
-    .join('');
-  return `<svg viewBox="0 0 ${modulos} 1" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:${modulos * pontos * PONTO_MM}mm;height:${alturaMm}mm"><path d="${barras}"/></svg>`;
+  return { partes: partes.map((l) => l * pontos), total: modulos * pontos };
 }
 
-function desenharEtiqueta(d: DadosEtiqueta, m: ModeloEtiqueta, o: OpcoesEtiqueta): string {
+const emPontos = (mm: number) => Math.round(mm / PONTO_MM);
+
+/** Só as barras, no meio da etiqueta, em pontos inteiros a partir do canto da página. */
+function desenharBarras(b: Barras, esquerdaMm: number, larguraMm: number, topoMm: number, alturaMm: number): string {
+  let x = emPontos(esquerdaMm + (larguraMm - b.total * PONTO_MM) / 2);
+  const altura = Math.floor(alturaMm / PONTO_MM);
+  let desenho = '';
+  for (const [i, largura] of b.partes.entries()) {
+    if (i % 2 === 0) desenho += `M${x} ${emPontos(topoMm)}h${largura}v${altura}h-${largura}z`;
+    x += largura;
+  }
+  return desenho;
+}
+
+interface Desenho {
+  html: string;
+  barras: Barras;
+  /** Do alto da etiqueta até as barras. */
+  topoBarrasMm: number;
+  alturaBarrasMm: number;
+}
+
+function desenharEtiqueta(d: DadosEtiqueta, m: ModeloEtiqueta, o: OpcoesEtiqueta): Desenho {
   const margem = Math.min(1.5, m.alturaMm * 0.05);
   const letra = Math.min(3.4, Math.max(1.9, m.alturaMm / 11));
   const linhasNome = m.alturaMm >= 28 ? 2 : 1;
@@ -82,13 +103,20 @@ function desenharEtiqueta(d: DadosEtiqueta, m: ModeloEtiqueta, o: OpcoesEtiqueta
     linha('meio', letra * 1.2, `<b class="variacao">${escaparHtml(d.variacao)}</b>${preco}`);
   }
   const numero = letra * 0.9;
-  const barras = m.alturaMm - usado - numero * 1.15 - 0.9;
-  if (barras < ALTURA_MINIMA_BARRAS_MM) {
+  const topoBarrasMm = usado - margem + FOLGA_BARRAS_MM;
+  const alturaBarrasMm = Math.min(18, m.alturaMm - usado - numero * 1.15 - 0.9);
+  if (alturaBarrasMm < ALTURA_MINIMA_BARRAS_MM) {
     throw new ErroNegocio('Esta etiqueta é baixa demais para o código de barras. Use uma mais alta ou tire o nome da loja.', 'validacao', 'modeloId');
   }
-  partes.push(`<div class="barras">${desenharBarras(d.codigo, m.larguraMm, Math.min(barras, 18))}</div>`);
+  // Só guarda o lugar: as barras vão no desenho da página inteira.
+  partes.push(`<div style="height:${(alturaBarrasMm + 2 * FOLGA_BARRAS_MM).toFixed(2)}mm"></div>`);
   linha('numero', numero, escaparHtml(d.codigo));
-  return `<div class="dentro" style="padding:${margem.toFixed(2)}mm 0">${partes.join('')}</div>`;
+  return {
+    html: `<div class="dentro" style="padding:${margem.toFixed(2)}mm 0">${partes.join('')}</div>`,
+    barras: medirBarras(d.codigo, m.larguraMm),
+    topoBarrasMm,
+    alturaBarrasMm,
+  };
 }
 
 /** Medidas da página do PDF: na térmica, uma fileira do rolo; na folha, A4 inteira. */
@@ -108,8 +136,8 @@ export function montarHtml(
   const porPagina = modelo.colunas * (modelo.tipo === 'folha' ? modelo.linhas : 1);
   const pular = modelo.tipo === 'folha' ? opcoes.posicaoInicial - 1 : 0;
   const pagina = medidasDaPagina(modelo);
-  const desenhos = new Map<string, string>();
-  const paginas: string[] = [];
+  const desenhos = new Map<string, Desenho>();
+  const paginas: { html: string; barras: string }[] = [];
   etiquetas.forEach((e, i) => {
     const lugar = i + pular;
     const folha = Math.floor(lugar / porPagina);
@@ -119,13 +147,20 @@ export function montarHtml(
     const chave = JSON.stringify(e);
     const desenho = desenhos.get(chave) ?? desenharEtiqueta(e, modelo, opcoes);
     desenhos.set(chave, desenho);
-    paginas[folha] = `${paginas[folha] ?? ''}<div class="etiqueta" style="left:${esquerda.toFixed(3)}mm;top:${topo.toFixed(3)}mm">${desenho}</div>`;
+    const destino = (paginas[folha] ??= { html: '', barras: '' });
+    destino.barras += desenharBarras(desenho.barras, esquerda, modelo.larguraMm, topo + desenho.topoBarrasMm, desenho.alturaBarrasMm);
+    destino.html += `<div class="etiqueta" style="left:${esquerda.toFixed(3)}mm;top:${topo.toFixed(3)}mm">${desenho.html}</div>`;
   });
+  // Um desenho só, do tamanho da página. Um por etiqueta não serve: o Chromium arredonda o recorte de cada desenho para
+  // pixel inteiro, e a última barra saía cortada. Aqui a borda do recorte é a da página, longe das barras.
+  const altura = pagina.alturaMm - 0.3;
+  const codigos = (barras: string) =>
+    `<svg class="codigos" viewBox="0 0 ${pagina.larguraMm / PONTO_MM} ${altura / PONTO_MM}" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:${pagina.larguraMm}mm;height:${altura.toFixed(2)}mm"><path d="${barras}"/></svg>`;
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Etiquetas</title><style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { ${CSS_FONTE} color: #000; background: #fff; }
 /* Um fio mais baixa que a página, para o arredondamento não criar folha em branco. */
-.pagina { position: relative; width: ${pagina.larguraMm}mm; height: ${(pagina.alturaMm - 0.3).toFixed(2)}mm; overflow: hidden; break-after: page; }
+.pagina { position: relative; width: ${pagina.larguraMm}mm; height: ${altura.toFixed(2)}mm; overflow: hidden; break-after: page; }
 .pagina:last-child { break-after: auto; }
 .etiqueta { position: absolute; width: ${modelo.larguraMm}mm; height: ${modelo.alturaMm}mm; overflow: hidden; }
 .dentro { height: 100%; }
@@ -137,8 +172,8 @@ body { ${CSS_FONTE} color: #000; background: #fff; }
 .variacao { overflow: hidden; text-overflow: ellipsis; }
 .preco { flex: none; }
 .preco s { font-size: 0.75em; }
-.barras { text-align: center; padding: 0.4mm 0; font-size: 0; }
+.codigos { position: absolute; left: 0; top: 0; }
 .numero { letter-spacing: 0.1em; }
-</style></head><body>${paginas.map((p) => `<div class="pagina">${p}</div>`).join('')}</body></html>`;
+</style></head><body>${paginas.map((p) => `<div class="pagina">${p.html}${codigos(p.barras)}</div>`).join('')}</body></html>`;
   return { html, folhas: paginas.length };
 }
