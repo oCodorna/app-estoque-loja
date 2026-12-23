@@ -136,7 +136,7 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
             <img src={produto.foto} alt={`Foto de ${produto.nome}`} />
           </span>
         )}
-        <div>
+        <div className="estoque-pilha">
           <div className="estoque-totais">
             <span>
               Na loja: <b>{pecas(total('disponivel'))}</b>
@@ -161,7 +161,7 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
         </div>
       </div>
       {escolhida && (
-        <div className="cartao estoque-bloco-topo" role="status">
+        <div className="cartao estoque-bloco-topo estoque-escolhida" role="status">
           <span>
             <b>
               {escolhida.corNome} {escolhida.tamanhoNome}

@@ -98,7 +98,14 @@
   clip-path: inset(50%);
 }
 .estoque-sem-rotulo td {
-  vertical-align: top;
+  vertical-align: middle;
+}
+.estoque-sem-rotulo tbody tr:last-child th {
+  border-bottom: 0;
+}
+.estoque-pilha {
+  display: grid;
+  gap: 0.9rem;
 }
 .estoque-coluna-numero {
   width: 7rem;
@@ -123,6 +130,9 @@
 }
 .estoque-bloco-topo > .campo {
   width: 11rem;
+}
+.estoque-escolhida {
+  align-items: center;
 }
 .estoque-curto {
   max-width: 24rem;

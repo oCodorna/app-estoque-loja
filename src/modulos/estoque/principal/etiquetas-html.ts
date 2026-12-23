@@ -82,7 +82,7 @@ function desenharEtiqueta(d: DadosEtiqueta, m: ModeloEtiqueta, o: OpcoesEtiqueta
     linha('meio', letra * 1.2, `<b class="variacao">${escaparHtml(d.variacao)}</b>${preco}`);
   }
   const numero = letra * 0.9;
-  const barras = m.alturaMm - usado - numero * 1.15 - 0.6;
+  const barras = m.alturaMm - usado - numero * 1.15 - 0.9;
   if (barras < ALTURA_MINIMA_BARRAS_MM) {
     throw new ErroNegocio('Esta etiqueta é baixa demais para o código de barras. Use uma mais alta ou tire o nome da loja.', 'validacao', 'modeloId');
   }
@@ -137,7 +137,7 @@ body { ${CSS_FONTE} color: #000; background: #fff; }
 .variacao { overflow: hidden; text-overflow: ellipsis; }
 .preco { flex: none; }
 .preco s { font-size: 0.75em; }
-.barras { text-align: center; padding-top: 0.4mm; font-size: 0; }
+.barras { text-align: center; padding: 0.4mm 0; font-size: 0; }
 .numero { letter-spacing: 0.1em; }
 </style></head><body>${paginas.map((p) => `<div class="pagina">${p}</div>`).join('')}</body></html>`;
   return { html, folhas: paginas.length };

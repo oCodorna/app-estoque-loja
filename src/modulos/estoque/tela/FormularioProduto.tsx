@@ -143,7 +143,7 @@ export function FormularioProduto({
       ));
   };
 
-  const margem = custo !== null && preco !== null ? margemSobreVenda(custo, preco) : null;
+  const margem = custo !== null && custo > 0 && preco !== null ? margemSobreVenda(custo, preco) : null;
   const fotoAtual = foto === undefined ? (produto?.foto ?? null) : foto;
 
   const salvar = async () => {

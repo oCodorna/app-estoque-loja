@@ -489,7 +489,7 @@ function BlocoProduto({ bloco, aoMudar, aoTirar }: { bloco: Bloco; aoMudar: (par
   const cores = [...new Map(ativas.map((v) => [v.corId, { id: v.corId, nome: v.corNome, hex: v.corHex }])).values()];
   const tamanhos = (opcoes.dados?.tamanhos ?? []).filter((t) => ativas.some((v) => v.tamanhoId === t.id));
   const preco = produto.precoPromocionalCentavos ?? produto.precoCentavos;
-  const margem = custo === null ? null : margemSobreVenda(custo, preco);
+  const margem = custo === null || custo === 0 ? null : margemSobreVenda(custo, preco);
   const custosDiferentes = Object.keys(bloco.custosPorPeca).length > 0;
   return (
     <div className="cartao" data-produto={produto.id}>
@@ -520,6 +520,7 @@ function BlocoProduto({ bloco, aoMudar, aoTirar }: { bloco: Bloco; aoMudar: (par
       />
       <p className={margem !== null && margem <= 0 ? 'estoque-erro' : 'secundario'}>
         Vende por {formatarDinheiro(preco)}.{' '}
+        {custo === 0 && 'Digite o custo para ver o lucro.'}
         {margem !== null && (margem > 0 ? `Da venda, ${formatarPontosInteiros(margem)} é lucro.` : 'Com este custo não sobra lucro: reveja o preço.')}
       </p>
     </div>

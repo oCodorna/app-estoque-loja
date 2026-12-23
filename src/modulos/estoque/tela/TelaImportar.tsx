@@ -155,7 +155,7 @@ function Conferencia({ planilha, aoTerminar }: { planilha: PlanilhaLida; aoTermi
         </div>
         {novos.map((n) => (
           <p key={n.rotulo}>
-            <b>{n.rotulo} que serão criados:</b> {n.nomes.join(', ')}
+            <b>{n.rotulo} que o programa vai criar:</b> {n.nomes.join(', ')}
           </p>
         ))}
         {planilha.colunasIgnoradas.length > 0 && (
