@@ -93,6 +93,19 @@ describe('SeletorGrade', () => {
 });
 
 describe('Formulario', () => {
+  it('troca o nome do botão que desiste, sem gravar', async () => {
+    const aoSalvar = vi.fn(async () => undefined);
+    const aoCancelar = vi.fn();
+    render(
+      <Formulario aoSalvar={aoSalvar} aoCancelar={aoCancelar} textoSalvar="Cancelar a venda" textoCancelar="Voltar">
+        {null}
+      </Formulario>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(aoCancelar).toHaveBeenCalledOnce();
+    expect(aoSalvar).not.toHaveBeenCalled();
+  });
+
   it('mostra o erro do processo principal no campo certo e põe o foco nele', async () => {
     ponteFalsa(async () => ({ ok: false, erro: { codigo: 'conflito', mensagem: 'Já existe.', campo: 'nome' } }));
     render(
@@ -156,5 +169,23 @@ describe('CampoBusca', () => {
     await screen.findByText('Blusa');
     await userEvent.keyboard('{ArrowDown}{Enter}');
     expect(aoEscolher).toHaveBeenLastCalledWith('Blusa');
+  });
+
+  it('com aoLerCodigo, duas leituras seguidas não se misturam', async () => {
+    const lidos: string[] = [];
+    render(
+      <CampoBusca
+        rotulo="Peça"
+        buscar={() => new Promise<string[]>(() => undefined)}
+        chave={(i) => i}
+        mostrar={(i) => i}
+        aoEscolher={vi.fn()}
+        aoLerCodigo={(c) => lidos.push(c)}
+      />,
+    );
+    const campo = screen.getByRole<HTMLInputElement>('combobox');
+    await userEvent.type(campo, '2000000000015{Enter}2000000000022{Enter}');
+    expect(lidos).toEqual(['2000000000015', '2000000000022']);
+    expect(campo.value).toBe('');
   });
 });

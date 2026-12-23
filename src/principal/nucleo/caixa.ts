@@ -119,7 +119,10 @@ export function fecharCaixa(
   ctx: Contexto,
   dados: { contado: Partial<Record<FormaPagamento, number>>; observacao?: string | null },
 ): number {
-  Object.values(dados.contado).forEach((v) => exigirCentavos(v, 0));
+  for (const [forma, valor] of Object.entries(dados.contado)) {
+    // Cartão ou Pix pode fechar negativo: estorno de uma venda feita em outro dia.
+    if (forma === 'dinheiro' || !Number.isSafeInteger(valor)) exigirCentavos(valor, 0);
+  }
   return ctx.banco.transacao(() => {
     const caixa = exigirCaixaAberto(ctx);
     const esperado = esperadoNoCaixa(ctx, caixa.id);
@@ -188,7 +191,10 @@ export function registrarPagamento(ctx: Contexto, p: NovoPagamento): number {
     const pagamentoId = inserirPagamento(ctx, p, null);
     const doc = LANCAMENTO[p.documento.tipo];
     if (FORMAS_PAGAMENTO[p.forma].noCaixa) {
-      if (!p.foraDoCaixa) lancarNoCaixa(ctx, pagamentoId, p, doc.tipo, `${doc.rotulo} nº ${p.documento.id}`);
+      // Valor negativo numa venda é dinheiro devolvido por cancelamento (fiado que já tinha sido pago).
+      const devolvido = p.documento.tipo === 'venda' && p.valorCentavos < 0;
+      const descricao = `${devolvido ? 'Cancelamento: ' : ''}${doc.rotulo} nº ${p.documento.id}`;
+      if (!p.foraDoCaixa) lancarNoCaixa(ctx, pagamentoId, p, devolvido ? doc.estorno : doc.tipo, descricao);
     } else if (p.forma === 'credito_loja') {
       if (!p.clienteId) {
         throw new ErroNegocio('Escolha o cliente para usar o crédito da loja.', 'validacao', 'clienteId');

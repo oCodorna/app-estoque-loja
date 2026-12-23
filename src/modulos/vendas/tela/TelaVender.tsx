@@ -1,0 +1,593 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { formatarDia } from '../../../compartilhado/datas';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import {
+  AvisoFixo,
+  Botao,
+  BuscaCliente,
+  CampoSelecao,
+  CampoTexto,
+  EstadoVazio,
+  Pagina,
+  useAvisos,
+  useConfirmar,
+} from '../../../tela/componentes';
+import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
+import { totalizar } from '../calculo';
+import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoDesconto, DialogoGrade, useEnviar, useLeitor } from './comum';
+import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
+import { DialogoCliente } from './FormularioCliente';
+import {
+  atualizarPecas,
+  definirDoModelo,
+  limparRascunho,
+  mudarItem,
+  mudarRascunho,
+  rascunhoAtual,
+  somarPeca,
+  tirarItem,
+  useRascunho,
+  type ItemRascunho,
+} from './guardado';
+
+type Janela =
+  | { tipo: 'pagamento' | 'desconto' | 'caixa' | 'cliente' }
+  | { tipo: 'grade'; produtoId: number }
+  | { tipo: 'desconto_item'; variacaoId: number };
+
+const focar = (seletor: string) => {
+  // Depois de a janela por cima fechar e devolver o foco.
+  setTimeout(() => {
+    const alvo = document.querySelector<HTMLElement>(seletor);
+    alvo?.focus();
+  }, 0);
+};
+const focarBusca = () => {
+  focar('.vendas-busca input');
+};
+
+export function TelaVender() {
+  const venda = useRascunho();
+  const caixa = useConsulta('vendas.caixa.situacao');
+  const vendedores = useConsulta('comum.vendedores.listar');
+  const [janela, setJanela] = useState<Janela | null>(null);
+  const [erroVendedor, setErroVendedor] = useState<string | null>(null);
+  const avisos = useAvisos();
+  const confirmar = useConfirmar();
+  const enviar = useEnviar();
+  const navegar = useNavigate();
+  const abrirGrade = (produtoId: number) => {
+    setJanela({ tipo: 'grade', produtoId });
+  };
+  const lerCodigo = useLeitor(somarPeca, abrirGrade);
+
+  const totais = totalizar(venda.itens, venda.desconto);
+  const pecas = venda.itens.reduce((s, i) => s + i.quantidade, 0);
+  const unico = vendedores.dados?.length === 1 ? (vendedores.dados[0]?.id ?? null) : null;
+  // Vendedor guardado que foi desativado não vale mais.
+  const vendedorId = vendedores.dados?.some((v) => v.id === venda.vendedorId) ? venda.vendedorId : unico;
+
+  /** Traz preço, saldo e situação do cliente de agora: a venda pode estar parada na tela há horas. */
+  const conferir = useCallback(async () => {
+    const { itens, cliente } = rascunhoAtual();
+    if (itens.length > 0) {
+      const mudaram = atualizarPecas(await chamar('vendas.pecas.conferir', { variacaoIds: itens.map((i) => i.variacaoId) }));
+      if (mudaram.length > 0) avisos.erro(`O preço mudou no cadastro: ${mudaram.join(', ')}. Confira o total.`);
+    }
+    if (cliente) {
+      const { id, nome, telefone, dividaCentavos, creditoCentavos, ativo } = await chamar('vendas.clientes.obter', { id: cliente.id });
+      mudarRascunho(() => ({ cliente: ativo ? { id, nome, telefone, dividaCentavos, creditoCentavos } : null }));
+    }
+  }, [avisos]);
+  useEffect(() => {
+    conferir().catch(() => {
+      // Cliente ou dados que não existem mais (cópia restaurada): a gravação confere tudo de novo.
+      mudarRascunho(() => ({ cliente: null }));
+    });
+  }, [conferir]);
+
+  const fechar = () => {
+    setJanela(null);
+    focarBusca();
+  };
+  const receber = () => {
+    if (venda.itens.length === 0) {
+      avisos.erro('Inclua pelo menos uma peça na venda.');
+      focarBusca();
+    } else if (venda.itens.some((i) => i.foraDeVenda)) {
+      avisos.erro('Há peça que não está mais à venda. Tire-a da lista para continuar.');
+    } else if (caixa.dados && !caixa.dados.aberto) setJanela({ tipo: 'caixa' });
+    else if (vendedorId === null && (vendedores.dados?.length ?? 0) > 0) {
+      setErroVendedor('Escolha o vendedor.');
+      focar('.vendas-vendedor select');
+    } else setJanela({ tipo: 'pagamento' });
+  };
+  const gravar = async ({ pagamentos, fiado }: Recebimento) => {
+    try {
+      const feita = await enviar((confirmacoes) =>
+        chamar('vendas.venda.registrar', {
+          chave: venda.chave,
+          clienteId: venda.cliente?.id ?? null,
+          vendedorId,
+          itens: venda.itens.map((i, n) => ({
+            variacaoId: i.variacaoId,
+            quantidade: i.quantidade,
+            precoUnitarioCentavos: i.precoCentavos,
+            descontoCentavos: totais.descontosItens[n] ?? 0,
+          })),
+          descontoCentavos: totais.descontoCentavos,
+          pagamentos,
+          fiado,
+          observacao: venda.observacao,
+          confirmacoes,
+        }),
+      );
+      if (!feita) return;
+      limparRascunho(feita.valor);
+      caixa.recarregar();
+      fechar();
+    } catch (erro) {
+      if (erro instanceof ErroOperacao && erro.codigo === 'caixa_fechado') caixa.recarregar();
+      if (erro instanceof ErroOperacao && erro.campo === 'precos') await conferir();
+      throw erro;
+    }
+  };
+  const limpar = async () => {
+    if (venda.itens.length === 0 && !venda.cliente) return;
+    const sim = await confirmar({
+      titulo: 'Limpar esta venda?',
+      mensagem: 'As peças que estão na tela saem da venda. Nada foi gravado ainda.',
+      confirmar: 'Limpar a venda',
+      perigo: true,
+    });
+    if (sim) limparRascunho();
+    focarBusca();
+  };
+
+  const atalho = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    atalho.current = (e) => {
+      if (document.querySelector('dialog[open]')) return;
+      const acoes: Record<string, () => void> = {
+        F2: focarBusca,
+        F3: () => {
+          focar('.vendas-item-ultimo .vendas-quantidade input, .vendas-item:last-child .vendas-quantidade input');
+        },
+        F4: () => {
+          if (venda.cliente) mudarRascunho(() => ({ cliente: null }));
+          focar('.vendas-cliente input');
+        },
+        F6: () => {
+          focar('.vendas-vendedor select');
+        },
+        F8: () => {
+          if (venda.itens.length > 0) setJanela({ tipo: 'desconto' });
+        },
+        F9: receber,
+      };
+      const acao = acoes[e.key];
+      if (acao) {
+        e.preventDefault();
+        acao();
+        return;
+      }
+      // Leitor usado com o foco num botão: a leitura vai para o campo da peça.
+      const alvo = e.target as HTMLElement;
+      if (/^[\da-z]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !alvo.closest('input, select, textarea')) {
+        document.querySelector<HTMLElement>('.vendas-busca input')?.focus();
+      }
+    };
+  });
+  useEffect(() => {
+    const ouvir = (e: KeyboardEvent) => {
+      atalho.current(e);
+    };
+    window.addEventListener('keydown', ouvir);
+    return () => {
+      window.removeEventListener('keydown', ouvir);
+    };
+  }, []);
+
+  const itemDoDesconto = janela?.tipo === 'desconto_item' ? venda.itens.find((i) => i.variacaoId === janela.variacaoId) : undefined;
+
+  return (
+    <Pagina
+      titulo="Vender"
+      acoes={
+        <Botao tipo="discreto" onClick={() => void limpar()}>
+          Limpar venda
+        </Botao>
+      }
+    >
+      {caixa.dados && !caixa.dados.aberto && (
+        <AvisoFixo
+          nivel="atencao"
+          acao={
+            <Botao
+              onClick={() => {
+                setJanela({ tipo: 'caixa' });
+              }}
+            >
+              Abrir caixa
+            </Botao>
+          }
+        >
+          O caixa está fechado. Abra o caixa para vender.
+        </AvisoFixo>
+      )}
+      {caixa.dados?.esquecido && caixa.dados.aberto && (
+        <AvisoFixo nivel="atencao" acao={<Botao onClick={() => void navegar('/vendas/caixa')}>Ir para o caixa</Botao>}>
+          O caixa do dia {formatarDia(caixa.dados.aberto.abertoEm)} ficou aberto. Feche-o e abra o de hoje, para as vendas não
+          se misturarem.
+        </AvisoFixo>
+      )}
+      {venda.feita && (
+        <div className="cartao vendas-feita" role="status">
+          <p>
+            Venda nº {venda.feita.vendaId} gravada: <strong>{formatarDinheiro(venda.feita.totalCentavos)}</strong>
+          </p>
+          <p className="vendas-feita-troco">
+            {venda.feita.trocoCentavos > 0 ? (
+              <>
+                Troco: <strong>{formatarDinheiro(venda.feita.trocoCentavos)}</strong>
+              </>
+            ) : (
+              'Sem troco'
+            )}
+          </p>
+          <div className="acoes">
+            <BotoesImprimir documento={{ tipo: 'venda', id: venda.feita.vendaId }} />
+          </div>
+        </div>
+      )}
+      <div className="vendas-balcao">
+        <div className="vendas-lista">
+          <div className="vendas-busca">
+            <BuscaBalcao
+              autoFocus
+              aoEscolherPeca={somarPeca}
+              aoEscolherModelo={abrirGrade}
+            />
+          </div>
+          {venda.itens.length === 0 ? (
+            <EstadoVazio titulo="Nenhuma peça na venda.">Passe o leitor na etiqueta ou digite o nome da peça.</EstadoVazio>
+          ) : (
+            <ListaDeItens
+              itens={venda.itens}
+              descontos={totais.descontosItens}
+              ultima={venda.ultima}
+              aoAbrir={setJanela}
+              aoLerCodigo={lerCodigo}
+            />
+          )}
+        </div>
+        <div className="cartao vendas-resumo">
+          <div className="vendas-cliente">
+            {venda.cliente ? (
+              <div className="vendas-escolhido">
+                <div>
+                  <span className="secundario">Cliente (F4)</span>
+                  <strong>{venda.cliente.nome}</strong>
+                  {venda.cliente.dividaCentavos > 0 && <span>Deve {formatarDinheiro(venda.cliente.dividaCentavos)}</span>}
+                  {venda.cliente.creditoCentavos > 0 && <span>Tem {formatarDinheiro(venda.cliente.creditoCentavos)} de crédito</span>}
+                </div>
+                <Botao
+                  tipo="discreto"
+                  onClick={() => {
+                    mudarRascunho(() => ({ cliente: null }));
+                    focar('.vendas-cliente input');
+                  }}
+                >
+                  Trocar
+                </Botao>
+              </div>
+            ) : (
+              <>
+                <BuscaCliente
+                  rotulo="Cliente (F4), se quiser"
+                  aoEscolher={(cliente) => {
+                    mudarRascunho(() => ({ cliente }));
+                    focarBusca();
+                  }}
+                />
+                <Botao
+                  tipo="discreto"
+                  onClick={() => {
+                    setJanela({ tipo: 'cliente' });
+                  }}
+                >
+                  Cadastrar cliente novo
+                </Botao>
+              </>
+            )}
+          </div>
+          {(vendedores.dados?.length ?? 0) > 0 && (
+            <div className="vendas-vendedor">
+              <CampoSelecao
+                rotulo="Vendedor (F6)"
+                valor={vendedorId}
+                opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
+                aoMudar={(id) => {
+                  setErroVendedor(null);
+                  mudarRascunho(() => ({ vendedorId: id }));
+                }}
+              />
+              {erroVendedor && vendedorId === null && (
+                <p role="alert" className="campo-erro">
+                  {erroVendedor}
+                </p>
+              )}
+            </div>
+          )}
+          <CampoTexto
+            rotulo="Observação"
+            valor={venda.observacao}
+            aoMudar={(observacao) => {
+              mudarRascunho(() => ({ observacao }));
+            }}
+          />
+          <dl className="vendas-totais">
+            <div>
+              <dt>{pecas === 1 ? '1 peça' : `${pecas} peças`}</dt>
+              <dd>{formatarDinheiro(totais.subtotalCentavos)}</dd>
+            </div>
+            <div>
+              <dt>
+                <Botao
+                  tipo="discreto"
+                  disabled={venda.itens.length === 0}
+                  onClick={() => {
+                    setJanela({ tipo: 'desconto' });
+                  }}
+                >
+                  Desconto (F8)
+                </Botao>
+              </dt>
+              <dd>{totais.descontoCentavos > 0 ? `- ${formatarDinheiro(totais.descontoCentavos)}` : formatarDinheiro(0)}</dd>
+            </div>
+            <div className="vendas-total">
+              <dt>Total</dt>
+              <dd>{formatarDinheiro(totais.totalCentavos)}</dd>
+            </div>
+          </dl>
+          <Botao tipo="principal" className="vendas-receber" onClick={receber}>
+            Receber (F9)
+          </Botao>
+        </div>
+      </div>
+      <p className="secundario vendas-atalhos">
+        Teclas: F2 peça · F3 quantidade da última peça · F4 cliente · F6 vendedor · F8 desconto · F9 receber
+      </p>
+
+      {janela?.tipo === 'pagamento' && (
+        <DialogoPagamento
+          titulo="Receber"
+          totalCentavos={totais.totalCentavos}
+          cliente={venda.cliente}
+          aoEscolherCliente={(cliente) => {
+            mudarRascunho(() => ({ cliente }));
+          }}
+          linhas={venda.pagamentos}
+          aoMudar={(pagamentos) => {
+            mudarRascunho(() => ({ pagamentos }));
+          }}
+          aoFechar={fechar}
+          aoConcluir={gravar}
+        />
+      )}
+      {janela?.tipo === 'desconto' && (
+        <DialogoDesconto
+          titulo="Desconto na venda"
+          baseCentavos={totais.subtotalCentavos}
+          inicial={venda.desconto}
+          aoFechar={fechar}
+          aoSalvar={(desconto) => {
+            mudarRascunho(() => ({ desconto }));
+            fechar();
+          }}
+        />
+      )}
+      {itemDoDesconto && (
+        <DialogoDesconto
+          titulo={`Desconto em ${itemDoDesconto.descricao}`}
+          baseCentavos={itemDoDesconto.precoCentavos * itemDoDesconto.quantidade}
+          inicial={itemDoDesconto.desconto}
+          aoFechar={fechar}
+          aoSalvar={(desconto) => {
+            mudarItem(itemDoDesconto.variacaoId, { desconto });
+            fechar();
+          }}
+        />
+      )}
+      {janela?.tipo === 'grade' && (
+        <DialogoGrade
+          produtoId={janela.produtoId}
+          quantidades={new Map(venda.itens.map((i) => [i.variacaoId, i.quantidade]))}
+          aoFechar={fechar}
+          aoSalvar={(doModelo, quantidades) => {
+            definirDoModelo(doModelo, quantidades);
+            fechar();
+          }}
+        />
+      )}
+      {janela?.tipo === 'caixa' && (
+        <DialogoAbrirCaixa
+          sugestaoCentavos={caixa.dados?.sugestaoTrocoCentavos ?? null}
+          aoFechar={fechar}
+          aoAbrir={() => {
+            caixa.recarregar();
+            fechar();
+          }}
+        />
+      )}
+      {janela?.tipo === 'cliente' && (
+        <DialogoCliente
+          cliente={null}
+          aoFechar={fechar}
+          aoSalvar={(id, nome) => {
+            mudarRascunho(() => ({ cliente: { id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 } }));
+            fechar();
+          }}
+        />
+      )}
+    </Pagina>
+  );
+}
+
+function ListaDeItens({
+  itens,
+  descontos,
+  ultima,
+  aoAbrir,
+  aoLerCodigo,
+}: {
+  itens: ItemRascunho[];
+  descontos: number[];
+  ultima: number | null;
+  aoAbrir: (janela: Janela) => void;
+  aoLerCodigo: (codigo: string) => void;
+}) {
+  const tabela = useRef<HTMLTableElement>(null);
+  useEffect(() => {
+    tabela.current?.querySelector('.vendas-item-ultimo')?.scrollIntoView({ block: 'nearest' });
+  }, [ultima, itens.length]);
+  return (
+    <div className="tabela-rolagem">
+      <table ref={tabela} className="tabela vendas-itens" aria-label="Peças da venda">
+        <thead>
+          <tr>
+            <th scope="col">Peça</th>
+            <th scope="col">Quantidade</th>
+            <th scope="col" className="direita">
+              Total
+            </th>
+          </tr>
+        </thead>
+        {itens.map((i, n) => {
+          const desconto = descontos[n] ?? 0;
+          return (
+            <tbody key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-item vendas-item-ultimo' : 'vendas-item'}>
+              <tr>
+                <td>
+                  <strong>{i.descricao}</strong>
+                  <div className="secundario">
+                    {formatarDinheiro(i.precoCentavos)} cada
+                    {i.precoCentavos < i.precoTabelaCentavos && ` (promoção, era ${formatarDinheiro(i.precoTabelaCentavos)})`}
+                  </div>
+                  {i.foraDeVenda ? (
+                    <p className="campo-erro">Esta peça não está mais à venda. Tire-a da lista.</p>
+                  ) : (
+                    i.quantidade > i.disponivel && (
+                      <p className="campo-erro">{i.disponivel > 0 ? `Só tem ${i.disponivel} no estoque.` : 'Sem estoque no sistema.'}</p>
+                    )
+                  )}
+                </td>
+                <td>
+                  <Quantidade item={i} aoLerCodigo={aoLerCodigo} />
+                </td>
+                <td className="direita">
+                  {desconto > 0 && <div className="secundario">- {formatarDinheiro(desconto)}</div>}
+                  <strong>{formatarDinheiro(i.precoCentavos * i.quantidade - desconto)}</strong>
+                </td>
+              </tr>
+              <tr>
+                <td colSpan={3} className="vendas-item-rodape">
+                  <div className="vendas-item-acoes">
+                    <Botao
+                      tipo="discreto"
+                      aria-label={`Desconto em ${i.descricao}`}
+                      onClick={() => {
+                        aoAbrir({ tipo: 'desconto_item', variacaoId: i.variacaoId });
+                      }}
+                    >
+                      Desconto
+                    </Botao>
+                    <Botao
+                      tipo="discreto"
+                      aria-label={`Mudar tamanho ou cor de ${i.descricao}`}
+                      onClick={() => {
+                        aoAbrir({ tipo: 'grade', produtoId: i.produtoId });
+                      }}
+                    >
+                      Tamanho e cor
+                    </Botao>
+                    <Botao
+                      tipo="discreto"
+                      aria-label={`Tirar ${i.descricao}`}
+                      onClick={() => {
+                        tirarItem(i.variacaoId);
+                        focarBusca();
+                      }}
+                    >
+                      Tirar
+                    </Botao>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          );
+        })}
+      </table>
+    </div>
+  );
+}
+
+/** Só vale ao sair do campo ou no Enter. Leitura de código com o foco aqui soma a peça lida, não vira quantidade. */
+function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (codigo: string) => void }) {
+  const [texto, setTexto] = useState<string | null>(null);
+  const mudar = (quantidade: number) => {
+    if (quantidade >= 1) mudarItem(item.variacaoId, { quantidade });
+  };
+  const valer = () => {
+    if (texto !== null && texto.length < 6) mudar(Number(texto));
+    setTexto(null);
+  };
+  return (
+    <div className="vendas-quantidade">
+      <Botao
+        aria-label={`Uma a menos de ${item.descricao}`}
+        disabled={item.quantidade <= 1}
+        onClick={() => {
+          mudar(item.quantidade - 1);
+        }}
+      >
+        −
+      </Botao>
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        className="numero"
+        aria-label={`Quantidade de ${item.descricao}`}
+        value={texto ?? item.quantidade}
+        onFocus={(e) => {
+          e.target.select();
+        }}
+        onChange={(e) => {
+          setTexto(e.target.value.replace(/\D/g, '').slice(0, 20));
+        }}
+        onBlur={valer}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setTexto(null);
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          const lido = e.currentTarget.value;
+          if (texto !== null && lido.length >= 6) {
+            aoLerCodigo(lido);
+            setTexto(null);
+          }
+          focarBusca();
+        }}
+      />
+      <Botao
+        aria-label={`Uma a mais de ${item.descricao}`}
+        onClick={() => {
+          mudar(item.quantidade + 1);
+        }}
+      >
+        +
+      </Botao>
+    </div>
+  );
+}

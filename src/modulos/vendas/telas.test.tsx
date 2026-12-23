@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+/** As telas de venda contra o banco de verdade, em memória. Fica fora de tela/ porque usa o processo principal. */
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
+import { esperadoNoCaixa } from '../../principal/nucleo/caixa';
+import { gravarConfig } from '../../principal/nucleo/configuracoes';
+import type { ContextoOperacao } from '../../principal/nucleo/contexto';
+import { obterSaldo } from '../../principal/nucleo/estoque';
+import { executarOperacao, montarRegistro } from '../../principal/registro';
+import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
+import { modulos } from '../principal';
+import { limparRascunho } from './tela/guardado';
+import { vendas as telas } from './tela';
+
+let ctx: ContextoTeste;
+const registro = montarRegistro(modulos);
+const chamadas = vi.fn();
+let teclado: ReturnType<typeof userEvent.setup>;
+
+beforeEach(() => {
+  ctx = criarContextoTeste();
+  chamadas.mockClear();
+  limparRascunho();
+  teclado = userEvent.setup();
+  Element.prototype.scrollIntoView = () => undefined; // o ambiente de teste não tem
+  const operacao: ContextoOperacao = {
+    ...ctx,
+    plataforma: plataformaFalsa(),
+    backup: { emManutencao: () => false } as ContextoOperacao['backup'],
+    sistema: { versao: '0', problemaNosDados: () => null },
+  };
+  window.loja = {
+    ouvir: () => () => undefined,
+    chamar: (nome, entrada) => {
+      chamadas(nome);
+      return executarOperacao(registro, operacao, nome, entrada, (n, erro) => {
+        console.error(n, erro);
+      });
+    },
+  };
+});
+
+const abrir = (caminho: string) =>
+  render(
+    <ProvedorAvisos>
+      <ProvedorConfirmacao>
+        <MemoryRouter initialEntries={[caminho]}>
+          <Routes>
+            {telas.rotas.map((r) => (
+              <Route key={r.caminho} path={r.caminho} element={<r.componente />} />
+            ))}
+          </Routes>
+        </MemoryRouter>
+      </ProvedorConfirmacao>
+    </ProvedorAvisos>,
+  );
+const codigo = (variacaoId: number) => ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [variacaoId]);
+const contar = (tabela: 'vendas' | 'devolucoes') => ctx.banco.valor<number>(`SELECT COUNT(*) FROM ${tabela}`);
+const busca = () => screen.getByRole('combobox', { name: 'Peça (F2)' });
+
+describe('tela Vender', () => {
+  it('leitor soma peças em sequência, F9 recebe e Enter repetido grava uma venda só', async () => {
+    const caixaId = comCaixaAberto(ctx, 0);
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 3000, saldo: 5 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}${codigo(blusa)}{Enter}${codigo(saia)}{Enter}`);
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>('Quantidade de Saia Azul M').value).toBe('2');
+    });
+    expect(document.activeElement).toBe(busca());
+
+    await teclado.keyboard('{F9}');
+    const dialogo = await screen.findByRole('dialog', { name: 'Receber' });
+    await teclado.keyboard('{F1}');
+    const entregue = await within(dialogo).findByLabelText('Cliente entregou');
+    expect(document.activeElement).toBe(entregue);
+    await teclado.type(entregue, '150');
+    expect(within(dialogo).getByText('Troco').textContent).toMatch(/R\$\s20,00/);
+    await teclado.keyboard('{Enter}{Enter}{F9}');
+    await screen.findByText(/gravada/);
+    expect(contar('vendas')).toBe(1);
+    expect(chamadas.mock.calls.filter(([n]) => n === 'vendas.venda.registrar')).toHaveLength(1);
+    expect(esperadoNoCaixa(ctx, caixaId).dinheiro).toBe(13000);
+    expect(screen.getByText('Nenhuma peça na venda.')).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(busca());
+    });
+  });
+
+  it('o que está na tela continua lá depois de sair e voltar', async () => {
+    comCaixaAberto(ctx);
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Saia Azul M');
+    cleanup();
+    // O preço mudou enquanto a venda estava parada.
+    ctx.banco.executar('UPDATE produtos SET preco_centavos = 6000');
+    abrir('/vendas/nova');
+    expect(screen.getByLabelText<HTMLInputElement>('Quantidade de Saia Azul M').value).toBe('1');
+    await screen.findByText(/O preço mudou no cadastro/);
+    expect(screen.getAllByText(/60,00/).length).toBeGreaterThan(0);
+  });
+
+  it('código desconhecido avisa e não perde a venda; leitura no campo de quantidade soma a peça', async () => {
+    comCaixaAberto(ctx);
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 3000, saldo: 5 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}99999999{Enter}`);
+    await screen.findByText(/99999999 não está cadastrado/);
+    const quantidade = screen.getByLabelText<HTMLInputElement>('Quantidade de Saia Azul M');
+    await teclado.click(quantidade);
+    await teclado.clear(quantidade);
+    await teclado.type(quantidade, `${codigo(blusa)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Blusa Azul M');
+    expect(quantidade.value).toBe('1');
+    await teclado.clear(quantidade);
+    await teclado.type(quantidade, '3{Enter}');
+    expect(quantidade.value).toBe('3');
+  });
+
+  it('nome com vários tamanhos abre a grade; as quantidades escolhidas entram na venda', async () => {
+    comCaixaAberto(ctx);
+    const m = criarPeca(ctx, { nome: 'Vestido', preco: 5000, saldo: 5 });
+    ctx.banco.executar(
+      `INSERT INTO variacoes (produto_id, tamanho_id, cor_id, codigo_barras, criado_em)
+       SELECT produto_id, 5, cor_id, 'G-1', 'x' FROM variacoes WHERE id = ?`,
+      [m],
+    );
+    abrir('/vendas/nova');
+    await teclado.type(busca(), 'vestido{Enter}');
+    const dialogo = await screen.findByRole('dialog', { name: 'Vestido' });
+    await teclado.type(within(dialogo).getByLabelText('Azul, tamanho M'), '2{Enter}');
+    expect((await screen.findByLabelText<HTMLInputElement>('Quantidade de Vestido Azul M')).value).toBe('2');
+  });
+
+  it('sem saldo permitido: pergunta, e só grava depois de confirmar', async () => {
+    gravarConfig(ctx, { 'estoque.permitir_negativo': true });
+    comCaixaAberto(ctx);
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+    await screen.findByText('Sem estoque no sistema.');
+    await teclado.keyboard('{F9}');
+    await screen.findByRole('dialog', { name: 'Receber' });
+    await teclado.keyboard('{F2}{F9}');
+    const pergunta = await screen.findByRole('dialog', { name: 'Vender peça sem estoque?' });
+    expect(contar('vendas')).toBe(0);
+    await teclado.click(within(pergunta).getByRole('button', { name: 'Vender assim mesmo' }));
+    await screen.findByText(/gravada/);
+    expect(obterSaldo(ctx, saia).disponivel).toBe(-1);
+  });
+
+  it('pagamento misto com fiado pede o cliente e só conclui quando fecha o total', async () => {
+    comCaixaAberto(ctx);
+    criarCliente(ctx, 'Maria');
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 1 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Saia Azul M');
+    await teclado.keyboard('{F9}');
+    const dialogo = await screen.findByRole('dialog', { name: 'Receber' });
+    await teclado.keyboard('{F2}');
+    const valor = within(dialogo).getByLabelText('Valor');
+    await teclado.clear(valor);
+    await teclado.type(valor, '20{Enter}');
+    await within(dialogo).findByText(/Ainda faltam/);
+    await teclado.keyboard('{F5}');
+    await within(dialogo).findByText('Escolha o cliente primeiro.');
+    await teclado.type(within(dialogo).getByRole('combobox'), 'maria{Enter}');
+    await within(dialogo).findByText('Maria');
+    await teclado.keyboard('{F5}');
+    await teclado.clear(await within(dialogo).findByLabelText('Parcelas'));
+    await teclado.keyboard('2{Enter}');
+    await screen.findByText(/gravada/);
+    expect(ctx.banco.todos('SELECT valor_centavos FROM crediario_parcelas')).toEqual([{ valor_centavos: 1500 }, { valor_centavos: 1500 }]);
+  });
+});
+
+it('caixa: abre, fecha com diferença confirmada e mostra o resultado', async () => {
+  abrir('/vendas/caixa');
+  await teclado.click(await screen.findByRole('button', { name: 'Abrir o caixa' }));
+  await teclado.type(screen.getByLabelText(/Dinheiro na gaveta/), '100{Enter}');
+  await teclado.click(await screen.findByRole('button', { name: 'Fechar o caixa' }));
+  const dialogo = await screen.findByRole('dialog');
+  await teclado.keyboard('{Enter}');
+  await within(dialogo).findByText(/Informe quanto você conferiu em Dinheiro/);
+  await teclado.type(within(dialogo).getByLabelText('Dinheiro'), '90{Enter}');
+  await teclado.click(await screen.findByRole('button', { name: 'Fechar com diferença' }));
+  await screen.findByText(/O caixa não bateu. Faltam/);
+});
+
+it('troca: devolve a peça e recebe a diferença da nova', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 1 });
+  const calca = criarPeca(ctx, { nome: 'Calça', preco: 8000, saldo: 1 });
+  const entrada = {
+    chave: 'venda-para-trocar',
+    itens: [{ variacaoId: saia, quantidade: 1, precoUnitarioCentavos: 5000, descontoCentavos: 0 }],
+    descontoCentavos: 0,
+    pagamentos: [{ forma: 'pix', valorCentavos: 5000 }],
+  };
+  await window.loja.chamar('vendas.venda.registrar', entrada);
+  abrir('/vendas/trocas/1');
+  await teclado.type(await screen.findByLabelText('Quantas "Saia Azul M" voltaram'), '5');
+  await teclado.selectOptions(screen.getByLabelText('Motivo'), 'Não serviu');
+  await teclado.type(screen.getByRole('combobox', { name: 'Peça nova' }), `${codigo(calca)}{Enter}`);
+  await teclado.click(await screen.findByRole('button', { name: 'Receber a diferença' }));
+  await screen.findByRole('dialog', { name: 'Receber a diferença' });
+  await teclado.keyboard('{F2}{F9}{F9}');
+  await screen.findByRole('heading', { name: 'Troca nº 1' });
+  expect(contar('devolucoes')).toBe(1);
+  expect([obterSaldo(ctx, saia).disponivel, obterSaldo(ctx, calca).disponivel]).toEqual([1, 0]);
+});

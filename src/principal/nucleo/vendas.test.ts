@@ -201,6 +201,22 @@ describe('caixa', () => {
     expect(esperadoNoCaixa(ctx, caixaId).dinheiro).toBe(0);
   });
 
+  it('dinheiro devolvido numa venda entra no caixa como cancelamento', () => {
+    comCaixaAberto(ctx, 9000);
+    const p = criarPeca(ctx, { preco: 5000, saldo: 1 });
+    const { vendaId } = registrarVenda(ctx, { itens: [{ variacaoId: p, quantidade: 1 }], pagamentos: [dinheiro(5000)] });
+    registrarPagamento(ctx, { documento: { tipo: 'venda', id: vendaId }, forma: 'pix', valorCentavos: -2000 });
+    expect(ctx.banco.um("SELECT tipo, descricao, valor_centavos FROM caixa_lancamentos WHERE forma = 'pix'")).toEqual({
+      tipo: 'estorno_venda',
+      descricao: `Cancelamento: Venda nº ${vendaId}`,
+      valor_centavos: -2000,
+    });
+    // O caixa fecha sem diferença: em cartão e Pix o contado pode ser negativo; em dinheiro, não.
+    expect(() => fecharCaixa(ctx, { contado: { dinheiro: -1 } })).toThrow(/negativo/);
+    fecharCaixa(ctx, { contado: { dinheiro: 14000, pix: -2000 } });
+    expect(ctx.banco.valor('SELECT COUNT(*) FROM caixa_conferencias WHERE esperado_centavos <> contado_centavos')).toBe(0);
+  });
+
   it('conta paga sai do caixa, ou não, conforme a escolha', () => {
     const caixaId = comCaixaAberto(ctx, 9000);
     const [a, b] = criarContasPagar(ctx, {
