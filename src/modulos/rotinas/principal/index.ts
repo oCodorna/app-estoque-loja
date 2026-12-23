@@ -77,10 +77,7 @@ export const rotinas = definirModulo<ContratoRotinas>({
       condicional.mudarPrazo(ctx, e.id, e.retornoPrevisto);
       return null;
     }),
-    'rotinas.condicional.cancelar': gravacao(soId, (ctx, e) => {
-      condicional.cancelarCondicional(ctx, e.id);
-      return null;
-    }),
+    'rotinas.condicional.cancelar': gravacao(soId, (ctx, e) => condicional.cancelarCondicional(ctx, e.id)),
     'rotinas.condicional.comprovante': tarefa(soId, (ctx, e) =>
       entregarPdf(ctx, `Condicional ${e.id}`, condicional.htmlComprovante(ctx, e.id)),
     ),
