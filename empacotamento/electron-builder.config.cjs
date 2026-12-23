@@ -15,6 +15,8 @@ module.exports = {
     'package.json',
     '!**/*.map',
     '!**/*.{test,spec}.*',
+    '!**/node_modules/*/{test.js,vitest.config.js,docs/**}', // sobras de teste e documentação de bibliotecas
+    '!**/node_modules/worker-f/{lib,commonjs}/createWorkerFunctionTests.js',
     '!**/node_modules/zod/src/**', // fontes e testes do zod; ele roda pelo que está fora de src
     '!**/node_modules/node-addon-api/**',
     '!**/node_modules/better-sqlite3/{deps,src,build,binding.gyp}',

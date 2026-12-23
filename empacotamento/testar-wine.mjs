@@ -3,22 +3,27 @@
 // aborta no Wine 9, que só simula parte das funções de janela do Windows. Por isso não há imagens nem cliques aqui;
 // os cliques são testados no Linux por "npm run janela".
 // Antes: npm ci, empacotamento/preparar-wine-teste.sh (uma vez) e npm run instalador.
-// Uso, na raiz: node empacotamento/testar-wine.mjs <instalador> <instalador de versão maior, feito com ajuste-de-teste.cjs>
+// Uso, na raiz: node empacotamento/testar-wine.mjs <instalador>            instala do zero, usa e desinstala
+//               node empacotamento/testar-wine.mjs <antigo> <mais novo>    o mesmo, atualizando por cima no meio
+// Os dois podem rodar ao mesmo tempo. O que o programa gerou (PDF, Excel) fica em .cache/prova-wine-*, para olhar.
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { setTimeout as esperar } from 'node:timers/promises';
 import Database from 'better-sqlite3';
+import { readSheet } from 'read-excel-file/node';
 import { abrirTelaVirtual } from '../ferramentas/xvfb.mjs';
 
 const [antigo, novo] = process.argv.slice(2).map((a) => resolve(a));
-if (!antigo || !novo) throw new Error('Informe os dois instaladores.');
+if (!antigo) throw new Error('Informe o instalador.');
+const modo = novo ? 'atualizacao' : 'limpo';
 const NOME = 'Estoque da Loja';
 const tmp = resolve('empacotamento/.tmp');
-const prefixo = join(tmp, 'prefixo-teste');
-const registroDoPrograma = join(tmp, 'programa.log');
+const prefixo = join(tmp, `prefixo-teste-${modo}`);
+const registroDoPrograma = join(tmp, `programa-${modo}.log`)
+const provas = resolve(`.cache/prova-wine-${modo}`);
 const lib = join(tmp, 'wine/usr/lib');
 const wine = join(lib, 'wine/wine64');
 if (!existsSync(join(tmp, 'prefixo-modelo'))) throw new Error('Rode antes empacotamento/preparar-wine-teste.sh');
@@ -34,6 +39,8 @@ const ate = async (condicao, texto, segundos = 90) => {
 
 rmSync(prefixo, { recursive: true, force: true });
 rmSync(registroDoPrograma, { force: true });
+rmSync(provas, { recursive: true, force: true });
+mkdirSync(provas, { recursive: true });
 cpSync(join(tmp, 'prefixo-modelo'), prefixo, { recursive: true, verbatimSymlinks: true });
 // O PowerShell do Wine é um simulacro que responde sucesso a tudo, e o instalador entenderia "programa aberto".
 for (const s of ['system32', 'syswow64']) rmSync(join(prefixo, `drive_c/windows/${s}/WindowsPowerShell/v1.0/powershell.exe`), { force: true });
@@ -119,9 +126,13 @@ async function abrir() {
   void principal.pedir('Runtime.runIfWaitingForDebugger').catch(() => undefined); // às vezes só responde depois
   await esperar(1500);
   await principal.avaliar(`{
-    const { app, BrowserWindow } = (typeof require === 'function' ? require : process.mainModule.require)('electron');
+    const { app, BrowserWindow, dialog, shell } = (typeof require === 'function' ? require : process.mainModule.require)('electron');
     for (const f of ['show', 'maximize', 'focus']) BrowserWindow.prototype[f] = () => undefined; // janela oculta, ver o começo do arquivo
-    globalThis.prova = { app, BrowserWindow, segundasAberturas: 0 };
+    globalThis.prova = { app, BrowserWindow, segundasAberturas: 0, escolha: null, aberto: null };
+    // As janelas do Windows de escolher e abrir arquivo não existem aqui: responde com o caminho que o teste mandar.
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: prova.escolha });
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [prova.escolha] });
+    shell.openPath = async (caminho) => { prova.aberto = caminho; return ''; };
     app.on('second-instance', () => { globalThis.prova.segundasAberturas++; });
     1 }`);
   await principal.pedir('Debugger.resume');
@@ -145,6 +156,68 @@ async function abrir() {
   return { principal, tela, chamar, verTela, fechar };
 }
 
+/** Caminho do Windows -> arquivo aqui. */
+const noLinux = (caminho) => join(prefixo, 'drive_c', caminho.replace(/^C:/i, '').replaceAll('\\', '/'));
+const guardar = (caminho, nome) => { copyFileSync(noLinux(caminho), join(provas, nome)); return readFileSync(join(provas, nome)); };
+const conferirPdf = (dados, texto) => conferir(dados.subarray(0, 5).toString() === '%PDF-' && dados.subarray(-10).includes('%%EOF') && dados.length > 3000, `${texto} (${Math.round(dados.length / 1024)} KB)`);
+
+/** Um dia curto pelas mesmas operações dos botões, com documentos e cópia de segurança restaurada. */
+async function usarTudo(app) {
+  const escolher = (caminho) => app.principal.avaliar(`prova.escolha = ${JSON.stringify(caminho)}; 1`);
+  await app.chamar('configuracoes.loja.gravar', { 'loja.nome': 'Loja do Teste' });
+  const produtoId = await app.chamar('estoque.produtos.salvar', { nome: 'Camiseta São João', custoCentavos: 2000, precoCentavos: 5990, estoqueMinimo: 0, variacoes: [{ tamanhoId: 1, corId: 1 }] });
+  const variacaoId = (await app.chamar('estoque.produtos.ler', { id: produtoId })).variacoes[0].id;
+  await app.chamar('estoque.ajustes.registrar', { motivo: 'correcao', sentido: 'entrada', itens: [{ variacaoId, quantidade: 10 }] });
+  await app.chamar('vendas.caixa.abrir', { trocoInicialCentavos: 5000 });
+  const { vendaId, totalCentavos } = await app.chamar('vendas.venda.registrar', {
+    chave: crypto.randomUUID(), descontoCentavos: 0, pagamentos: [{ forma: 'dinheiro', valorCentavos: 11980 }],
+    itens: [{ variacaoId, quantidade: 2, precoUnitarioCentavos: 5990, descontoCentavos: 0 }],
+  });
+  conferir(totalCentavos === 11980, 'cadastrou produto, deu entrada, abriu o caixa e vendeu 2 peças');
+
+  await app.chamar('vendas.feitas.comprovante', { vendaId, formato: 'cupom' });
+  conferirPdf(guardar(await app.principal.avaliar('prova.aberto'), 'comprovante.pdf'), 'PDF do comprovante');
+  const area = `C:\\users\\${basename(usuario)}\\Desktop\\`;
+  const modelos = await app.chamar('estoque.etiquetas.modelos');
+  await escolher(`${area}etiquetas.pdf`);
+  await app.chamar('estoque.etiquetas.gerar', { modeloId: modelos[0].id, itens: [{ variacaoId, quantidade: 3 }], posicaoInicial: 1, mostrarPreco: true, mostrarLoja: true, destino: 'salvar' });
+  conferirPdf(guardar(`${area}etiquetas.pdf`, 'etiquetas.pdf'), 'PDF das etiquetas');
+  for (const formato of ['pdf', 'excel']) {
+    const nome = `relatorio.${formato === 'pdf' ? 'pdf' : 'xlsx'}`;
+    await escolher(area + nome);
+    await app.chamar('relatorios.relatorio.exportar', { id: 'estoque-posicao', filtros: {}, formato });
+    const conteudo = guardar(area + nome, nome);
+    if (formato === 'pdf') conferirPdf(conteudo, 'PDF do relatório de estoque');
+    else {
+      const celulas = (await readSheet(join(provas, nome))).flat();
+      conferir(celulas.includes('Camiseta São João') && celulas.includes(8), 'Excel do relatório abre e traz o produto com 8 peças');
+    }
+  }
+  await escolher(`${area}modelo.xlsx`);
+  await app.chamar('estoque.importacao.baixarModelo');
+  guardar(`${area}modelo.xlsx`, 'modelo.xlsx');
+  conferir((await readSheet(join(provas, 'modelo.xlsx'))).flat().includes('Produto'), 'Excel do modelo de importação abre');
+
+  // Cópia de segurança com um "pendrive" (pasta à parte), restaurada de lá.
+  mkdirSync(join(prefixo, 'drive_c/pendrive'));
+  await escolher('C:\\pendrive');
+  await app.chamar('configuracoes.backup.adicionarPasta');
+  const situacao = await app.chamar('configuracoes.backup.copiarAgora');
+  conferir(situacao.nivel === 'ok' && situacao.pastasExtras.length === 1, 'cópia feita agora, na pasta local e no "pendrive"');
+  const feita = (await app.chamar('configuracoes.backup.listar')).find((c) => c.tipo === 'manual' && c.caminho.startsWith('C:\\pendrive'));
+  await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca depois da cópia' });
+  await escolher(feita.caminho);
+  const { caminho } = await app.chamar('configuracoes.backup.escolherArquivo');
+  await app.chamar('configuracoes.backup.restaurar', { caminho });
+  const restaurado = ler(dados, 'loja.db');
+  const vendas = await app.chamar('relatorios.relatorio.gerar', { id: 'estoque-posicao', filtros: {} });
+  conferir(restaurado.integro && !restaurado.marcas.includes('Marca depois da cópia') && JSON.stringify(vendas).includes('Camiseta São João'), 'restaurou a cópia do "pendrive": o que veio depois saiu e o produto continua lá');
+  const guardada = copias('antes-restaurar');
+  conferir(guardada.length === 1 && ler(pastaCopias, guardada[0]).marcas.includes('Marca depois da cópia'), 'antes de restaurar, guardou o estado que estava em uso');
+  await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca depois de restaurar' });
+  conferir(ler(dados, 'loja.db').marcas.includes('Marca depois de restaurar'), 'continua gravando depois de restaurar');
+}
+
 try {
   rodar(antigo, '/S');
   conferir(existsSync(exe), 'instalou na pasta do usuário');
@@ -158,8 +231,8 @@ try {
   conferir(idioma === 'pt-BR 23/12/2026', `em português com o sistema em inglês: ${idioma}`);
   const pastaUsada = await app.principal.avaliar("prova.app.getPath('userData')");
   conferir(pastaUsada.endsWith(`\\AppData\\Roaming\\${NOME}`), `userData: ${pastaUsada}`);
-  await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca da versão antiga' });
-  await app.verTela('#/cadastros/marcas', 'Marca da versão antiga');
+  await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca do começo' });
+  await app.verTela('#/cadastros/marcas', 'Marca do começo');
   conferir(true, 'gravou uma marca e ela aparece na tela');
   await ate(() => copias('diario').length === 1, 'cópia do dia');
   conferir(true, 'fez a cópia de segurança do dia');
@@ -168,29 +241,35 @@ try {
   try { execFileSync(wine, [exe, '--no-sandbox', '--disable-gpu'], { env, stdio: 'ignore', timeout: 60_000 }); }
   catch (e) { if (e.code === 'ETIMEDOUT') throw new Error('Falhou: a segunda abertura do programa ficou rodando', { cause: e }); }
   conferir((await app.principal.avaliar('prova.segundasAberturas')) === 1 && (await app.principal.avaliar('prova.BrowserWindow.getAllWindows().length')) === 1, `abrir de novo não cria outro programa (o segundo saiu em ${Math.round((Date.now() - inicio) / 1000)} s)`);
+  if (!novo) await usarTudo(app);
   await app.fechar();
   conferir(copias('fechamento').length === 1, 'fechou e guardou a cópia de fechamento');
   const antes = ler(dados, 'loja.db');
-  conferir(antes.integro && antes.marcas.includes('Marca da versão antiga'), `banco em %APPDATA%\\${NOME}\\dados, migrações ${antes.migracoes}`);
+  conferir(antes.integro && antes.marcas.includes('Marca do começo'), `banco em %APPDATA%\\${NOME}\\dados, migrações ${antes.migracoes}`);
   conferir(existsSync(join(dados, 'backup.json')), 'configuração de backup na mesma pasta');
   conferir(!existsSync(join(dados, 'erros.log')), 'nenhum erro no log');
   conferir(readdirSync(programa, { recursive: true }).length === arquivosDoPrograma, 'nada foi gravado na pasta do programa');
 
-  rodar(novo, '/S');
-  conferir(JSON.stringify(ler(dados, 'loja.db')) === JSON.stringify(antes), 'atualizar por cima não mexeu no banco');
-  app = await abrir();
-  const depois = ler(dados, 'loja.db');
-  conferir(depois.migracoes.includes(9999), `versão nova abriu e aplicou a migração (${depois.migracoes})`);
-  conferir(copias('antes-atualizar').length === 1, `cópia automática antes da migração: ${copias('antes-atualizar')[0]}`);
-  const copia = ler(pastaCopias, copias('antes-atualizar')[0]);
-  conferir(copia.integro && !copia.migracoes.includes(9999) && copia.marcas.includes('Marca da versão antiga'), 'a cópia é do banco de antes, íntegra e com os dados');
-  await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca da versão nova' });
-  await app.verTela('#/cadastros/marcas', 'Marca da versão antiga');
-  await app.verTela('#/cadastros/marcas', 'Marca da versão nova');
-  conferir(true, 'a marca antiga e a nova aparecem na versão nova');
-  await app.verTela('#/configuracoes/backup', 'Guardada antes de atualizar o programa');
-  conferir(true, 'a cópia de antes da atualização aparece na tela de cópias');
-  await app.fechar();
+  if (novo) {
+    rodar(novo, '/S');
+    conferir(JSON.stringify(ler(dados, 'loja.db')) === JSON.stringify(antes), 'atualizar por cima não mexeu no banco');
+    app = await abrir();
+    const depois = ler(dados, 'loja.db');
+    const novas = depois.migracoes.filter((n) => !antes.migracoes.includes(n));
+    conferir(novas.length > 0 && antes.migracoes.every((n) => depois.migracoes.includes(n)), `a versão ${await app.principal.avaliar('prova.app.getVersion()')} abriu e aplicou as migrações ${novas}`);
+    conferir(copias('antes-atualizar').length === 1, `cópia automática antes da migração: ${copias('antes-atualizar')[0]}`);
+    const copia = ler(pastaCopias, copias('antes-atualizar')[0]);
+    conferir(copia.integro && String(copia.migracoes) === String(antes.migracoes) && copia.marcas.includes('Marca do começo'), 'a cópia é do banco de antes, íntegra e com os dados');
+    await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca da versão nova' });
+    await app.verTela('#/cadastros/marcas', 'Marca do começo');
+    await app.verTela('#/cadastros/marcas', 'Marca da versão nova');
+    conferir(true, 'a marca antiga e a nova aparecem na versão nova');
+    await app.verTela('#/configuracoes/backup', 'Guardada antes de atualizar o programa');
+    conferir(true, 'a cópia de antes da atualização aparece na tela de cópias');
+    await usarTudo(app);
+    await app.fechar();
+    conferir(!existsSync(join(dados, 'erros.log')), 'nenhum erro no log da versão nova');
+  }
 
   const final = JSON.stringify(ler(dados, 'loja.db'));
   const listaCopias = readdirSync(pastaCopias).join();

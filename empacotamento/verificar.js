@@ -40,7 +40,7 @@ const execucao = (f) => {
 };
 const estranhos = arquivos.filter((f) => !(f === 'package.json' || f.startsWith('out/') || (f.startsWith('node_modules/') && execucao(f))));
 ok('só há build e dependências de execução', estranhos.length === 0, estranhos.slice(0, 5).join(', '));
-const teste = arquivos.filter((f) => /\.(test|spec)\.|\.map$|(^|\/)(dev|testes|__tests__|ferramentas)\/|dados-ficticios/.test(f.replace(/^node_modules\/[^/]+\//, '')));
+const teste = arquivos.filter((f) => /\.(test|spec)\.|\.map$|(^|\/)test\.[cm]?js$|Tests\.js$|vitest\.config|(^|\/)(dev|testes|__tests__|ferramentas)\/|dados-ficticios/.test(f.replace(/^node_modules\/[^/]+\//, '')));
 ok('sem testes, mapas ou ferramentas', teste.length === 0, teste.slice(0, 5).join(', '));
 const ficticio = arquivos.filter((f) => f.startsWith('out/') && asar.extractFile(pacote, f).includes('LOJA-FICTICIA-SO-PARA-DESENVOLVIMENTO'));
 ok('sem dados fictícios', ficticio.length === 0, ficticio.join(', '));

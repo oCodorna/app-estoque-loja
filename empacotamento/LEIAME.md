@@ -11,16 +11,24 @@ flock /tmp/app-estoque-verificar.lock nice -n 10 npm run instalador   # release/
 O `gerar.sh` copia o último commit para `.tmp/copia`, roda `npm ci` e o build ali, empacota e chama o `verificar.js`, que reprova
 o pacote se faltar ou sobrar algo. Os caches ficam em `.tmp/`; pode apagar a pasta, só demora mais na próxima vez.
 
+## Guias em PDF
+```sh
+node empacotamento/gerar-pdfs.mjs   # docs/GUIA-DA-LOJA.md e docs/MANUAL.md viram PDF em release/
+```
+
 ## Testar no Wine
 ```sh
 npm ci                                   # na raiz: o teste lê o banco com o better-sqlite3
 empacotamento/preparar-wine-teste.sh     # uma vez: Wine do Ubuntu 24.04 extraído em .tmp/, sem instalar
 ESTOQUE_COMPRESSAO=store ESTOQUE_SAIDA=$PWD/empacotamento/.tmp/saida-teste \
   ESTOQUE_AJUSTE_DE_TESTE=$PWD/empacotamento/ajuste-de-teste.cjs npm run instalador   # versão 99.0.0, com uma migração a mais
-node empacotamento/testar-wine.mjs release/Estoque-da-Loja-Instalador-<versão>.exe \
-  empacotamento/.tmp/saida-teste/Estoque-da-Loja-Instalador-99.0.0.exe
+P=release/Estoque-da-Loja-Instalador-<versão>.exe
+node empacotamento/testar-wine.mjs $P                   # do zero: instala, usa e desinstala
+node empacotamento/testar-wine.mjs $P empacotamento/.tmp/saida-teste/Estoque-da-Loja-Instalador-99.0.0.exe   # atualiza por cima
 ```
-Instala, abre o programa, grava, atualiza, confere os dados e a cópia de antes da migração, e desinstala.
+O segundo aceita qualquer par antigo e mais novo com migração a mais, e pode rodar junto com o primeiro. Os dois cadastram, vendem,
+geram PDF e Excel (ficam em `.cache/prova-wine-*`) e restauram uma cópia de segurança. As janelas do Windows de escolher e abrir
+arquivo são simuladas.
 **Nunca entregue o pacote 99.0.0 à loja.**
 
 A janela fica oculta nesse teste. Ao mostrá-la, o Chromium 156 (Electron 45) aborta no Wine 9, que só simula parte das funções de

@@ -79,5 +79,5 @@ Para corrigir uma peça só, use **Ajustes**.
 - Se aparecer aviso de cópia na tela **Início**, resolva no mesmo dia.
 - **Restaurar cópia** volta a loja para como estava naquele momento: tudo que foi feito depois sai do programa.
 - **"Os dados deste computador estão danificados"** ou **"Os dados da loja não estão mais neste computador"**: escolha a cópia mais recente da lista e clique em **Restaurar**. Se ela está no pendrive, conecte-o e use **Restaurar de outro arquivo**.
-- **"Confira a data do computador"**: acerte o relógio do Windows e clique em **Já acertei o relógio**. Se a data está certa (a loja ficou muito tempo fechada), clique em **A data está certa**.
+- **"Confira a data do computador"**: acerte o relógio do Windows e clique em **Já acertei o relógio**. Se a data está certa (a loja ficou muito tempo fechada), clique em **A data … está certa** (o botão mostra o dia).
 - **Computador novo**: siga "Passar para um computador novo" no guia rápido.
