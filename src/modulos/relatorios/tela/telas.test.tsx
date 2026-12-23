@@ -81,6 +81,8 @@ describe('painel', () => {
     expect(await screen.findByRole('heading', { name: 'Vamos começar' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Cadastre os produtos' }).getAttribute('href')).toBe('/estoque/produtos');
     expect(screen.queryByText('Vendas de hoje')).toBeNull();
+    expect(screen.getByText(/Já usava em outro computador\?/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Restaure a cópia' }).getAttribute('href')).toBe('/configuracoes/backup');
   });
 });
 

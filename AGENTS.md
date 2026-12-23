@@ -40,6 +40,7 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
 - **Data**: `ctx.agora()` e `hoje(ctx)`, nunca `new Date()` no serviço. Texto em hora local, ver `compartilhado/datas.ts`.
 - **Relógio errado**: com a data suspeita (`dataSuspeita(ctx)`), o registro recusa toda `gravacao` e `tarefa` fora de `configuracoes.*`.
   O que nasce do calendário (despesa fixa) confere também no serviço.
+- **Arquivo no Windows**: renomear e apagar pelas funções de `nucleo/disco.ts`, que tentam de novo quando o antivírus ou o OneDrive segura o arquivo.
 - **SQL**: valor sempre por parâmetro. Só `principal/banco/driver.ts` importa o driver do SQLite.
 - Módulo não importa `electron`: use `ctx.plataforma` (escolher/salvar arquivo, `gerarPdf`). Em HTML de PDF, `escaparHtml`.
 - A loja usa Windows 10 ou 11 de 64 bits (dono, 2026-12-23). A versão do Electron fica só no `package.json`.

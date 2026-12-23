@@ -13,6 +13,18 @@ export function lerNomeDaCopia(nome: string): { criadaEm: string; tipo: TipoBack
   return m ? { criadaEm: `${m[1]} ${m[2]}:${m[3]}:${m[4]}`, tipo: m[5] as TipoBackup } : null;
 }
 
+/** Sobra de cópia interrompida: desligaram o computador ou tiraram o pendrive no meio. */
+export function ehSobra(nome: string): boolean {
+  const m = /^(.+)\.parcial(-wal|-shm|-journal)?$/.exec(nome);
+  return m?.[1] !== undefined && lerNomeDaCopia(m[1]) !== null;
+}
+
+/** O mesmo caminho nas outras letras de disco. Vazio se não começa com letra. A: e B: são de disquete. */
+export function emOutrasLetras(pasta: string): string[] {
+  if (!/^[a-z]:/i.test(pasta)) return [];
+  return [...'CDEFGHIJKLMNOPQRSTUVWXYZ'].filter((l) => l !== pasta[0]?.toUpperCase()).map((l) => l + pasta.slice(1));
+}
+
 /**
  * Retenção. Ficam: as 10 mais recentes, a última de cada dia dos últimos 30 dias, a última de cada mês dos
  * últimos 12 meses e as 5 últimas guardadas antes de restaurar ou atualizar. Arquivo que não é nosso nunca entra.

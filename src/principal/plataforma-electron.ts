@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { BrowserWindow, dialog, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
+import { apagarPasta } from './nucleo/disco';
 import { ErroNegocio } from './nucleo/erros';
 import type { FiltroArquivo, Plataforma } from './plataforma';
 
@@ -10,7 +11,10 @@ const MM_POR_POLEGADA = 25.4;
 const filtrosElectron = (filtros: FiltroArquivo[]) =>
   filtros.map((f) => ({ name: f.nome, extensions: f.extensoes }));
 
-export function criarPlataformaElectron(janela: () => BrowserWindow | null): Plataforma {
+export function criarPlataformaElectron(
+  janela: () => BrowserWindow | null,
+  registrarErro: (onde: string, erro: unknown) => void,
+): Plataforma {
   const abrir = async (opcoes: OpenDialogOptions) => {
     const dona = janela();
     const r = await (dona ? dialog.showOpenDialog(dona, opcoes) : dialog.showOpenDialog(opcoes));
@@ -55,7 +59,10 @@ export function criarPlataformaElectron(janela: () => BrowserWindow | null): Pla
         });
       } finally {
         oculta.destroy();
-        await rm(pasta, { recursive: true, force: true });
+        // Sem esperar: o PDF já está pronto, e a sobra na pasta temporária não atrapalha ninguém.
+        void apagarPasta(pasta).catch((erro: unknown) => {
+          registrarErro('apagar a pasta temporária do PDF', erro);
+        });
       }
     },
     abrirArquivo: async (caminho) => {

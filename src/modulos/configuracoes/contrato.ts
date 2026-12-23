@@ -1,4 +1,4 @@
-import type { CopiaDisponivel, SituacaoBackup } from '../../compartilhado/backup';
+import type { CopiaDisponivel, ListaDeCopias, SituacaoBackup } from '../../compartilhado/backup';
 import type { ConfigLoja } from '../../compartilhado/config-loja';
 import type { Operacao } from '../../compartilhado/contrato';
 import type { SituacaoRelogio } from '../../compartilhado/relogio';
@@ -12,10 +12,16 @@ export interface ContratoConfiguracoes {
     { versao: string; problemaNosDados: string | null; podeComecarDoZero: boolean; backup: SituacaoBackup }
   >;
   'configuracoes.backup.copiarAgora': Operacao<undefined, SituacaoBackup>;
-  /** Abre a janela de escolher pasta. null = cancelou. */
-  'configuracoes.backup.adicionarPasta': Operacao<undefined, SituacaoBackup | null>;
+  /**
+   * Sem entrada, abre a janela de escolher pasta; null = cancelou. Se a resposta traz `restaurar`, nada foi adicionado: a
+   * loja está vazia e a pasta já tem cópias com dados. Para seguir assim mesmo, repita com a pasta e mesmoVazia.
+   */
+  'configuracoes.backup.adicionarPasta': Operacao<
+    { pasta: string; mesmoVazia: boolean } | undefined,
+    (SituacaoBackup & { restaurar?: CopiaDisponivel }) | null
+  >;
   'configuracoes.backup.removerPasta': Operacao<{ pasta: string }, SituacaoBackup>;
-  'configuracoes.backup.listar': Operacao<undefined, CopiaDisponivel[]>;
+  'configuracoes.backup.listar': Operacao<undefined, ListaDeCopias>;
   /** Abre a janela de escolher arquivo, para cópia guardada em outro lugar. null = cancelou. */
   'configuracoes.backup.escolherArquivo': Operacao<undefined, { caminho: string; nome: string } | null>;
   'configuracoes.backup.restaurar': Operacao<{ caminho: string }, null>;

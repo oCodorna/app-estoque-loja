@@ -20,14 +20,17 @@ export const configuracoes = definirModulo<ContratoConfiguracoes>({
       backup: ctx.backup.situacao(),
     })),
     'configuracoes.backup.copiarAgora': tarefa(nada, (ctx) => ctx.backup.copiar('manual')),
-    'configuracoes.backup.adicionarPasta': tarefa(nada, async (ctx) => {
-      const pasta = await ctx.plataforma.escolherPasta('Escolha onde guardar as cópias de segurança');
-      return pasta === null ? null : ctx.backup.adicionarPasta(pasta);
-    }),
+    'configuracoes.backup.adicionarPasta': tarefa(
+      z.object({ pasta: z.string().min(1), mesmoVazia: z.boolean() }).optional(),
+      async (ctx, e) => {
+        const pasta = e?.pasta ?? (await ctx.plataforma.escolherPasta('Escolha onde guardar as cópias de segurança'));
+        return pasta === null ? null : ctx.backup.adicionarPasta(pasta, e?.mesmoVazia);
+      },
+    ),
     'configuracoes.backup.removerPasta': tarefa(z.object({ pasta: z.string() }), async (ctx, e) =>
       ctx.backup.removerPasta(e.pasta),
     ),
-    'configuracoes.backup.listar': tarefa(nada, (ctx) => ctx.backup.listar()),
+    'configuracoes.backup.listar': tarefa(nada, (ctx) => ctx.backup.procurar()),
     'configuracoes.backup.escolherArquivo': tarefa(nada, async (ctx) => {
       const caminho = await ctx.plataforma.escolherCaminho({
         titulo: 'Escolha a cópia de segurança',

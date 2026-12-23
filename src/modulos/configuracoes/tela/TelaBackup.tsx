@@ -7,6 +7,12 @@ import { chamar, useConsulta, useEvento } from '../../../tela/ponte';
 const formatarTamanho = (bytes: number) =>
   `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
 
+/** Recarrega tudo: toda tela aberta tinha dados antigos. */
+function reabrirEm(endereco: string) {
+  window.location.hash = endereco;
+  window.location.reload();
+}
+
 /** Também é a única tela que aparece quando os dados não abrem. */
 export function TelaBackup() {
   const situacao = useConsulta('configuracoes.backup.situacao');
@@ -47,9 +53,48 @@ export function TelaBackup() {
     if (!sim) return;
     await fazer('Restaurando a cópia…', async () => {
       await chamar('configuracoes.backup.restaurar', { caminho });
-      window.location.hash = '#/configuracoes/backup';
-      window.location.reload(); // toda tela aberta tinha dados antigos
+      reabrirEm('#/configuracoes/backup');
     });
+  };
+
+  const adicionar = async (entrada?: { pasta: string; mesmoVazia: boolean }) => {
+    const nova = await chamar('configuracoes.backup.adicionarPasta', entrada);
+    if (nova?.restaurar) {
+      await oferecerRestauracao(nova.restaurar);
+      return;
+    }
+    if (nova?.nivel === 'erro') avisos.erro(nova.mensagem ?? 'A cópia nessa pasta falhou.');
+    else if (nova) avisos.sucesso('Pasta adicionada e cópia feita.');
+    recarregar();
+  };
+  /** A loja está vazia e a pasta escolhida já tem cópias: é quase sempre um computador novo. */
+  const oferecerRestauracao = async ({ caminho, pasta, criadaEm }: CopiaDisponivel) => {
+    const restaurarAgora = await confirmar({
+      titulo: 'Este lugar já tem cópias de uma loja',
+      mensagem: (
+        <>
+          <p>
+            A cópia mais recente com dados é de <strong>{formatarMomento(criadaEm)}</strong>. Aqui ainda não há nada cadastrado.
+          </p>
+          <p>Se você já usava o programa em outro computador, restaure a cópia para continuar de onde parou.</p>
+        </>
+      ),
+      confirmar: 'Restaurar esta cópia',
+      cancelar: 'Não restaurar',
+    });
+    if (restaurarAgora) {
+      await chamar('configuracoes.backup.restaurar', { caminho });
+      // Se falhar, os dados já voltaram, e o aviso de cópia continua na tela pedindo o pendrive.
+      await chamar('configuracoes.backup.adicionarPasta', { pasta, mesmoVazia: false }).catch(() => undefined);
+      reabrirEm('#/configuracoes/backup');
+      return;
+    }
+    const comecar = await confirmar({
+      titulo: 'Usar este lugar com a loja vazia?',
+      mensagem: 'As cópias da loja nova ficam junto das antigas. Só faça isso se quer começar uma loja nova.',
+      confirmar: 'Usar para a loja nova',
+    });
+    if (comecar) await adicionar({ pasta, mesmoVazia: true });
   };
 
   const comecarDoZero = async () => {
@@ -62,8 +107,7 @@ export function TelaBackup() {
     if (!sim) return;
     await fazer('Preparando a loja nova…', async () => {
       await chamar('configuracoes.backup.comecarDoZero');
-      window.location.hash = '#/';
-      window.location.reload();
+      reabrirEm('#/');
     });
   };
 
@@ -87,6 +131,8 @@ export function TelaBackup() {
     },
   ];
   const backup = situacao.dados?.backup;
+  const locais = backup ? [backup.pastaLocal, ...(backup.pastaReserva ? [backup.pastaReserva] : [])] : [];
+  const ilegiveis = copias.dados?.ilegiveis ?? [];
   const dadosAbertos = situacao.dados?.problemaNosDados === null;
 
   return (
@@ -122,7 +168,7 @@ export function TelaBackup() {
           </p>
           <Tabela
             rotulo="Pastas das cópias"
-            linhas={[backup.pastaLocal, ...backup.pastasExtras]}
+            linhas={[...locais, ...backup.pastasExtras]}
             chave={(p) => p}
             colunas={[
               { titulo: 'Pasta', conteudo: (p) => p },
@@ -137,7 +183,7 @@ export function TelaBackup() {
                 titulo: 'Ações',
                 alinhar: 'direita',
                 conteudo: (p) =>
-                  p === backup.pastaLocal ? (
+                  locais.includes(p) ? (
                     'Neste computador'
                   ) : (
                     <Botao
@@ -161,12 +207,7 @@ export function TelaBackup() {
               <Botao
                 disabled={ocupado !== null}
                 onClick={() =>
-                  void fazer('Copiando para a pasta escolhida…', async () => {
-                    const nova = await chamar('configuracoes.backup.adicionarPasta');
-                    if (nova?.nivel === 'erro') avisos.erro(nova.mensagem ?? 'A cópia nessa pasta falhou.');
-                    else if (nova) avisos.sucesso('Pasta adicionada e cópia feita.');
-                    recarregar();
-                  })
+                  void fazer('Copiando para a pasta escolhida…', () => adicionar())
                 }
               >
                 Adicionar pendrive ou pasta
@@ -176,9 +217,15 @@ export function TelaBackup() {
         </div>
       )}
       <h2>Restaurar uma cópia</h2>
+      {copias.erro && <AvisoFixo nivel="erro">Não deu para ler a lista de cópias. {copias.erro}</AvisoFixo>}
+      {ilegiveis.length > 0 && (
+        <AvisoFixo nivel="atencao">
+          Não deu para ler {ilegiveis.length === 1 ? 'este arquivo' : 'estes arquivos'}: {ilegiveis.join(', ')}. Escolha outra cópia da lista.
+        </AvisoFixo>
+      )}
       <Tabela
         rotulo="Cópias disponíveis"
-        linhas={copias.dados}
+        linhas={copias.dados?.copias}
         carregando={copias.carregando}
         colunas={colunas}
         chave={(c) => c.caminho}
