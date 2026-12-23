@@ -24,5 +24,5 @@ versao=$(node -p 'require(process.argv[1]).version' "$copia/package.json")
 exe=$ESTOQUE_SAIDA/Estoque-da-Loja-Instalador-$versao.exe
 rm -rf "$ESTOQUE_SAIDA/win-unpacked"; rm -f "$exe" "$exe.blockmap" "$ESTOQUE_SAIDA"/*.nsis.7z
 "$aqui/node_modules/.bin/electron-builder" --win --x64 --publish never --projectDir "$copia" --config "$aqui/electron-builder.config.cjs"
-node "$aqui/verificar.js"
+node "$aqui/verificar.js" || { rm -f "$exe" "$exe.blockmap"; echo "Pacote reprovado: instalador apagado." >&2; exit 1; }
 (cd "$ESTOQUE_SAIDA" && ls -l "$(basename "$exe")" && sha256sum "$(basename "$exe")")

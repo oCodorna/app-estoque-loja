@@ -14,6 +14,8 @@ module.exports = {
     'out/**/*',
     'package.json',
     '!**/*.map',
+    '!**/*.{test,spec}.*',
+    '!**/node_modules/zod/src/**', // fontes e testes do zod; ele roda pelo que está fora de src
     '!**/node_modules/node-addon-api/**',
     '!**/node_modules/better-sqlite3/{deps,src,build,binding.gyp}',
     '!**/node_modules/better-sqlite3/{deps,src,build}/**',
