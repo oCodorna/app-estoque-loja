@@ -1,0 +1,18 @@
+#!/usr/bin/env node
+// Substitui o Wine na unica tarefa em que o electron-builder precisa dele no Linux: obter o desinstalador.
+// O electron-builder "roda" um instalador temporario so para ele gravar o desinstalador em disco. Aqui o
+// desinstalador e extraido do arquivo, com o UninstallerReader do proprio electron-builder (usado por ele no macOS).
+// Motivo: o Wine portatil oficial (toolset 1.0.1, Linux) foi publicado sem as DLLs e nao inicia.
+const path = require('path');
+const { createRequire } = require('module');
+const instalador = process.argv[2];
+if (!instalador || !instalador.endsWith('.exe') || process.argv.length > 3) {
+  console.error('wine-falso: uso nao previsto:', process.argv.slice(2).join(' '));
+  process.exit(1);
+}
+// O diretorio atual e o do app; e de la que vem o electron-builder em uso.
+const base = createRequire(path.join(process.env.ESTOQUE_APP || process.cwd(), 'package.json'));
+const { UninstallerReader } = base('app-builder-lib/out/targets/nsis/nsisUtil');
+const destino = path.join(path.dirname(instalador), `${path.basename(instalador, 'exe')}__uninstaller.exe`);
+UninstallerReader.exec(instalador, destino).then(() => console.log('desinstalador extraido:', destino),
+  (e) => { console.error(e); process.exit(1); });
