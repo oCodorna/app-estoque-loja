@@ -88,6 +88,26 @@ export function esperadoNoCaixa(ctx: Contexto, caixaId: number): Partial<Record<
   return esperado;
 }
 
+/** Não deixa devolver mais dinheiro do que há na gaveta. */
+export function semFaltarDinheiro<T>(ctx: Contexto, fazer: () => T): T {
+  const dinheiro = () => {
+    const caixa = caixaAberto(ctx);
+    return caixa ? (esperadoNoCaixa(ctx, caixa.id).dinheiro ?? 0) : 0;
+  };
+  return ctx.banco.transacao(() => {
+    const antes = dinheiro();
+    const resultado = fazer();
+    const depois = dinheiro();
+    if (depois < 0 && depois < antes) {
+      throw new ErroNegocio(
+        'Não há dinheiro suficiente no caixa para devolver esse valor. Faça um suprimento em Caixa do dia e tente de novo.',
+        'conflito',
+      );
+    }
+    return resultado;
+  });
+}
+
 /** Sangria (retirada) ou suprimento (reforço) de dinheiro. O valor é sempre positivo. */
 export function lancarSangriaOuSuprimento(
   ctx: Contexto,

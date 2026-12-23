@@ -1,7 +1,13 @@
 import { formatarDia, formatarMomento, somarMeses } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { FORMAS_PAGAMENTO, type FormaPagamento } from '../../../compartilhado/dominio';
-import { creditoDoCliente, estornarPagamentos, exigirCaixaAberto, registrarPagamento } from '../../../principal/nucleo/caixa';
+import {
+  creditoDoCliente,
+  estornarPagamentos,
+  exigirCaixaAberto,
+  registrarPagamento,
+  semFaltarDinheiro,
+} from '../../../principal/nucleo/caixa';
 import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import { baixarParcela, calcularParcelas, criarCrediario, dividaDoCliente, estornarBaixas } from '../../../principal/nucleo/crediario';
@@ -170,7 +176,7 @@ export function receberFiado(ctx: Contexto, dados: NovoRecebimento): { recebimen
 }
 
 export function estornarRecebimento(ctx: Contexto, recebimentoId: number, motivo: string): void {
-  ctx.banco.transacao(() => {
+  semFaltarDinheiro(ctx, () => {
     const recebimento = ctx.banco.um<{ cliente_id: number; status: string }>(
       'SELECT cliente_id, status FROM recebimentos WHERE id = ?',
       [recebimentoId],

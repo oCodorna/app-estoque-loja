@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { formatarDia, formatarMomento, somarMeses } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { FORMAS_PAGAMENTO, type FormaPagamento } from '../../../compartilhado/dominio';
@@ -100,7 +100,7 @@ export function TelaFichaFiado() {
         </>
       ),
     },
-    { titulo: 'Compra', conteudo: nomeDaCompra },
+    { titulo: 'Compra', conteudo: (p) => (p.vendaId === null ? nomeDaCompra(p) : <Link to={`/vendas/feitas/${p.vendaId}`}>{nomeDaCompra(p)}</Link>) },
     { titulo: 'Parcela', conteudo: (p) => `${p.numero} de ${p.totalParcelas}` },
     { titulo: 'Valor', alinhar: 'direita', conteudo: (p) => formatarDinheiro(p.valorCentavos) },
     { titulo: 'Já pagou', alinhar: 'direita', conteudo: (p) => (p.recebidoCentavos > 0 ? formatarDinheiro(p.recebidoCentavos) : '—') },
@@ -125,7 +125,16 @@ export function TelaFichaFiado() {
   });
 
   return (
-    <Pagina titulo={f.nome} descricao={f.telefone ?? 'Sem telefone cadastrado'} acoes={voltar}>
+    <Pagina
+      titulo={f.nome}
+      descricao={f.telefone ?? 'Sem telefone cadastrado'}
+      acoes={
+        <>
+          {voltar}
+          <Botao onClick={() => void navegar(`/vendas/clientes/${clienteId}`)}>Cadastro e compras</Botao>
+        </>
+      }
+    >
       {ficha.erro && <AvisoFixo nivel="erro">{ficha.erro}</AvisoFixo>}
       <div className="rotinas-cartoes">
         <Cartao

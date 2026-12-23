@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { formatarDia, somarMeses } from '../../../compartilhado/datas';
 import { formatarDinheiro, formatarValor, lerDinheiro } from '../../../compartilhado/dinheiro';
 import {
@@ -57,8 +57,9 @@ const COLUNAS: Coluna<Devedor>[] = [
 
 export function TelaFiado() {
   const navegar = useNavigate();
+  const [endereco] = useSearchParams();
   const [incluirQuitados, setIncluirQuitados] = useState(false);
-  const [soAtrasados, setSoAtrasados] = useState(false);
+  const [soAtrasados, setSoAtrasados] = useState(endereco.get('mostrar') === 'atrasados');
   const [dialogo, setDialogo] = useState<'divida' | 'encargos' | null>(null);
   const lista = useConsulta('rotinas.fiado.devedores', { incluirQuitados });
   const todos = lista.dados ?? [];

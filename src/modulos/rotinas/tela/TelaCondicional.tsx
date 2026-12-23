@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Fragment, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import type { ConfigLoja } from '../../../compartilhado/config-loja';
 import { formatarDia, formatarMomento, somarMeses } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -97,7 +97,7 @@ export function TelaCondicional() {
         <dl className="rotinas-dados">
           <dt>Cliente</dt>
           <dd>
-            {c.clienteNome} {c.telefone && `· ${c.telefone}`}
+            <Link to={`/vendas/clientes/${c.clienteId}`}>{c.clienteNome}</Link> {c.telefone && `· ${c.telefone}`}
           </dd>
           <dt>Levou em</dt>
           <dd>
@@ -121,9 +121,13 @@ export function TelaCondicional() {
             <>
               <dt>Vendas</dt>
               <dd>
-                {c.vendas
-                  .map((v) => `nº ${v.id}, ${formatarDinheiro(v.totalCentavos)}${v.cancelada ? ' (cancelada)' : ''}`)
-                  .join(' · ')}
+                {c.vendas.map((v, i) => (
+                  <Fragment key={v.id}>
+                    {i > 0 && ' · '}
+                    <Link to={`/vendas/feitas/${v.id}`}>Venda nº {v.id}</Link>, {formatarDinheiro(v.totalCentavos)}
+                    {v.cancelada && ' (cancelada)'}
+                  </Fragment>
+                ))}
               </dd>
             </>
           )}

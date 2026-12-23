@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router';
 import {
   Botao,
   Campo,
@@ -221,8 +222,27 @@ const ESPERA_BUSCA_MS = 300;
 /** Últimos filtros de cada tela, para voltar do detalhe e achar a lista como estava. */
 const lembrados = new Map<string, FiltroProdutos>();
 
+function filtroDoEndereco(endereco: URLSearchParams): FiltroProdutos | null {
+  const filtro: FiltroProdutos = {};
+  const texto = endereco.get('texto');
+  if (texto) filtro.texto = texto;
+  const situacao = endereco.get('situacao');
+  if (situacao && situacao in SITUACOES_ESTOQUE) filtro.situacao = situacao as SituacaoEstoque;
+  for (const campo of ['categoriaId', 'marcaId', 'colecaoId', 'fornecedorId'] as const) {
+    const id = Number(endereco.get(campo));
+    if (Number.isInteger(id) && id > 0) filtro[campo] = id;
+  }
+  return Object.keys(filtro).length > 0 ? filtro : null;
+}
+
 export function useFiltro(tela: string): [FiltroProdutos, (f: FiltroProdutos) => void] {
-  const [filtro, setFiltro] = useState<FiltroProdutos>(() => lembrados.get(tela) ?? {});
+  const [endereco] = useSearchParams();
+  const [filtro, setFiltro] = useState<FiltroProdutos>(() => {
+    const pedido = filtroDoEndereco(endereco);
+    // Fica lembrado: abrir uma peça da lista e voltar mantém o filtro com que o aviso abriu a tela.
+    if (pedido) lembrados.set(tela, pedido);
+    return lembrados.get(tela) ?? {};
+  });
   return [
     filtro,
     (f) => {

@@ -1,7 +1,7 @@
 import { somarDias } from '../../../compartilhado/datas';
 import type { FormaPagamento } from '../../../compartilhado/dominio';
 import { normalizar } from '../../../compartilhado/texto';
-import { estornarPagamentos, lancarCredito, registrarPagamento } from '../../../principal/nucleo/caixa';
+import { estornarPagamentos, lancarCredito, registrarPagamento, semFaltarDinheiro } from '../../../principal/nucleo/caixa';
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { baixarParcela } from '../../../principal/nucleo/crediario';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
@@ -17,7 +17,7 @@ import type {
   VendaDetalhe,
   VendaResumo,
 } from '../contrato';
-import { condicaoDePalavras, semFaltarDinheiro } from './regras';
+import { condicaoDePalavras } from './regras';
 
 const LIMITE_LISTA = 500;
 

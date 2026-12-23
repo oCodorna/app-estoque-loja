@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
@@ -140,6 +140,9 @@ export function TelaCliente() {
         <AvisoFixo nivel="atencao">Tem {formatarDinheiro(c.vencidoCentavos)} de fiado atrasado.</AvisoFixo>
       )}
       <div className="pagina-acoes">
+        <Botao tipo={c.dividaCentavos > 0 ? 'principal' : 'comum'} onClick={() => void navegar(`/rotinas/fiado/${id}`)}>
+          {c.dividaCentavos > 0 ? 'Receber fiado' : 'Ver fiado'}
+        </Botao>
         <Botao
           onClick={() => {
             setEditando(true);
@@ -180,7 +183,11 @@ export function TelaCliente() {
                   </>
                 ),
               },
-              { titulo: 'De onde veio', conteudo: (p) => `${p.vendaId ? `Venda nº ${p.vendaId}` : 'Dívida antiga'}, ${p.numero}ª parcela` },
+              { titulo: 'De onde veio', conteudo: (p) => (
+                <>
+                  {p.vendaId ? <Link to={`/vendas/feitas/${p.vendaId}`}>Venda nº {p.vendaId}</Link> : 'Dívida do caderno'}, {p.numero}ª parcela
+                </>
+              ) },
               { titulo: 'Falta pagar', alinhar: 'direita', conteudo: (p) => formatarDinheiro(p.abertoCentavos) },
             ]}
           />

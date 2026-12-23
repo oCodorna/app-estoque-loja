@@ -1,10 +1,9 @@
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
 import { movimentar } from '../../../principal/nucleo/estoque';
-import { registrarVenda } from '../../../principal/nucleo/vendas';
+import { conferirParcelasDoFiado, exigirVendedor, registrarVenda } from '../../../principal/nucleo/vendas';
 import { escaparHtml } from '../../../principal/plataforma';
 import { diasDeAtraso } from '../calculos';
 import type {
@@ -102,6 +101,8 @@ export function criarCondicional(ctx: Contexto, dados: NovaCondicional): number 
     if (!ctx.banco.um('SELECT 1 FROM clientes WHERE id = ? AND ativo = 1', [dados.clienteId])) {
       throw new ErroNegocio('Escolha o cliente que vai levar as peças.', 'validacao', 'clienteId');
     }
+    // A venda do acerto sai no nome deste vendedor.
+    exigirVendedor(ctx, dados.vendedorId);
     const quantidades = new Map<number, number>();
     for (const i of dados.itens) quantidades.set(i.variacaoId, (quantidades.get(i.variacaoId) ?? 0) + i.quantidade);
     const { id } = ctx.banco.executar(
@@ -181,9 +182,9 @@ export function acertarCondicional(ctx: Contexto, dados: AcertoCondicional): Res
     if (dados.pagamentos.some((p) => p.forma === 'troca')) {
       throw new ErroNegocio('Troca é feita na tela de trocas e devoluções.', 'validacao', 'pagamentos');
     }
-    const maximo = lerConfig(ctx, 'crediario.max_parcelas');
-    if (dados.fiado && maximo > 0 && dados.fiado.parcelas > maximo) {
-      throw new ErroNegocio(`A loja vende fiado em até ${maximo} parcelas.`, 'validacao', 'fiado');
+    if (dados.fiado) {
+      const noFiado = dados.pagamentos.filter((p) => p.forma === 'crediario').reduce((t, p) => t + p.valorCentavos, 0);
+      if (noFiado > 0) conferirParcelasDoFiado(ctx, noFiado, dados.fiado);
     }
     const venda =
       vendidas.length === 0

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { formatarDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
@@ -62,7 +62,9 @@ const COLUNAS: Coluna<CondicionalResumo>[] = [
 
 export function TelaCondicionais() {
   const navegar = useNavigate();
+  const [endereco] = useSearchParams();
   const [todas, setTodas] = useState(false);
+  const [soAtrasadas, setSoAtrasadas] = useState(endereco.get('mostrar') === 'atrasadas');
   const lista = useConsulta('rotinas.condicional.listar', { situacao: todas ? 'todas' : 'abertas' });
   const atrasadas = lista.dados?.filter((c) => c.diasAtraso > 0).length ?? 0;
   const nova = (
@@ -80,15 +82,20 @@ export function TelaCondicionais() {
       )}
       <Tabela
         rotulo="Condicionais"
-        linhas={lista.dados}
+        linhas={soAtrasadas ? lista.dados?.filter((c) => c.diasAtraso > 0) : lista.dados}
         carregando={lista.carregando}
         colunas={COLUNAS}
         chave={(c) => c.id}
         textoBusca={(c) => `${c.id} ${c.clienteNome} ${c.telefone ?? ''}`}
         dicaBusca="Buscar cliente ou número"
         aoAbrir={(c) => void navegar(`/rotinas/condicional/${c.id}`)}
-        extra={<CampoCaixa rotulo="Mostrar as já encerradas" marcado={todas} aoMudar={setTodas} />}
-        vazio={<EstadoVazio titulo="Nenhuma peça em condicional agora.">Toque em “Nova condicional” quando um cliente levar peças para provar.</EstadoVazio>}
+        extra={
+          <>
+            <CampoCaixa rotulo="Só as atrasadas" marcado={soAtrasadas} aoMudar={setSoAtrasadas} />
+            <CampoCaixa rotulo="Mostrar as já encerradas" marcado={todas} aoMudar={setTodas} />
+          </>
+        }
+        vazio={<EstadoVazio titulo={soAtrasadas ? 'Nenhuma condicional atrasada.' : 'Nenhuma peça em condicional agora.'}>Toque em “Nova condicional” quando um cliente levar peças para provar.</EstadoVazio>}
       />
     </Pagina>
   );
@@ -115,7 +122,9 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
   const vendedores = useConsulta('comum.vendedores.listar');
   const [pedido] = useState(novoPedido);
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
-  const [vendedorId, setVendedorId] = useState<number | null>(null);
+  const [escolhido, setVendedorId] = useState<number | null>(null);
+  // Com um vendedor só, ele já vem escolhido, como na tela Vender.
+  const vendedorId = escolhido ?? (vendedores.dados?.length === 1 ? (vendedores.dados[0]?.id ?? null) : null);
   const [retorno, setRetorno] = useState(() => somarDias(hojeNaTela(), prazoDias));
   const [observacao, setObservacao] = useState('');
   const [itens, setItens] = useState<Escolhida[]>([]);
@@ -223,7 +232,7 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
             <CampoSelecao
               rotulo="Vendedor"
               nome="vendedorId"
-              vazio="Sem vendedor"
+              vazio={vendedores.dados?.length ? 'Escolha…' : 'Sem vendedor'}
               opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
               valor={vendedorId}
               aoMudar={setVendedorId}

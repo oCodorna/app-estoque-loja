@@ -1,9 +1,9 @@
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { lerConfig } from '../../../principal/nucleo/configuracoes';
-import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
+import type { Contexto } from '../../../principal/nucleo/contexto';
 import { dividaDoCliente } from '../../../principal/nucleo/crediario';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
-import { registrarVenda, type NovaVenda, type VendaRegistrada } from '../../../principal/nucleo/vendas';
+import { conferirParcelasDoFiado, exigirVendedor, registrarVenda, type NovaVenda, type VendaRegistrada } from '../../../principal/nucleo/vendas';
 import type { Peca } from '../../comum/contrato';
 import type { Confirmacao, GradeProduto, NovaVendaTela, VendaFeita } from '../contrato';
 import { exigirConfirmacao, umaVezPorChave } from './regras';
@@ -115,14 +115,7 @@ function conferirFiado(ctx: Contexto, venda: NovaVenda, confirmacoes?: Confirmac
   if (valor === 0) return;
   if (!venda.clienteId) throw new ErroNegocio('Escolha o cliente para vender fiado.', 'validacao', 'clienteId');
   if (!venda.fiado) throw new ErroNegocio('Informe as parcelas e o primeiro vencimento do fiado.', 'validacao', 'fiado');
-  const maximo = Math.max(1, lerConfig(ctx, 'crediario.max_parcelas'));
-  if (venda.fiado.parcelas > maximo) {
-    throw new ErroNegocio(`O fiado aceita até ${maximo} parcela(s).`, 'validacao', 'fiado');
-  }
-  if (venda.fiado.primeiroVencimento < hoje(ctx)) {
-    throw new ErroNegocio('O primeiro vencimento do fiado não pode ser antes de hoje.', 'validacao', 'fiado');
-  }
-  if (venda.fiado.parcelas > valor) throw new ErroNegocio('Parcelas demais para esse valor.', 'validacao', 'fiado');
+  conferirParcelasDoFiado(ctx, valor, venda.fiado);
   const limite = ctx.banco.valor<number | null>('SELECT limite_fiado_centavos FROM clientes WHERE id = ?', [venda.clienteId]);
   const divida = dividaDoCliente(ctx, venda.clienteId);
   if (limite != null && divida + valor > limite) {
@@ -131,17 +124,6 @@ function conferirFiado(ctx: Contexto, venda: NovaVenda, confirmacoes?: Confirmac
       'limite_fiado',
       `O cliente já deve ${formatarDinheiro(divida)}. Com esta compra passa a dever ${formatarDinheiro(divida + valor)}, e o limite dele é ${formatarDinheiro(limite)}.`,
     );
-  }
-}
-
-/** Se a loja cadastrou vendedores, a venda precisa de um: é o que faz o relatório e a comissão baterem. */
-export function exigirVendedor(ctx: Contexto, vendedorId: number | null | undefined): void {
-  if (vendedorId) {
-    if (!ctx.banco.um('SELECT 1 FROM vendedores WHERE id = ? AND ativo = 1', [vendedorId])) {
-      throw new ErroNegocio('Este vendedor foi desativado. Escolha outro.', 'validacao', 'vendedorId');
-    }
-  } else if (ctx.banco.valor<number>('SELECT COUNT(*) FROM vendedores WHERE ativo = 1') > 0) {
-    throw new ErroNegocio('Escolha o vendedor.', 'validacao', 'vendedorId');
   }
 }
 

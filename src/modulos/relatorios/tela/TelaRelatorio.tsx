@@ -6,7 +6,7 @@ import { RELATORIOS, definicao, type Filtros, type IdRelatorio, type Linha, type
 import { eNumero, formatarValorDe, textoPeriodo } from '../formatar';
 import { BarraFiltros } from './BarraFiltros';
 import { Grafico } from './Grafico';
-import { datasIncompletas, escreverFiltros, lerFiltros } from './filtros-endereco';
+import { datasIncompletas, destinoDaAcao, escreverFiltros, lerFiltros } from './filtros-endereco';
 import './relatorios.css';
 
 export function TelaRelatorio() {
@@ -38,7 +38,7 @@ function Aberto({ id }: { id: IdRelatorio }) {
       acoes={
         <>
           <Botao onClick={() => void navegar('/relatorios')}>Outros relatórios</Botao>
-          {def.acao && <Botao onClick={() => void navegar(def.acao?.caminho ?? '/')}>{def.acao.rotulo}</Botao>}
+          {def.acao && <Botao onClick={() => void navegar(destinoDaAcao(id, filtros))}>{def.acao.rotulo}</Botao>}
         </>
       }
     >

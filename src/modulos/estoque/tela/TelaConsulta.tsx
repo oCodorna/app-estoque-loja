@@ -77,7 +77,16 @@ export function TelaPeca() {
 const POR_VEZ = 100;
 const comSinal = (n: number) => (n > 0 ? `+${n}` : String(n));
 
-const colunasHistorico = (abrirEntrada: (id: number) => void): Coluna<LinhaHistorico>[] => [
+/** Tela do documento que mexeu no estoque: [antes do número, depois do número]. Ajuste e planilha não têm tela. */
+const ORIGENS: Partial<Record<LinhaHistorico['origemTipo'], [string, string]>> = {
+  entrada: ['/estoque/entradas/', ''],
+  venda: ['/vendas/feitas/', ''],
+  devolucao: ['/vendas/trocas/feita/', ''],
+  condicional: ['/rotinas/condicional/', ''],
+  balanco: ['/rotinas/balanco/', '/revisao'],
+};
+
+const colunasHistorico = (abrir: (endereco: string) => void): Coluna<LinhaHistorico>[] => [
   { titulo: 'Quando', conteudo: (l) => formatarMomento(l.criadoEm) },
   { titulo: 'Peça', conteudo: (l) => l.variacao },
   {
@@ -85,12 +94,12 @@ const colunasHistorico = (abrirEntrada: (id: number) => void): Coluna<LinhaHisto
     conteudo: (l) => (
       <>
         {rotuloMovimentacao(l.tipo)} {l.estornada && <span className="etiqueta">Desfeito depois</span>}
-        {l.origemTipo === 'entrada' && l.origemId !== null && (
+        {l.origemId !== null && ORIGENS[l.origemTipo] && (
           <Botao
             tipo="discreto"
-            aria-label={`Ver a entrada nº ${l.origemId}`}
+            aria-label={`Ver ${l.origem}`}
             onClick={() => {
-              abrirEntrada(l.origemId ?? 0);
+              abrir(`${ORIGENS[l.origemTipo]?.[0] ?? '/'}${l.origemId}${ORIGENS[l.origemTipo]?.[1] ?? ''}`);
             }}
           >
             Ver
@@ -193,7 +202,7 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
         rotulo="Histórico"
         linhas={linhas}
         carregando={historico.carregando}
-        colunas={colunasHistorico((id) => void navegar(`/estoque/entradas/${id}`))}
+        colunas={colunasHistorico((endereco) => void navegar(endereco))}
         chave={(l) => l.id}
         vazio={<EstadoVazio titulo="Nada aconteceu com esta peça ainda." />}
       />

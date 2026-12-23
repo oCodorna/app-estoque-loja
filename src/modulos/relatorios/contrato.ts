@@ -172,7 +172,7 @@ export const RELATORIOS = {
       { valor: 'produto', rotulo: 'Produto' },
       { valor: 'peca', rotulo: 'Produto, cor e tamanho' },
     ],
-    acao: { rotulo: 'Ir para Produtos', caminho: '/estoque/produtos' },
+    acao: { rotulo: 'Ir para Remarcar preços', caminho: '/estoque/remarcacao' },
   },
   'grade-furada': {
     grupo: 'Estoque',

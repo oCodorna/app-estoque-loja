@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { formatarDia } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
@@ -54,7 +54,11 @@ const COLUNAS: Coluna<Conta>[] = [
 export function TelaContas() {
   const navegar = useNavigate();
   const avisos = useAvisos();
-  const [visao, setVisao] = useState<VisaoContas>('abertas');
+  const [endereco] = useSearchParams();
+  const [visao, setVisao] = useState<VisaoContas>(() => {
+    const pedida = endereco.get('mostrar') ?? '';
+    return pedida in VISOES_CONTAS ? (pedida as VisaoContas) : 'abertas';
+  });
   const [categoriaId, setCategoriaId] = useState<number | null>(null);
   const [janela, setJanela] = useState<number | 'nova' | null>(null);
   const lista = useConsulta('rotinas.contas.listar', { visao, categoriaId });

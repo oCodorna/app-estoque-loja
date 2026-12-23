@@ -119,5 +119,8 @@ export function definirClienteAtivo(ctx: Contexto, id: number, ativo: boolean): 
   if (!ativo && cliente.creditoCentavos > 0) {
     throw new ErroNegocio('Este cliente ainda tem crédito na loja. Ele precisa usar o crédito antes de ser desativado.', 'conflito');
   }
+  if (!ativo && ctx.banco.um("SELECT 1 FROM condicionais WHERE cliente_id = ? AND status = 'aberta'", [id])) {
+    throw new ErroNegocio('Este cliente está com peças em condicional. Faça o acerto antes de desativar.', 'conflito');
+  }
   ctx.banco.executar('UPDATE clientes SET ativo = ? WHERE id = ?', [ativo ? 1 : 0, id]);
 }

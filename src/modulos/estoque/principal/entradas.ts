@@ -161,7 +161,13 @@ export function cancelarEntrada(ctx: Contexto, id: number, motivo: string): void
       throw new ErroNegocio('Esta entrada ainda não foi concluída. Apague em vez de cancelar.', 'conflito');
     }
     if (entrada.status === 'cancelada') throw new ErroNegocio('Esta entrada já foi cancelada.', 'conflito');
-    if (entrada.contas.some((c) => c.status === 'paga')) {
+    // Conta paga só em parte continua "aberta", mas o dinheiro já saiu.
+    const pago = ctx.banco.valor<number>(
+      `SELECT COUNT(*) FROM contas_pagar c WHERE c.entrada_id = ? AND (c.status = 'paga'
+         OR COALESCE((SELECT SUM(p.valor_centavos) FROM pagamentos p WHERE p.conta_pagar_id = c.id), 0) <> 0)`,
+      [id],
+    );
+    if (pago > 0) {
       throw new ErroNegocio(
         'Esta compra já tem conta paga. Desfaça o pagamento em Contas a pagar e depois cancele a entrada.',
         'conflito',

@@ -66,6 +66,8 @@ export function lucro(ctx: Contexto, filtros: Filtros, periodo: Periodo): Corpo 
 /** Conta de mercadoria fica fora das despesas: o custo já entrou em cada peça vendida. 1 = categoria "Mercadoria". */
 const E_MERCADORIA = '(cp.entrada_id IS NOT NULL OR cp.categoria_despesa_id IS 1)';
 const VALOR_CONTA = '(cp.valor_centavos + cp.juros_centavos - cp.desconto_centavos)';
+/** O que falta pagar: conta paga em parte já saiu em parte do caixa. O pagamento é gravado negativo. */
+const FALTA_PAGAR = `(${VALOR_CONTA} + COALESCE((SELECT SUM(pg.valor_centavos) FROM pagamentos pg WHERE pg.conta_pagar_id = cp.id), 0))`;
 
 export function resultado(ctx: Contexto, _filtros: Filtros, periodo: Periodo): Corpo {
   const soma = somarVendas(ctx, {}, periodo);
@@ -285,16 +287,17 @@ export function fiado(ctx: Contexto, filtros: Filtros): Corpo {
   };
 }
 
-export const DIAS_CONTAS_PROXIMAS = 7;
+/** Hoje e mais 6 dias: o mesmo "Próximos 7 dias" de Contas a pagar. */
+const ULTIMO_DIA_PROXIMAS = 6;
 export function resumoContas(ctx: Contexto) {
   return um<{ vencidas: number; valorVencido: number; proximas: number; valorProximo: number }>(
     ctx,
     `SELECT COALESCE(SUM(cp.vencimento < :hoje), 0) AS vencidas,
-       COALESCE(SUM(CASE WHEN cp.vencimento < :hoje THEN ${VALOR_CONTA} END), 0) AS valorVencido,
+       COALESCE(SUM(CASE WHEN cp.vencimento < :hoje THEN ${FALTA_PAGAR} END), 0) AS valorVencido,
        COALESCE(SUM(cp.vencimento >= :hoje), 0) AS proximas,
-       COALESCE(SUM(CASE WHEN cp.vencimento >= :hoje THEN ${VALOR_CONTA} END), 0) AS valorProximo
+       COALESCE(SUM(CASE WHEN cp.vencimento >= :hoje THEN ${FALTA_PAGAR} END), 0) AS valorProximo
      FROM contas_pagar cp WHERE cp.status = 'aberta' AND cp.vencimento <= :limite`,
-    { hoje: hoje(ctx), limite: somarDias(hoje(ctx), DIAS_CONTAS_PROXIMAS) },
+    { hoje: hoje(ctx), limite: somarDias(hoje(ctx), ULTIMO_DIA_PROXIMAS) },
   );
 }
 
@@ -311,12 +314,13 @@ export function contas(ctx: Contexto, filtros: Filtros, periodo: Periodo): Corpo
     }[situacao] ?? '1 = 0';
   const lista = ctx.banco.todos<{ valor: number; vencimento: string; dias: number }>(
     `SELECT cp.descricao || CASE WHEN cp.total_parcelas > 1 THEN ' (' || cp.parcela || ' de ' || cp.total_parcelas || ')' ELSE '' END AS descricao,
-       f.nome AS fornecedor, cd.nome AS categoria, cp.vencimento, substr(cp.paga_em, 1, 10) AS pagaEm, ${VALOR_CONTA} AS valor,
+       f.nome AS fornecedor, cd.nome AS categoria, cp.vencimento, substr(cp.paga_em, 1, 10) AS pagaEm,
+       ${pagas ? VALOR_CONTA : FALTA_PAGAR} AS valor,
        CASE WHEN cp.status = 'aberta' THEN MAX(0, CAST(julianday(:hoje) - julianday(cp.vencimento) AS INTEGER)) ELSE 0 END AS dias
      FROM contas_pagar cp LEFT JOIN fornecedores f ON f.id = cp.fornecedor_id
        LEFT JOIN categorias_despesa cd ON cd.id = cp.categoria_despesa_id
      WHERE ${onde}${busca.sql} ORDER BY cp.vencimento, cp.id`,
-    { ...limites(periodo), ...busca.parametros, hoje: hoje(ctx), limite: somarDias(hoje(ctx), DIAS_CONTAS_PROXIMAS) },
+    { ...limites(periodo), ...busca.parametros, hoje: hoje(ctx), limite: somarDias(hoje(ctx), ULTIMO_DIA_PROXIMAS) },
   );
   const total = somar(lista, (l) => l.valor);
   return {
@@ -325,7 +329,7 @@ export function contas(ctx: Contexto, filtros: Filtros, periodo: Periodo): Corpo
         rotulo: pagas ? 'Total pago' : 'Total a pagar',
         valor: total,
         tipo: 'dinheiro',
-        significado: 'Soma das contas desta lista, com juros e descontos.',
+        significado: pagas ? 'Soma das contas desta lista, com juros e descontos.' : 'O que falta pagar das contas desta lista.',
       },
       ...(pagas
         ? []
@@ -347,7 +351,9 @@ export function contas(ctx: Contexto, filtros: Filtros, periodo: Periodo): Corpo
       pagas
         ? { chave: 'pagaEm', titulo: 'Paga em', tipo: 'dia' }
         : { chave: 'dias', titulo: 'Dias de atraso', tipo: 'inteiro', significado: 'Zero quer dizer que ainda não venceu.' },
-      { chave: 'valor', titulo: 'Valor', tipo: 'dinheiro', significado: 'Valor da conta, com juros e desconto, se houver.' },
+      pagas
+        ? { chave: 'valor', titulo: 'Valor', tipo: 'dinheiro', significado: 'Valor da conta, com juros e desconto, se houver.' }
+        : { chave: 'valor', titulo: 'Falta pagar', tipo: 'dinheiro', significado: 'Valor da conta, menos o que já foi pago dela.' },
     ],
     linhas: linhas(lista),
     total: { valor: total },

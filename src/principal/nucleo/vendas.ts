@@ -1,7 +1,8 @@
 import { ratear } from '../../compartilhado/dinheiro';
 import type { FormaPagamento } from '../../compartilhado/dominio';
 import { exigirCaixaAberto, registrarPagamento } from './caixa';
-import type { Contexto } from './contexto';
+import { lerConfig } from './configuracoes';
+import { hoje, type Contexto } from './contexto';
 import { calcularParcelas, criarCrediario, dividaDoCliente } from './crediario';
 import { ErroNegocio } from './erros';
 import { movimentar } from './estoque';
@@ -189,4 +190,31 @@ function venderFiado(ctx: Contexto, venda: NovaVenda, vendaId: number, valorCent
     vendaId,
     parcelas: calcularParcelas(valorCentavos, venda.fiado.parcelas, venda.fiado.primeiroVencimento),
   });
+}
+
+/** Vale para todo fiado novo de venda: na tela Vender, na troca e no acerto de condicional. */
+export function conferirParcelasDoFiado(
+  ctx: Contexto,
+  valorCentavos: number,
+  fiado: { parcelas: number; primeiroVencimento: string },
+): void {
+  const maximo = Math.max(1, lerConfig(ctx, 'crediario.max_parcelas'));
+  if (fiado.parcelas > maximo) {
+    throw new ErroNegocio(`A loja vende fiado em até ${maximo} ${maximo === 1 ? 'parcela' : 'parcelas'}.`, 'validacao', 'fiado');
+  }
+  if (fiado.primeiroVencimento < hoje(ctx)) {
+    throw new ErroNegocio('O primeiro vencimento do fiado não pode ser antes de hoje.', 'validacao', 'fiado');
+  }
+  if (fiado.parcelas > valorCentavos) throw new ErroNegocio('Parcelas demais para esse valor.', 'validacao', 'fiado');
+}
+
+/** Se a loja cadastrou vendedores, a venda precisa de um: é o que faz o relatório e a comissão baterem. */
+export function exigirVendedor(ctx: Contexto, vendedorId: number | null | undefined): void {
+  if (vendedorId) {
+    if (!ctx.banco.um('SELECT 1 FROM vendedores WHERE id = ? AND ativo = 1', [vendedorId])) {
+      throw new ErroNegocio('Este vendedor foi desativado. Escolha outro.', 'validacao', 'vendedorId');
+    }
+  } else if (ctx.banco.valor<number>('SELECT COUNT(*) FROM vendedores WHERE ativo = 1') > 0) {
+    throw new ErroNegocio('Escolha o vendedor.', 'validacao', 'vendedorId');
+  }
 }

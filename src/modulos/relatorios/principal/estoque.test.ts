@@ -140,7 +140,7 @@ describe('fiado, contas e condicionais', () => {
   it('contas: vencidas, próximos 7 dias e pagas no período', () => {
     const ids = criarContasPagar(ctx, {
       descricao: 'Boleto',
-      parcelas: ['2026-12-20', '2026-12-30', '2026-12-31', '2026-12-05'].map((vencimento) => ({ vencimento, valorCentavos: 1000 })),
+      parcelas: ['2026-12-20', '2026-12-29', '2026-12-30', '2026-12-05'].map((vencimento) => ({ vencimento, valorCentavos: 1000 })),
     });
     comCaixaAberto(ctx);
     registrarPagamento(ctx, { documento: { tipo: 'conta_pagar', id: ids[3] ?? 0 }, forma: 'boleto', valorCentavos: -1000 });
@@ -195,7 +195,7 @@ describe('painel inicial', () => {
     expect(painel.ultimosDias.pontos.at(-1)).toEqual({ rotulo: '23/12', valor: 5000 });
   });
 
-  it('cada alerta leva a um relatório com a mesma contagem', () => {
+  it('cada alerta que leva a um relatório mostra lá a mesma contagem', () => {
     ctx.irPara('2026-08-01 10:00:00');
     comCaixaAberto(ctx);
     criarPeca(ctx, { nome: 'Parada', saldo: 1 });

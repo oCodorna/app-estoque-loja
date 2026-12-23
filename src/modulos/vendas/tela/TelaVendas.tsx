@@ -1,5 +1,5 @@
-import { useDeferredValue, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useDeferredValue, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import type { FormaPagamento } from '../../../compartilhado/dominio';
@@ -207,8 +207,11 @@ export function TelaVendaDetalhe() {
       <div className="cartao">
         <Dados
           itens={[
-            ['Cliente', v.clienteNome ?? 'Não informado'],
+            ['Cliente', v.clienteId ? <Link key="k" to={`/vendas/clientes/${v.clienteId}`}>{v.clienteNome}</Link> : 'Não informado'],
             ['Vendedor', v.vendedorNome ?? 'Não informado'],
+            ...(v.condicionalId
+              ? [['Veio da condicional', <Link key="o" to={`/rotinas/condicional/${v.condicionalId}`}>nº {v.condicionalId}</Link>] as [string, ReactNode]]
+              : []),
             ['Desconto na venda', formatarDinheiro(v.descontoCentavos)],
             ['Total', <strong key="t">{formatarDinheiro(v.totalCentavos)}</strong>],
           ]}
@@ -237,6 +240,11 @@ export function TelaVendaDetalhe() {
       />
       <h2>Pagamento</h2>
       <ListaPagamentos venda={v} />
+      {v.parcelas.length > 0 && v.clienteId && (
+        <p>
+          <Link to={`/rotinas/fiado/${v.clienteId}`}>Ver o fiado de {v.clienteNome}</Link>
+        </p>
+      )}
       {v.devolucoes.length > 0 && (
         <>
           <h2>Trocas e devoluções</h2>

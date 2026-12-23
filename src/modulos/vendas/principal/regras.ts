@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { caixaAberto, esperadoNoCaixa } from '../../../principal/nucleo/caixa';
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
 import type { CodigoErro } from '../../../compartilhado/resultado';
@@ -37,26 +36,6 @@ export function umaVezPorChave<T>(ctx: Contexto, chave: string, conteudo: unknow
       JSON.stringify(resultado),
       ctx.agora(),
     ]);
-    return resultado;
-  });
-}
-
-/** Não deixa devolver mais dinheiro do que há na gaveta. */
-export function semFaltarDinheiro<T>(ctx: Contexto, fazer: () => T): T {
-  const dinheiro = () => {
-    const caixa = caixaAberto(ctx);
-    return caixa ? (esperadoNoCaixa(ctx, caixa.id).dinheiro ?? 0) : 0;
-  };
-  return ctx.banco.transacao(() => {
-    const antes = dinheiro();
-    const resultado = fazer();
-    const depois = dinheiro();
-    if (depois < 0 && depois < antes) {
-      throw new ErroNegocio(
-        'Não há dinheiro suficiente no caixa para devolver esse valor. Faça um suprimento em Caixa do dia e tente de novo.',
-        'conflito',
-      );
-    }
     return resultado;
   });
 }

@@ -7,6 +7,7 @@ import {
   exigirCaixaAberto,
   lancarCredito,
   registrarPagamento,
+  semFaltarDinheiro,
 } from '../../../principal/nucleo/caixa';
 import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
@@ -16,7 +17,7 @@ import { estornarMovimentacoes, movimentar } from '../../../principal/nucleo/est
 import { precificarTroca, valorDaDevolucao } from '../calculo';
 import type { DevolucaoDetalhe, DevolucaoResumo, NovaTroca, TrocaFeita, VendaDetalhe } from '../contrato';
 import { desfazerVenda, exigirSemDevolucao, obterVenda, resumosDeDevolucao } from './feitas';
-import { exigirConfirmacao, semFaltarDinheiro, umaVezPorChave } from './regras';
+import { exigirConfirmacao, umaVezPorChave } from './regras';
 import { conferirPecas, venderNoBalcao } from './vender';
 
 interface ItemDevolvido {

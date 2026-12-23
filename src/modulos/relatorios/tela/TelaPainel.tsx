@@ -1,8 +1,9 @@
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { AvisoFixo, Botao, Pagina } from '../../../tela/componentes';
-import { useConsulta } from '../../../tela/ponte';
+import { AvisoFixo, Botao, Pagina, useAvisos } from '../../../tela/componentes';
+import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Alerta, Comparacao, Painel, PassoInicial } from '../contrato';
 import { formatarValorDe } from '../formatar';
 import { Grafico } from './Grafico';
@@ -10,7 +11,14 @@ import './relatorios.css';
 
 export function TelaPainel() {
   const navegar = useNavigate();
-  const { dados: p, erro } = useConsulta('relatorios.painel.ler');
+  const { erro: avisarErro } = useAvisos();
+  const { dados: p, erro, recarregar } = useConsulta('relatorios.painel.ler');
+  // As despesas de todo mês nascem ao abrir o programa, para o aviso de contas já contar com elas. Repetir não duplica.
+  useEffect(() => {
+    chamar('rotinas.contas.gerarFixas').then((criadas) => {
+      if (criadas > 0) recarregar();
+    }, avisarErro);
+  }, [recarregar, avisarErro]);
   return (
     <Pagina
       titulo={p?.primeirosPassos ? 'Vamos começar' : 'Início'}

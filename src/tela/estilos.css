@@ -43,6 +43,9 @@ h1:focus {
 h2 {
   font-size: 1.2rem;
 }
+a {
+  color: var(--marca);
+}
 :focus-visible {
   outline: 3px solid var(--foco);
   outline-offset: 2px;

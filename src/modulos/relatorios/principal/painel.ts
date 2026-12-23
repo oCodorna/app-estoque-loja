@@ -6,7 +6,7 @@ import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import { hoje, type Contexto, type ContextoOperacao } from '../../../principal/nucleo/contexto';
 import { RELATORIOS, type Alerta, type Comparacao, type Painel, type PassoInicial } from '../contrato';
 import { contarVendas, fracao, ticket, um } from './base';
-import { DIAS_CONTAS_PROXIMAS, condicionaisAtrasadas, resumoContas, resumoFiado } from './dinheiro';
+import { condicionaisAtrasadas, resumoContas, resumoFiado } from './dinheiro';
 import { ABAIXO_DO_MINIMO, listarGradeFurada, listarParadas } from './estoque';
 import { diaCurto, vendasPorDia } from './vendas';
 
@@ -51,7 +51,7 @@ export function lerAlertas(ctx: ContextoOperacao): Alerta[] {
     const partes = [
       contas.vencidas > 0 ? `${plural(contas.vencidas, 'vencida', 'vencidas')} (${formatarDinheiro(contas.valorVencido)})` : '',
       contas.proximas > 0
-        ? `${plural(contas.proximas, 'vence', 'vencem')} em até ${DIAS_CONTAS_PROXIMAS} dias (${formatarDinheiro(contas.valorProximo)})`
+        ? `${plural(contas.proximas, 'vence', 'vencem')} nos próximos 7 dias (${formatarDinheiro(contas.valorProximo)})`
         : '',
     ].filter(Boolean);
     alertas.push({
@@ -59,7 +59,7 @@ export function lerAlertas(ctx: ContextoOperacao): Alerta[] {
       nivel: contas.vencidas > 0 ? 'erro' : 'atencao',
       titulo: 'Contas a pagar',
       detalhe: `${partes.join(' e ')}.`,
-      destino: '/relatorios/contas?situacao=semana',
+      destino: `/rotinas/contas?mostrar=${contas.vencidas > 0 ? 'atrasadas' : 'semana'}`,
     });
   }
   const fiado = resumoFiado(ctx);
@@ -69,7 +69,7 @@ export function lerAlertas(ctx: ContextoOperacao): Alerta[] {
       nivel: 'erro',
       titulo: 'Fiado atrasado',
       detalhe: `${plural(fiado.clientesAtrasados, 'cliente deve', 'clientes devem')} ${formatarDinheiro(fiado.atrasado)}.`,
-      destino: '/relatorios/fiado?situacao=atrasado',
+      destino: '/rotinas/fiado?mostrar=atrasados',
     });
   }
   const atrasadas = condicionaisAtrasadas(ctx);
@@ -79,7 +79,7 @@ export function lerAlertas(ctx: ContextoOperacao): Alerta[] {
       nivel: 'erro',
       titulo: 'Condicional atrasada',
       detalhe: `${plural(atrasadas, 'condicional passou', 'condicionais passaram')} do dia combinado para voltar.`,
-      destino: '/relatorios/condicionais?situacao=atrasado',
+      destino: '/rotinas/condicional?mostrar=atrasadas',
     });
   }
   const baixo = ctx.banco.valor<number>(`SELECT COUNT(*) FROM v_variacoes x WHERE ${ABAIXO_DO_MINIMO}`);
@@ -89,7 +89,7 @@ export function lerAlertas(ctx: ContextoOperacao): Alerta[] {
       nivel: 'atencao',
       titulo: 'Estoque baixo',
       detalhe: `${plural(baixo, 'item está', 'itens estão')} abaixo do mínimo.`,
-      destino: '/relatorios/estoque-posicao?situacao=baixo',
+      destino: '/estoque/consulta?situacao=abaixo_minimo',
     });
   }
   const furadas = listarGradeFurada(ctx, {}, RELATORIOS['grade-furada'].dias.padrao).length;
@@ -142,7 +142,7 @@ function primeirosPassos(ctx: ContextoOperacao): PassoInicial[] | null {
     {
       titulo: 'Diga quantas peças há na loja',
       detalhe: 'Lance a entrada da mercadoria, com a quantidade de cada tamanho e cor.',
-      destino: '/estoque/entradas',
+      destino: '/estoque/entradas/nova',
       feito: existe('SELECT 1 FROM movimentacoes LIMIT 1'),
     },
     {
