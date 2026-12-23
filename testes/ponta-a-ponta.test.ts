@@ -396,16 +396,19 @@ describe('um dia de loja, do cadastro ao fechamento', () => {
       certo.numeroVendas += 1;
     };
     await pedir('rotinas.balanco.definirQuantidade', { id, variacaoId: pegar('camP'), quantidade: 9 }); // o sistema diz 10
-    await vender('camP'); // depois de contada: não atrapalha
+    await vender('camP'); // depois de contada: também pede para contar de novo
     const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [pegar('camM')]);
     await pedir('rotinas.balanco.contarCodigo', { id, codigo });
     await vender('camM'); // no meio da contagem: pede para contar de novo
     expect((await pedir('rotinas.balanco.contarCodigo', { id, codigo })).recontar).toBe(true);
     await conferir();
     let revisao = await pedir('rotinas.balanco.revisao', { id });
-    expect(revisao.recontar.map((l) => l.variacaoId)).toEqual([pegar('camM')]);
+    expect(revisao.recontar.map((l) => l.variacaoId).sort()).toEqual([pegar('camP'), pegar('camM')].sort());
+    expect(revisao.diferencas).toEqual([]);
+    await pedir('rotinas.balanco.definirQuantidade', { id, variacaoId: pegar('camP'), quantidade: 8 }); // o sistema diz 9
     await pedir('rotinas.balanco.definirQuantidade', { id, variacaoId: pegar('camM'), quantidade: 9 });
     revisao = await pedir('rotinas.balanco.revisao', { id });
+    expect(revisao.recontar).toEqual([]);
     expect(revisao.diferencas.map((l) => [l.variacaoId, l.diferenca])).toEqual([[pegar('camP'), -1]]);
     await pedir('rotinas.balanco.aplicar', { id, naoContadas: 'manter', conferencia: revisao.conferencia });
     certo.saldos = { camP: [8, 0], camM: [9, 0], calca: [4, 0] };
