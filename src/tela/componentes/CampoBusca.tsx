@@ -3,6 +3,8 @@ import { mensagemDoErro } from '../ponte';
 import { Campo } from './Campos';
 
 const ESPERA_MS = 200;
+/** Só números, do tamanho de um código de barras. */
+const CODIGO = /^\d{6,}$/;
 
 /**
  * Digita, escolhe na lista com as setas e Enter. Enter sem esperar a lista também funciona: é o que o leitor
@@ -17,6 +19,7 @@ export function CampoBusca<T>({
   chave,
   mostrar,
   aoEscolher,
+  aoLerCodigo,
   autoFocus,
 }: {
   rotulo: string;
@@ -27,6 +30,11 @@ export function CampoBusca<T>({
   chave: (item: T) => string | number;
   mostrar: (item: T) => ReactNode;
   aoEscolher: (item: T) => void;
+  /**
+   * Leitura em sequência: Enter num código de barras limpa o campo na hora e entrega o código, sem esperar a busca.
+   * Assim a próxima leitura não se mistura com a anterior.
+   */
+  aoLerCodigo?: (codigo: string) => void;
   autoFocus?: boolean;
 }) {
   const [texto, setTexto] = useState('');
@@ -118,6 +126,15 @@ export function CampoBusca<T>({
                 else setAtivo((a) => Math.max(0, Math.min(itens.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))));
               } else if (e.key === 'Enter' && texto.trim() !== '') {
                 e.preventDefault();
+                // Lê do campo, não do estado: o leitor digita mais rápido do que a tela se redesenha.
+                const codigo = e.currentTarget.value.trim();
+                if (aoLerCodigo && CODIGO.test(codigo)) {
+                  fechar();
+                  setTexto('');
+                  setErro(null);
+                  aoLerCodigo(codigo);
+                  return;
+                }
                 const item = itens && buscado.current === texto ? itens[ativo] : undefined;
                 if (item !== undefined) escolher(item);
                 else void procurar(texto, true);
