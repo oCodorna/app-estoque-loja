@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { paraDia, somarDias } from '../../../compartilhado/datas';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import { SEM_DESCONTO, type Desconto } from '../calculo';
@@ -9,25 +9,7 @@ export const novaChave = () => `${Date.now().toString(36)}-${Math.random().toStr
 
 export const hojeNaTela = () => paraDia(new Date());
 
-// ===== Memória de tela: sobrevive à troca de tela, não ao fechamento do programa =====
-const memoria = new Map<string, unknown>();
-
-/** useState que lembra o valor quando a pessoa sai da tela e volta. */
-export function useGuardado<T>(chave: string, inicial: T): [T, (mudanca: T | ((antes: T) => T)) => void] {
-  const [valor, setValor] = useState<T>(() => (memoria.has(chave) ? (memoria.get(chave) as T) : inicial));
-  const mudar = useCallback(
-    (mudanca: T | ((antes: T) => T)) => {
-      setValor((antes) => {
-        const novo = typeof mudanca === 'function' ? (mudanca as (a: T) => T)(antes) : mudanca;
-        memoria.set(chave, novo);
-        return novo;
-      });
-    },
-    [chave],
-  );
-  return [valor, mudar];
-}
-export const esquecer = (chave: string) => memoria.delete(chave);
+export { esquecer, useGuardado } from '../../../tela/guardado';
 
 export interface Periodo {
   tipo: 'hoje' | '7dias' | '30dias' | 'mes' | 'escolher';
