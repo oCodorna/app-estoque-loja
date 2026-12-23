@@ -99,7 +99,8 @@ export function prepararEtiquetas(ctx: Contexto, p: PedidoEtiquetas) {
     const etiqueta: DadosEtiqueta = {
       codigo: v.codigoBarras,
       produto: v.produtoNome,
-      variacao: [v.corId === 1 ? '' : v.corNome, v.tamanhoId === 1 ? '' : v.tamanhoNome].filter(Boolean).join(' · '),
+      cor: v.corId === 1 ? '' : v.corNome,
+      tamanho: v.tamanhoId === 1 ? '' : v.tamanhoNome,
       precoCentavos: v.precoCentavos,
       precoAntesCentavos: v.precoTabelaCentavos > v.precoCentavos ? v.precoTabelaCentavos : null,
     };
