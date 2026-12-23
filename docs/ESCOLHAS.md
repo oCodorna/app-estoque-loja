@@ -34,7 +34,7 @@ As que mais mudam o dia a dia vêm primeiro.
 ## 3. Fiado
 - **O que é pago primeiro**: a parcela que vence antes, entre as escolhidas. Alternativa: você dizer quanto vai para cada uma.
 - **Atraso**: quem vence hoje ainda está em dia; o atraso começa amanhã (vale também para a condicional). Alternativa: avisar no próprio dia.
-- **Desfazer um recebimento**: o dinheiro sai do caixa de hoje e a dívida volta. Se a venda já foi cancelada, não dá para desfazer. Alternativa: só no mesmo dia em que recebeu.
+- **Desfazer um recebimento**: o dinheiro sai do caixa de hoje e a dívida volta. Se a venda já foi cancelada, ou se depois houve troca ou devolução que acertou o valor com o cliente, não dá para desfazer: cancele antes a troca ou devolução. Alternativa: só no mesmo dia em que recebeu.
 - **Cancelar venda no fiado já paga em parte**: você escolhe devolver em crédito na loja, dinheiro ou Pix; o que falta deixa de ser cobrado. Os juros pagos não voltam. Alternativa: devolver também os juros.
 - **Devolver peça comprada no fiado**: abate o que falta daquela compra, da última parcela para a primeira; o que sobrar vira crédito ou dinheiro. Se a peça veio de uma troca, abate primeiro a dívida da compra original. Alternativa: começar da primeira parcela.
 - **Devolver peça de dívida perdoada ou com desconto**: só volta para o cliente o que ele pagou de fato. Comprou por 100 e quitou por 90, volta no máximo 90. Alternativa: devolver o preço cheio.
@@ -59,7 +59,7 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Desativar produto, tamanho ou cor**: só sem peça na loja nem em condicional. Se uma peça dele volta (troca, venda cancelada ou condicional), o produto é reativado sozinho e a tela avisa. Alternativa: deixar com peça sobrando.
 - **Estoque mínimo**: avisa quando há menos que o mínimo, sem contar as peças em condicional. Alternativa: avisar ao chegar no mínimo, ou contar a condicional.
 - **Importar planilha**: ou entra tudo, ou nada, com cópia de segurança antes. A mesma planilha não entra duas vezes. Se a peça já está cadastrada sem estoque, vale o preço da planilha, e a conferência avisa a mudança. Referência que já é de outro produto é erro. Lê até 20.000 peças e 200 colunas. Excel antigo (.xls) não abre: salve como .xlsx. Alternativa para planilha repetida: somar as quantidades.
-- **Balanço**: um de cada vez. Peça que ninguém contou fica como está, a não ser que você escolha zerar. Alternativa: vários ao mesmo tempo; já vir marcado para zerar.
+- **Balanço**: um de cada vez. Peça que ninguém contou fica como está, a não ser que você escolha zerar. Peça com venda, troca, entrada ou condicional depois de contada (ou durante o balanço, se ainda não foi contada) fica em **Contar de novo**, e o estoque dela só é acertado depois de recontar. Alternativa: vários ao mesmo tempo; já vir marcado para zerar.
 
 ## 6. Como os relatórios contam
 - **Total de vendas**: já sem descontos, devoluções e trocas. Alternativa: devoluções à parte.

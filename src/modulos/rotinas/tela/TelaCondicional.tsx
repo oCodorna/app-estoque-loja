@@ -19,6 +19,7 @@ import {
   useConfirmar,
   type Coluna,
 } from '../../../tela/componentes';
+import { esquecer, useGuardado } from '../../../tela/guardado';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { Condicional, CondicionalItem } from '../contrato';
 import { AvisoCaixaFechado, CampoLeitor, hojeNaTela, novoPedido, plural, Prazo, useAcao } from './comuns';
@@ -200,20 +201,34 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
   const confirmar = useConfirmar();
   const hoje = hojeNaTela();
   const pendentes = condicional.itens.filter((i) => i.pendente > 0);
-  const [pedido] = useState(novoPedido);
-  const [quantidades, setQuantidades] = useState<Quantidades>({});
-  const [desconto, setDesconto] = useState<number | null>(null);
-  const [linhas, setLinhas] = useState([linhaInicial()]);
-  const [parcelas, setParcelas] = useState<number | null>(1);
-  const [vencimento, setVencimento] = useState(() => somarMeses(hoje, 1));
-  const [novoRetorno, setNovoRetorno] = useState(condicional.retornoPrevisto > hoje ? condicional.retornoPrevisto : hoje);
+  // Com as quantidades na chave, o que foi digitado antes de outro acerto não volta.
+  const guardado = `rotinas.acerto.${condicional.id}.${condicional.itens.map((i) => i.pendente).join()}`;
+  const [t, setT] = useGuardado(guardado, {
+    pedido: novoPedido(),
+    quantidades: {} as Quantidades,
+    desconto: null as number | null,
+    linhas: [linhaInicial()],
+    parcelas: 1 as number | null,
+    vencimento: somarMeses(hoje, 1),
+    novoRetorno: null as string | null,
+  });
+  const { pedido, quantidades, desconto, linhas, parcelas, vencimento } = t;
+  const novoRetorno = t.novoRetorno ?? (condicional.retornoPrevisto > hoje ? condicional.retornoPrevisto : hoje);
+  const guardar =
+    <C extends keyof typeof t>(campo: C) =>
+    (valor: (typeof t)[C]) => {
+      setT((antes) => ({ ...antes, [campo]: valor }));
+    };
+  const setQuantidades = (mudanca: (antes: Quantidades) => Quantidades) => {
+    setT((antes) => ({ ...antes, quantidades: mudanca(antes.quantidades) }));
+  };
 
   const de = (i: CondicionalItem) => ({ voltou: quantidades[i.id]?.voltou ?? 0, comprou: quantidades[i.id]?.comprou ?? 0 });
   const mudar = (i: CondicionalItem, partes: Partial<Quantidades[number]>) => {
     setQuantidades((q) => ({ ...q, [i.id]: { voltou: q[i.id]?.voltou ?? null, comprou: q[i.id]?.comprou ?? null, ...partes } }));
   };
   const todas = (qual: 'voltou' | 'comprou') => {
-    setQuantidades(
+    setQuantidades(() =>
       Object.fromEntries(
         pendentes.map((i) => [i.id, { voltou: null, comprou: null, [qual]: i.pendente }]),
       ),
@@ -321,6 +336,7 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       return sim ? enviar(true) : null;
     });
     if (!r) return;
+    esquecer(guardado);
     avisos.sucesso(
       [
         r.vendaId ? `Venda nº ${r.vendaId} gravada.` : 'Devolução gravada.',
@@ -377,14 +393,14 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
                   nome="descontoCentavos"
                   valor={desconto}
                   erro={(desconto ?? 0) > subtotal ? 'É maior que a venda.' : null}
-                  aoMudar={setDesconto}
+                  aoMudar={guardar('desconto')}
                 />
                 <div className="campo">
                   <span>Total a pagar</span>
                   <span className="rotinas-total">{formatarDinheiro(total)}</span>
                 </div>
               </div>
-              <Pagamentos totalCentavos={total} formas={FORMAS} linhas={linhas} aoMudar={setLinhas} />
+              <Pagamentos totalCentavos={total} formas={FORMAS} linhas={linhas} aoMudar={guardar('linhas')} />
               {temFiado && (
                 <div className="campos-lado-a-lado">
                   <CampoNumero
@@ -392,9 +408,9 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
                     nome="fiado"
                     ajuda={config['crediario.max_parcelas'] > 0 ? `Até ${config['crediario.max_parcelas']}` : undefined}
                     valor={parcelas}
-                    aoMudar={setParcelas}
+                    aoMudar={guardar('parcelas')}
                   />
-                  <CampoData rotulo="Primeiro vencimento" nome="fiado.primeiroVencimento" valor={vencimento} aoMudar={setVencimento} />
+                  <CampoData rotulo="Primeiro vencimento" nome="fiado.primeiroVencimento" valor={vencimento} aoMudar={guardar('vencimento')} />
                 </div>
               )}
             </>
@@ -404,7 +420,7 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
               rotulo={`Novo prazo para ${plural(continuam, 'peça que continua', 'peças que continuam')} com o cliente`}
               nome="novoRetorno"
               valor={novoRetorno}
-              aoMudar={setNovoRetorno}
+              aoMudar={guardar('novoRetorno')}
             />
           )}
           {pecasVoltaram + pecasCompradas === 0 && (

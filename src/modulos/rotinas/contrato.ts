@@ -392,11 +392,13 @@ export interface LinhaRevisao {
 }
 
 export interface RevisaoBalanco extends BalancoResumo {
+  /** Tamanhos e cores com contagem gravada, inclusive os que precisam contar de novo. */
+  modelosContados: number;
   /** Contadas com quantidade diferente do sistema. */
   diferencas: LinhaRevisao[];
   /** Quantos tamanhos e cores bateram certinho. */
   certas: number;
-  /** Tiveram venda ou entrada no meio da contagem: não são acertadas enquanto não forem contadas de novo. */
+  /** O estoque mudou depois da última leitura (ou do começo, se não foi lida): só se acerta contando de novo. */
   recontar: LinhaRevisao[];
   naoContadas: LinhaRevisao[];
   /** Balanço concluído em que o não contado foi zerado. */

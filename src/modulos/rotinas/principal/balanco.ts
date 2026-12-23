@@ -9,9 +9,10 @@ import type { Balanco, BalancoResumo, LinhaRevisao, PecaContada, RevisaoBalanco 
 import { documentoPdf, tabelaPdf } from './pdf';
 
 /**
- * Regra do balanço: diferença = contado - saldo disponível no momento da contagem daquela peça. Venda antes ou
- * depois da contagem não atrapalha. Se o estoque da peça mudar NO MEIO da contagem dela, não dá para saber se a
- * vendida já tinha sido contada: ela fica marcada para contar de novo e não é acertada sem isso.
+ * Regra do balanço: diferença = contado - saldo disponível no momento da contagem daquela peça. O que mudou antes da
+ * primeira leitura não atrapalha. Se o estoque da peça mudar DEPOIS de uma leitura (venda, troca, entrada,
+ * condicional), não dá para saber se a que saiu já tinha sido contada: ela fica para contar de novo e não é acertada
+ * sem isso. Para a peça ainda não lida vale o começo do balanço: assim "zerar" não tira o que acabou de chegar.
  */
 const CONSULTA_RESUMO = `
   SELECT b.id, b.descricao, b.status, b.criado_em AS criadoEm, b.concluido_em AS concluidoEm,
@@ -56,12 +57,11 @@ export function criarBalanco(ctx: Contexto, filtro: { categoriaId?: number | nul
       return achado;
     };
     const partes = [nome('categorias', filtro.categoriaId), nome('marcas', filtro.marcaId)].filter((p) => p !== null);
-    return ctx.banco.executar('INSERT INTO balancos (descricao, categoria_id, marca_id, criado_em) VALUES (?, ?, ?, ?)', [
-      partes.length === 0 ? 'Loja inteira' : partes.join(' · '),
-      filtro.categoriaId ?? null,
-      filtro.marcaId ?? null,
-      ctx.agora(),
-    ]).id;
+    return ctx.banco.executar(
+      `INSERT INTO balancos (descricao, categoria_id, marca_id, criado_em, movimentacao_inicial)
+       VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(id), 0) FROM movimentacoes))`,
+      [partes.length === 0 ? 'Loja inteira' : partes.join(' · '), filtro.categoriaId ?? null, filtro.marcaId ?? null, ctx.agora()],
+    ).id;
   });
 }
 
@@ -71,8 +71,15 @@ const NAO_CONTADAS = `FROM v_variacoes v JOIN balancos b ON b.id = :id
   WHERE v.disponivel <> 0 AND ${NO_FILTRO}
     AND NOT EXISTS (SELECT 1 FROM balanco_itens i WHERE i.balanco_id = b.id AND i.variacao_id = v.variacao_id)`;
 
+const mudouDepoisDe = (marca: string) =>
+  `EXISTS (SELECT 1 FROM movimentacoes m WHERE m.variacao_id = v.variacao_id AND m.delta_disponivel <> 0 AND m.id > ${marca})`;
+/** Só em andamento: depois de terminado, a venda de amanhã não muda o que foi conferido. */
+const RECONTAR = `(i.recontar OR (b.status = 'em_andamento' AND ${mudouDepoisDe('i.movimentacao_inicial')})) AS recontar`;
+
 const COLUNAS_CONTADA = `i.variacao_id AS variacaoId, v.descricao, v.codigo_barras AS codigoBarras,
-  i.quantidade_contada AS quantidade, i.contado_em AS contadoEm, i.recontar`;
+  i.quantidade_contada AS quantidade, i.contado_em AS contadoEm, ${RECONTAR}`;
+const DE_CONTADAS = `FROM balanco_itens i JOIN v_variacoes v ON v.variacao_id = i.variacao_id
+  JOIN balancos b ON b.id = i.balanco_id`;
 const paraContada = (l: Omit<PecaContada, 'recontar'> & { recontar: number }): PecaContada => ({
   ...l,
   recontar: l.recontar === 1,
@@ -82,7 +89,7 @@ export function obterBalanco(ctx: Contexto, id: number): Balanco {
   const resumo = obterResumo(ctx, id);
   const contagens = ctx.banco
     .todos<Omit<PecaContada, 'recontar'> & { recontar: number }>(
-      `SELECT ${COLUNAS_CONTADA} FROM balanco_itens i JOIN v_variacoes v ON v.variacao_id = i.variacao_id
+      `SELECT ${COLUNAS_CONTADA} ${DE_CONTADAS}
        WHERE i.balanco_id = ? ORDER BY i.contado_em DESC, v.descricao`,
       [id],
     )
@@ -128,7 +135,7 @@ function buscarPeca(ctx: Contexto, balancoId: number, por: 'codigo_barras' | 'va
 
 function obterContada(ctx: Contexto, id: number, variacaoId: number): PecaContada {
   const linha = ctx.banco.um<Omit<PecaContada, 'recontar'> & { recontar: number }>(
-    `SELECT ${COLUNAS_CONTADA} FROM balanco_itens i JOIN v_variacoes v ON v.variacao_id = i.variacao_id
+    `SELECT ${COLUNAS_CONTADA} ${DE_CONTADAS}
      WHERE i.balanco_id = ? AND i.variacao_id = ?`,
     [id, variacaoId],
   );
@@ -182,7 +189,7 @@ export function cancelarBalanco(ctx: Contexto, id: number): void {
   });
 }
 
-type LinhaBanco = LinhaRevisao & { disponivel: number; recontar: number; situacao: string | null };
+type LinhaBanco = LinhaRevisao & { recontar: number; situacao: string | null };
 
 /** Em andamento, calcula com os dados de agora; concluído, mostra o que foi aplicado. */
 export function revisarBalanco(ctx: Contexto, id: number): RevisaoBalanco {
@@ -190,12 +197,12 @@ export function revisarBalanco(ctx: Contexto, id: number): RevisaoBalanco {
   const concluido = resumo.status === 'concluido';
   const colunas = (sistema: string, contada: string) => `v.variacao_id AS variacaoId, v.descricao,
     v.codigo_barras AS codigoBarras, ${sistema} AS sistema, ${contada} AS contada, ${contada} - ${sistema} AS diferenca,
-    v.condicional AS emCondicional, v.preco_centavos AS precoCentavos, v.disponivel,
+    v.condicional AS emCondicional, v.preco_centavos AS precoCentavos,
     COALESCE((SELECT m.custo_unitario_centavos FROM movimentacoes m WHERE m.origem_tipo = 'balanco' AND m.origem_id = b.id
       AND m.variacao_id = v.variacao_id), v.custo_centavos) AS custoCentavos`;
   const contadas = ctx.banco.todos<LinhaBanco>(
-    `SELECT ${colunas('i.saldo_sistema', 'i.quantidade_contada')}, i.recontar, p.situacao
-     FROM balanco_itens i JOIN v_variacoes v ON v.variacao_id = i.variacao_id JOIN balancos b ON b.id = i.balanco_id
+    `SELECT ${colunas('i.saldo_sistema', 'i.quantidade_contada')}, ${RECONTAR}, p.situacao
+     ${DE_CONTADAS}
      LEFT JOIN balanco_pendencias p ON p.balanco_id = b.id AND p.variacao_id = i.variacao_id
      WHERE i.balanco_id = ? ORDER BY v.descricao`,
     [id],
@@ -208,15 +215,16 @@ export function revisarBalanco(ctx: Contexto, id: number): RevisaoBalanco {
         [id],
       )
     : ctx.banco.todos<LinhaBanco>(
-        `SELECT ${colunas('v.disponivel', '0')}, 0 AS recontar, 'nao_contada' AS situacao ${NAO_CONTADAS} ORDER BY v.descricao`,
+        `SELECT ${colunas('v.disponivel', '0')}, 0 AS recontar,
+           CASE WHEN b.status = 'em_andamento' AND ${mudouDepoisDe('b.movimentacao_inicial')}
+             THEN 'recontar' ELSE 'nao_contada' END AS situacao
+         ${NAO_CONTADAS} ORDER BY v.descricao`,
         { id },
       );
-  const limpar = ({ disponivel: _d, recontar: _r, situacao: _s, ...linha }: LinhaBanco): LinhaRevisao => linha;
-  // Falta maior que o saldo de agora: já venderam peça que a contagem não achou.
-  const naoFecha = (l: LinhaBanco) => !concluido && (l.recontar === 1 || (l.diferenca < 0 && l.disponivel + l.diferenca < 0));
-  const boas = contadas.filter((l) => !naoFecha(l) && l.situacao === null);
+  const limpar = ({ recontar: _r, situacao: _s, ...linha }: LinhaBanco): LinhaRevisao => linha;
+  const boas = contadas.filter((l) => l.recontar === 0 && l.situacao === null);
   const diferencas = boas.filter((l) => l.diferenca !== 0).map(limpar);
-  const recontar = [...contadas.filter(naoFecha), ...pendentes.filter((l) => l.situacao === 'recontar')].map(limpar);
+  const recontar = [...contadas.filter((l) => l.recontar === 1), ...pendentes.filter((l) => l.situacao === 'recontar')].map(limpar);
   const naoContadas = pendentes.filter((l) => l.situacao !== 'recontar').map(limpar);
   const zerouNaoContadas = pendentes.some((l) => l.situacao === 'zerada');
   const somar = (linhas: LinhaRevisao[]) => ({
@@ -227,6 +235,7 @@ export function revisarBalanco(ctx: Contexto, id: number): RevisaoBalanco {
   const aplicadas = [...diferencas, ...(zerouNaoContadas ? naoContadas : [])];
   return {
     ...resumo,
+    modelosContados: contadas.length,
     diferencas,
     certas: boas.length - diferencas.length,
     recontar,
@@ -247,7 +256,7 @@ export function aplicarBalanco(
   ctx.banco.transacao(() => {
     exigirEmAndamento(ctx, dados.id);
     const revisao = revisarBalanco(ctx, dados.id);
-    if (revisao.diferencas.length + revisao.certas + revisao.recontar.length === 0) {
+    if (revisao.modelosContados === 0) {
       throw new ErroNegocio('Nenhuma peça foi contada ainda. Conte as peças antes de terminar o balanço.', 'validacao');
     }
     if (revisao.conferencia !== dados.conferencia) {
@@ -345,7 +354,7 @@ export function htmlRelatorio(ctx: Contexto, id: number): string {
      <p>Peças contadas: ${r.pecasContadas}. Tamanhos e cores que bateram: ${r.certas}.
        Peças em condicional não entram na contagem.</p>
      ${parte('Diferenças', r.diferencas, true)}
-     ${parte('Contar de novo', r.recontar, false, 'Tiveram venda ou entrada no meio da contagem. O estoque delas não foi mexido.')}
+     ${parte('Contar de novo', r.recontar, false, 'O estoque delas mudou durante o balanço (venda, troca, entrada ou condicional). Não foi acertado.')}
      ${parte('Não contadas', r.naoContadas, r.zerouNaoContadas, r.zerouNaoContadas ? 'Consideradas em falta: o estoque foi zerado.' : 'O estoque delas não foi mexido.')}`,
   );
 }

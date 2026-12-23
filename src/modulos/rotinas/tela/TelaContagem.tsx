@@ -4,7 +4,6 @@ import {
   AvisoFixo,
   Botao,
   BuscaPeca,
-  CampoNumero,
   Dialogo,
   EstadoVazio,
   Formulario,
@@ -16,6 +15,7 @@ import {
 } from '../../../tela/componentes';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { PecaContada } from '../contrato';
+import { CampoContagem } from './CampoContagem';
 import { apitar, CampoLeitor, Cartao, useAcao } from './comuns';
 
 interface Alvo {
@@ -124,7 +124,7 @@ export function TelaContagem() {
               <span>
                 {ultima.peca.descricao}
                 {ultima.peca.recontar && (
-                  <> — o estoque desta peça mudou no meio da contagem. Conte todas de novo e digite a quantidade.</>
+                  <> — o estoque desta peça mudou depois de contada. Conte todas de novo e digite a quantidade.</>
                 )}
               </span>
               <strong>{ultima.peca.quantidade}</strong>
@@ -151,7 +151,7 @@ export function TelaContagem() {
       <div className="rotinas-cartoes">
         <Cartao rotulo="Peças contadas" valor={String(b.pecasContadas)} detalhe={`${b.modelosContados} tamanhos e cores`} />
         <Cartao rotulo="Falta contar" valor={String(b.naoContados)} detalhe="tamanhos e cores com estoque" />
-        {recontar > 0 && <Cartao rotulo="Contar de novo" valor={String(recontar)} alerta detalhe="mudaram no meio da contagem" />}
+        {recontar > 0 && <Cartao rotulo="Contar de novo" valor={String(recontar)} alerta detalhe="o estoque mudou depois de contar" />}
       </div>
       <Tabela
         rotulo="Já contadas"
@@ -183,6 +183,9 @@ export function TelaContagem() {
   );
 }
 
+/** Um tamanho e cor com tanta peça é raro numa loja: pode ser um pedaço de código de barras. */
+const QUANTIDADE_INCOMUM = 100;
+
 function DigitarQuantidade({
   balancoId,
   alvo,
@@ -198,12 +201,23 @@ function DigitarQuantidade({
 }) {
   const [quantidade, setQuantidade] = useState(alvo.quantidade);
   const { variacaoId } = alvo;
+  const acao = useAcao();
+  const avisos = useAvisos();
+  const confirmar = useConfirmar();
   return (
     <Dialogo titulo={alvo.descricao} aoFechar={aoFechar}>
       <Formulario
         aoCancelar={aoFechar}
         textoSalvar="Guardar contagem"
         aoSalvar={async () => {
+          if (quantidade !== null && quantidade >= QUANTIDADE_INCOMUM && quantidade !== alvo.quantidade) {
+            const sim = await confirmar({
+              titulo: `São mesmo ${quantidade} peças?`,
+              mensagem: `É muita peça para um tamanho e cor só: ${alvo.descricao}. Confira se o leitor não escreveu no campo.`,
+              confirmar: `Sim, são ${quantidade}`,
+            });
+            if (!sim) return;
+          }
           aoGravar(
             await chamar('rotinas.balanco.definirQuantidade', {
               id: balancoId,
@@ -213,23 +227,28 @@ function DigitarQuantidade({
           );
         }}
       >
-        <CampoNumero
+        <CampoContagem
           rotulo="Quantas há na loja agora"
           nome="quantidade"
           ajuda={jaContada ? 'Vale no lugar do que já tinha sido contado.' : 'Conte todas as que estão na loja.'}
           valor={quantidade}
           aoMudar={setQuantidade}
-          autoFocus
+          aoLerCodigo={() => {
+            apitar();
+            avisos.erro(`A leitura não foi contada. Guarde primeiro a contagem de ${alvo.descricao} e depois passe a peça de novo.`);
+          }}
         />
         {jaContada && (
           <div>
             <Botao
               tipo="discreto"
-              onClick={() => {
-                void chamar('rotinas.balanco.apagarContagem', { id: balancoId, variacaoId }).then(() => {
+              disabled={acao.ocupado}
+              onClick={() =>
+                void acao.executar(async () => {
+                  await chamar('rotinas.balanco.apagarContagem', { id: balancoId, variacaoId });
                   aoGravar(null);
-                });
-              }}
+                })
+              }
             >
               Apagar a contagem desta peça
             </Botao>

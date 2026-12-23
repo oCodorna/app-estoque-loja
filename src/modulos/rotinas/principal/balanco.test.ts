@@ -14,7 +14,10 @@ import {
   obterBalanco,
   revisarBalanco,
 } from './balanco';
-import { criarCondicional } from './condicional';
+import { concluirEntrada } from '../../estoque/principal/entradas';
+import { cancelarVenda, obterVenda } from '../../vendas/principal/feitas';
+import { registrarTroca } from '../../vendas/principal/trocas';
+import { cancelarCondicional, criarCondicional } from './condicional';
 
 let ctx: ContextoTeste;
 let blusa: number;
@@ -65,25 +68,11 @@ describe('contagem', () => {
 });
 
 describe('vendas durante o balanço', () => {
-  it('venda depois de contar não vira diferença', () => {
-    contar(blusa, 5);
-    vender(blusa, 2);
-    aplicar();
-    expect(disponivel(blusa)).toBe(3);
-  });
-
   it('venda antes de contar não vira diferença', () => {
     vender(blusa, 2);
     contar(blusa, 3);
     aplicar();
     expect(disponivel(blusa)).toBe(3);
-  });
-
-  it('falta de verdade continua certa mesmo com venda depois', () => {
-    contar(blusa, 4);
-    vender(blusa, 2);
-    aplicar();
-    expect(disponivel(blusa)).toBe(2);
   });
 
   it('venda no meio da contagem da mesma peça pede para contar de novo e não acerta sozinha', () => {
@@ -108,6 +97,85 @@ describe('vendas durante o balanço', () => {
     contar(blusa, 1);
     vender(blusa, 3);
     expect(revisarBalanco(ctx, id)).toMatchObject({ diferencas: [], recontar: [{ variacaoId: blusa }] });
+  });
+});
+
+describe('estoque que muda depois da última leitura', () => {
+  const casos: [string, () => void][] = [
+    ['venda', () => { vender(blusa); }],
+    ['venda cancelada', () => { cancelarVenda(ctx, { vendaId: vender(blusa).vendaId, motivo: 'Desistiu' }); }],
+    ['troca', () => { trocar(saiaVendida, blusa); }],
+    ['peça devolvida na troca', () => { trocar(blusaVendida, saia); }],
+    ['entrada', () => { concluirEntrada(ctx, { data: '2026-12-23', freteCentavos: 0, descontoCentavos: 0, itens: [{ variacaoId: blusa, quantidade: 2, custoCentavos: 2000 }], parcelas: [] }); }],
+    ['saída em condicional', () => { levar(); }],
+    ['volta de condicional', () => { cancelarCondicional(ctx, foraDaLoja); }],
+  ];
+  let saiaVendida: number;
+  let blusaVendida: number;
+  let foraDaLoja: number;
+  const levar = () =>
+    criarCondicional(ctx, {
+      pedido: `condicional-${ctx.banco.valor<number>('SELECT COUNT(*) FROM condicionais')}`,
+      clienteId: criarCliente(ctx), retornoPrevisto: '2026-12-26', itens: [{ variacaoId: blusa, quantidade: 1 }],
+    });
+  const trocar = (vendaId: number, nova: number) =>
+    registrarTroca(ctx, {
+      chave: 'troca-do-balanco', vendaId,
+      itens: obterVenda(ctx, vendaId).itens.map((i) => ({ vendaItemId: i.id, quantidade: 1, comDefeito: false })),
+      motivo: 'Tamanho', novas: [{ variacaoId: nova, quantidade: 1 }], manterValorPago: false, pagamentos: [], diferencaCentavos: 0,
+    });
+  beforeEach(() => {
+    // Tudo isto é de antes do balanço: não pode pedir recontagem.
+    cancelarBalanco(ctx, id);
+    saiaVendida = vender(saia).vendaId;
+    blusaVendida = vender(blusa).vendaId;
+    foraDaLoja = levar();
+    id = criarBalanco(ctx, {});
+  });
+
+  it.each(casos)('%s com a peça já lida: vai para recontagem e o estoque não é mexido', (_nome, mexer) => {
+    contar(blusa, 2);
+    mexer();
+    const antes = disponivel(blusa);
+    expect(obterBalanco(ctx, id).contagens).toMatchObject([{ variacaoId: blusa, recontar: true }]);
+    expect(revisarBalanco(ctx, id).recontar.map((l) => l.variacaoId)).toContain(blusa);
+    aplicar('zerar');
+    expect(disponivel(blusa)).toBe(antes);
+    expect(conferirSaldos(ctx)).toEqual([]);
+  });
+
+  it.each(casos)('%s com a peça ainda não lida: "zerar" não tira o que existe', (_nome, mexer) => {
+    const outra = criarPeca(ctx, { nome: 'Lenço', saldo: 1 });
+    contar(outra);
+    mexer();
+    const antes = disponivel(blusa);
+    expect(revisarBalanco(ctx, id).recontar).toContainEqual(expect.objectContaining({ variacaoId: blusa, contada: 0 }));
+    aplicar('zerar');
+    expect(disponivel(blusa)).toBe(antes);
+  });
+
+  it('achado 2: há 2, conta 1, vende a outra: sobra 1 na loja, não 0', () => {
+    const p = criarPeca(ctx, { preco: 5000, saldo: 2 });
+    contar(p);
+    vender(p);
+    aplicar();
+    expect(disponivel(p)).toBe(1);
+  });
+
+  it('contar de novo resolve, digitando ou apagando e lendo outra vez', () => {
+    contar(blusa, 1);
+    vender(blusa); // sobram 2
+    definirQuantidade(ctx, id, blusa, 1);
+    expect(revisarBalanco(ctx, id)).toMatchObject({ recontar: [], diferencas: [{ variacaoId: blusa, diferenca: -1 }] });
+    vender(blusa);
+    apagarContagem(ctx, id, blusa);
+    contar(blusa);
+    expect(revisarBalanco(ctx, id)).toMatchObject({ recontar: [], diferencas: [], certas: 1 });
+  });
+
+  it('venda no meio, sem nada contado, não deixa terminar', () => {
+    vender(blusa);
+    expect(() => { aplicar('zerar'); }).toThrow(/Nenhuma peça foi contada/);
   });
 });
 

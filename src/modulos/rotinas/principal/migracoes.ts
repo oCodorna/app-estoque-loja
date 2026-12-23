@@ -45,4 +45,17 @@ CREATE TABLE balanco_pendencias (
 ) STRICT, WITHOUT ROWID;
 `,
   },
+  {
+    numero: 301,
+    nome: 'rotinas-recontagem',
+    aplicar: `
+-- Última movimentação do estoque quando o balanço começou: peça não lida que mudou depois disso não é zerada.
+ALTER TABLE balancos ADD COLUMN movimentacao_inicial INTEGER NOT NULL DEFAULT 0;
+UPDATE balancos SET movimentacao_inicial =
+  COALESCE((SELECT MAX(m.id) FROM movimentacoes m WHERE m.criado_em < balancos.criado_em), 0);
+
+-- Resumo do que veio no pedido: o mesmo código com outro conteúdo é recusado. Nulo nos pedidos antigos.
+ALTER TABLE rotinas_pedidos ADD COLUMN conteudo TEXT;
+`,
+  },
 ];

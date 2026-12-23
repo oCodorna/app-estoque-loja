@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatarMomento, paraDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -18,6 +18,7 @@ import {
   useConfirmar,
   type Coluna,
 } from '../../../tela/componentes';
+import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { MOTIVOS_SO_SAIDA, type AjusteLinha } from '../contrato';
@@ -96,7 +97,12 @@ export function TelaAjustes() {
       <NovoAjuste
         key={versao}
         codigo={versao === 0 ? codigo : null}
+        aoLimpar={() => {
+          esquecer(GUARDADO);
+          setVersao((v) => v + 1);
+        }}
         aoSalvar={() => {
+          esquecer(GUARDADO);
           setVersao((v) => v + 1);
           ajustes.recarregar();
         }}
@@ -150,13 +156,36 @@ export function TelaAjustes() {
   );
 }
 
-function NovoAjuste({ codigo, aoSalvar }: { codigo: string | null; aoSalvar: () => void }) {
+const GUARDADO = 'estoque.ajuste';
+
+function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoLimpar: () => void; aoSalvar: () => void }) {
   const avisos = useAvisos();
   const confirmar = useConfirmar();
-  const [itens, setItens] = useState<Item[]>([]);
-  const [motivo, setMotivo] = useState<MotivoAjuste | null>(null);
-  const [sentidoEscolhido, setSentido] = useState<'entrada' | 'saida' | null>(null);
-  const [observacao, setObservacao] = useState('');
+  const [dados, setDados] = useGuardado(GUARDADO, {
+    itens: [] as Item[],
+    motivo: null as MotivoAjuste | null,
+    sentido: null as 'entrada' | 'saida' | null,
+    observacao: '',
+  });
+  const { itens, motivo, sentido: sentidoEscolhido, observacao } = dados;
+  const mudar = (partes: Partial<typeof dados>) => {
+    setDados((antes) => ({ ...antes, ...partes }));
+  };
+  const setItens = useCallback(
+    (mudanca: (lista: Item[]) => Item[]) => {
+      setDados((antes) => ({ ...antes, itens: mudanca(antes.itens) }));
+    },
+    [setDados],
+  );
+  usePecasDeAgora(
+    itens.map((i) => i.peca),
+    useCallback(
+      (peca: Peca) => {
+        setItens((lista) => lista.map((i) => (i.peca.variacaoId === peca.variacaoId ? { ...i, peca } : i)));
+      },
+      [setItens],
+    ),
+  );
   const soSaida = motivo !== null && MOTIVOS_SO_SAIDA.includes(motivo);
   const sentido = soSaida ? 'saida' : sentidoEscolhido;
 
@@ -172,7 +201,8 @@ function NovoAjuste({ codigo, aoSalvar }: { codigo: string | null; aoSalvar: () 
     let vale = true;
     chamar('comum.pecas.porCodigo', { codigo }).then(
       (peca) => {
-        if (vale && peca) setItens([{ peca, quantidade: 1 }]);
+        if (!vale || !peca) return;
+        setItens((lista) => (lista.some((i) => i.peca.variacaoId === peca.variacaoId) ? lista : [...lista, { peca, quantidade: 1 }]));
       },
       (erro: unknown) => {
         if (vale) avisos.erro(erro);
@@ -181,7 +211,7 @@ function NovoAjuste({ codigo, aoSalvar }: { codigo: string | null; aoSalvar: () 
     return () => {
       vale = false;
     };
-  }, [codigo, avisos]);
+  }, [codigo, avisos, setItens]);
 
   const total = itens.reduce((s, i) => s + (i.quantidade ?? 0), 0);
   const salvar = async () => {
@@ -206,7 +236,11 @@ function NovoAjuste({ codigo, aoSalvar }: { codigo: string | null; aoSalvar: () 
   };
 
   return (
-    <Formulario aoSalvar={salvar} textoSalvar="Fazer ajuste">
+    <Formulario
+      aoSalvar={salvar}
+      textoSalvar="Fazer ajuste"
+      {...(itens.length > 0 || motivo || observacao ? { aoCancelar: aoLimpar, textoCancelar: 'Limpar' } : {})}
+    >
       <Grupo titulo="Novo ajuste" nome="itens">
         <BuscaPeca aoEscolher={acrescentar} rotulo="Procurar a peça" autoFocus />
         {itens.length > 0 && (
@@ -258,7 +292,9 @@ function NovoAjuste({ codigo, aoSalvar }: { codigo: string | null; aoSalvar: () 
             rotulo="Motivo"
             nome="motivo"
             valor={motivo}
-            aoMudar={setMotivo}
+            aoMudar={(novo) => {
+              mudar({ motivo: novo });
+            }}
             ajuda={motivo ? AJUDA_MOTIVO[motivo] : undefined}
             opcoes={(Object.keys(MOTIVOS_AJUSTE) as MotivoAjuste[]).map((m) => ({
               valor: m,
@@ -270,14 +306,24 @@ function NovoAjuste({ codigo, aoSalvar }: { codigo: string | null; aoSalvar: () 
               rotulo="O que fazer"
               nome="sentido"
               valor={sentidoEscolhido}
-              aoMudar={setSentido}
+              aoMudar={(novo) => {
+                mudar({ sentido: novo });
+              }}
               opcoes={[
                 { valor: 'saida', rotulo: 'Tirar do estoque' },
                 { valor: 'entrada', rotulo: 'Somar no estoque' },
               ]}
             />
           )}
-          <CampoTexto rotulo="Explicação" nome="observacao" valor={observacao} aoMudar={setObservacao} dica="Ex.: mancha na gola" />
+          <CampoTexto
+            rotulo="Explicação"
+            nome="observacao"
+            valor={observacao}
+            aoMudar={(novo) => {
+              mudar({ observacao: novo });
+            }}
+            dica="Ex.: mancha na gola"
+          />
         </div>
       </Grupo>
     </Formulario>

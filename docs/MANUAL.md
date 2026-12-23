@@ -65,9 +65,10 @@ Precisa de mais dias? **Mudar prazo**.
 
 ## Balanço
 1. **Balanço** → **Começar balanço**. Pode ser a loja toda, uma categoria ou uma marca. Depois, **Começar a contar**.
-2. Passe o leitor em cada peça. Pode usar **Parar por agora** e continuar outro dia: tudo fica guardado.
+2. Passe o leitor em cada peça. Para digitar a quantidade, procure a peça pelo nome e guarde antes de passar a próxima; de 100 em diante, o programa pergunta se é isso mesmo. Pode usar **Parar por agora** e continuar outro dia: tudo fica guardado.
 3. **Conferir e terminar** mostra o que falta e o que sobra. Confira as diferenças na prateleira.
-4. **Acertar estoque e terminar** corrige o estoque. Peça com cliente em condicional não entra na contagem.
+4. Se uma peça foi vendida, trocada, recebida ou saiu em condicional durante o balanço, ela aparece em **Contar de novo**. Volte a contar e digite quantas há na loja agora; sem isso, o estoque dela não muda. Dá menos trabalho contar com a loja fechada.
+5. **Acertar estoque e terminar** corrige o estoque. Peça com cliente em condicional não entra na contagem.
 
 Para corrigir uma peça só, use **Ajustes**.
 
