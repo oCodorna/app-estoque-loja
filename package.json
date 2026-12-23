@@ -19,7 +19,8 @@
     "test:assistir": "vitest",
     "verificar": "npm run tipos && npm run lint && npm test && npm run build",
     "janela": "node ferramentas/abrir-janela.mjs",
-    "dados:ficticios": "tsx dev/gerar-dados.ts"
+    "dados:ficticios": "tsx dev/gerar-dados.ts",
+    "instalador": "bash empacotamento/gerar.sh"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",
