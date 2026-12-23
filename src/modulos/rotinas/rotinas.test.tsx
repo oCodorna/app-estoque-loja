@@ -210,6 +210,27 @@ describe('balanço', () => {
     expect([obterSaldo(ctx, blusa).disponivel, obterSaldo(ctx, saia).disponivel]).toEqual([1, 0]);
   });
 
+  it('leitor com a janela da quantidade aberta não grava nada; quantidade fora do comum pede confirmação', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+    const id = criarBalanco(ctx, {});
+    contarCodigo(ctx, id, codigo(blusa));
+    const contada = () => ctx.banco.valor('SELECT quantidade_contada FROM balanco_itens');
+    abrir(`/rotinas/balanco/${id}`);
+    await userEvent.click(await screen.findByText('Blusa Azul M'));
+    const campo = await screen.findByLabelText('Quantas há na loja agora');
+    await userEvent.type(campo, `${codigo(blusa)}{Enter}`);
+    expect(await screen.findByText(/A leitura não foi contada/)).toBeTruthy();
+    expect(pedidos).not.toContain('rotinas.balanco.definirQuantidade');
+    await userEvent.clear(campo);
+    await userEvent.setup({ delay: 80 }).type(campo, '150');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar contagem' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Voltar' }));
+    expect(contada()).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar contagem' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sim, são 150' }));
+    await waitFor(() => { expect(contada()).toBe(150); });
+  });
+
   it('falha ao apagar a contagem de uma peça aparece na tela', async () => {
     const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
     const id = criarBalanco(ctx, {});
