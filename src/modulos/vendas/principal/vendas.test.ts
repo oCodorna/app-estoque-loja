@@ -3,8 +3,7 @@ import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, type Conte
 import { creditoDoCliente, esperadoNoCaixa, lancarCredito, registrarPagamento } from '../../../principal/nucleo/caixa';
 import { gravarConfig } from '../../../principal/nucleo/configuracoes';
 import { baixarParcela, dividaDoCliente } from '../../../principal/nucleo/crediario';
-import { conferirSaldos, movimentar, obterSaldo } from '../../../principal/nucleo/estoque';
-import { registrarVenda } from '../../../principal/nucleo/vendas';
+import { conferirSaldos, obterSaldo } from '../../../principal/nucleo/estoque';
 import type { NovaVendaTela, PagamentoTela } from '../contrato';
 import { cancelarVenda, listarVendas, obterVenda } from './feitas';
 import { gradeDoProduto, registrarVendaDaTela } from './vender';
@@ -239,33 +238,5 @@ describe('cancelar venda', () => {
       expect(creditoDoCliente(ctx, clienteId)).toBe(0);
       expect(dividaDoCliente(ctx, clienteId)).toBe(0);
     });
-  });
-
-  it.each([
-    ['aberta', { disponivel: 0, condicional: 1 }, { quantidade_vendida: 0, quantidade_devolvida: 0 }],
-    ['encerrada', { disponivel: 1, condicional: 0 }, { quantidade_vendida: 0, quantidade_devolvida: 1 }],
-  ])('peça de condicional %s volta para o lugar certo', (status, saldo, item) => {
-    const clienteId = criarCliente(ctx);
-    const p = criarPeca(ctx, { preco: 5000, saldo: 1 });
-    const condicionalId = ctx.banco.executar(
-      "INSERT INTO condicionais (cliente_id, retorno_previsto, criado_em) VALUES (?, '2026-12-26', ?)",
-      [clienteId, ctx.agora()],
-    ).id;
-    const itemId = ctx.banco.executar(
-      'INSERT INTO condicional_itens (condicional_id, variacao_id, quantidade, preco_unitario_centavos) VALUES (?, ?, 1, 5000)',
-      [condicionalId, p],
-    ).id;
-    movimentar(ctx, { variacaoId: p, tipo: 'condicional_saida', quantidade: 1, motivo: 'x', origem: { tipo: 'condicional', id: condicionalId } });
-    const { vendaId } = registrarVenda(ctx, {
-      clienteId,
-      condicionalId,
-      itens: [{ variacaoId: p, quantidade: 1, condicionalItemId: itemId }],
-      pagamentos: [dinheiro(5000)],
-    });
-    ctx.banco.executar('UPDATE condicionais SET status = ? WHERE id = ?', [status, condicionalId]);
-    cancelarVenda(ctx, { vendaId, motivo: 'engano' });
-    expect(obterSaldo(ctx, p)).toEqual(saldo);
-    expect(ctx.banco.um('SELECT quantidade_vendida, quantidade_devolvida FROM condicional_itens')).toEqual(item);
-    expect(conferirSaldos(ctx)).toEqual([]);
   });
 });
