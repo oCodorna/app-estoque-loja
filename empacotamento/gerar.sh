@@ -1,31 +1,28 @@
 #!/usr/bin/env bash
-# Gera o instalador de Windows a partir do Linux. Uso: ./gerar.sh [win10-x64|win10-ia32|win7-x64|win7-ia32] [versao]
+# Gera o instalador de Windows (10/11, 64 bits) no Linux. Uso: npm run instalador
+# Trabalha numa cópia limpa do último commit, em empacotamento/.tmp/copia; a pasta de desenvolvimento não é usada.
 set -euo pipefail
-aqui=$(cd "$(dirname "$0")" && pwd)
-variante=${1:-win10-x64}; versao=${2:-1.0.0}
-case $variante in
-  win10-x64)  electron=45.8.2;  sqlite=13.2.0;  arch=x64 ;;
-  win10-ia32) electron=42.11.18; sqlite=12.11.1; arch=ia32 ;;  # better-sqlite3 so publica 32 bits ate o Electron 42
-  win7-x64)   electron=22.3.27; sqlite=8.7.0;   arch=x64 ;;   # 22 e o ultimo que roda em Windows 7/8
-  win7-ia32)  electron=22.3.27; sqlite=8.7.0;   arch=ia32 ;;
-  *) echo "variante desconhecida: $variante" >&2; exit 2 ;;
-esac
-trab=$aqui/.tmp/$variante
-# Todos os caches dentro do workspace (Electron, NSIS).
+aqui=$(cd "$(dirname "$0")" && pwd); raiz=$(dirname "$aqui")
+copia=$aqui/.tmp/copia
+export ESTOQUE_COPIA=$copia ESTOQUE_SAIDA=${ESTOQUE_SAIDA:-$raiz/release}
+# Caches próprios: nada é gravado em ~/.cache.
 export XDG_CACHE_HOME=$aqui/.tmp/cache ELECTRON_BUILDER_CACHE=$aqui/.tmp/cache/electron-builder
-export ELECTRON_BUILDER_WINE_TOOLSET_DIR=$aqui/wine-falso ESTOQUE_APP=$trab  # dispensa Wine, ver LEIAME
-export ESTOQUE_ARCH=$arch ESTOQUE_SAIDA=$aqui/saida/$variante CSC_IDENTITY_AUTO_DISCOVERY=false
-mkdir -p "$trab" "$ELECTRON_BUILDER_CACHE" "$ESTOQUE_SAIDA"
-cp -r "$aqui/app-teste/." "$trab/"; cd "$trab"
-npm pkg set version="$versao" devDependencies.electron="$electron" dependencies.better-sqlite3="$sqlite"
-# --ignore-scripts: nada e compilado para Linux nem baixado para Linux.
-if [ "$variante" = win10-x64 ]; then npm ci --ignore-scripts --no-audit --no-fund
-else rm -f package-lock.json; npm install --ignore-scripts --no-audit --no-fund; fi
-if [ "${sqlite%%.*}" -lt 13 ]; then
-  # Antes da 13 o binario e um por versao do Electron: baixa o de Windows publicado pelo projeto.
-  (cd node_modules/better-sqlite3 && node ../prebuild-install/bin.js --platform win32 --arch "$arch" --runtime electron --target "$electron")
+export ELECTRON_BUILDER_WINE_TOOLSET_DIR=$aqui/wine-falso CSC_IDENTITY_AUTO_DISCOVERY=false # dispensa o Wine, ver LEIAME
+
+if [ -n "$(git -C "$raiz" status --porcelain)" ]; then
+  echo "AVISO: há mudanças sem commit. Elas NÃO entram no instalador." >&2
 fi
-[ "${SO_PREPARAR:-}" = 1 ] && exit 0
-rm -f "$ESTOQUE_SAIDA"/*-"$versao"-"$arch".exe* "$ESTOQUE_SAIDA"/*.nsis.7z   # restos de geracao interrompida
-nice npx electron-builder --win --publish never --config electron-builder.config.js
-ls -l "$ESTOQUE_SAIDA"/*.exe
+rm -rf "$copia"; mkdir -p "$copia" "$ELECTRON_BUILDER_CACHE" "$ESTOQUE_SAIDA"
+git -C "$raiz" archive HEAD | tar -x -C "$copia"
+# Só para testes (testar-wine.sh): altera a cópia antes de compilar.
+if [ -n "${ESTOQUE_AJUSTE_DE_TESTE:-}" ]; then echo "PACOTE DE TESTE: $ESTOQUE_AJUSTE_DE_TESTE"; node "$ESTOQUE_AJUSTE_DE_TESTE" "$copia"; fi
+versao=$(node -p 'require(process.argv[1]).version' "$copia/package.json")
+
+# --ignore-scripts: nada é compilado nem baixado para Linux.
+(cd "$copia" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+[ -d "$aqui/node_modules/electron-builder" ] || npm ci --prefix "$aqui" --ignore-scripts --no-audit --no-fund
+exe=$ESTOQUE_SAIDA/Estoque-da-Loja-Instalador-$versao.exe
+rm -rf "$ESTOQUE_SAIDA/win-unpacked"; rm -f "$exe" "$exe.blockmap" "$ESTOQUE_SAIDA"/*.nsis.7z
+"$aqui/node_modules/.bin/electron-builder" --win --x64 --publish never --projectDir "$copia" --config "$aqui/electron-builder.config.cjs"
+node "$aqui/verificar.js"
+(cd "$ESTOQUE_SAIDA" && ls -l "$(basename "$exe")" && sha256sum "$(basename "$exe")")

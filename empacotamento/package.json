@@ -1,0 +1,9 @@
+{
+  "name": "estoque-loja-empacotamento",
+  "private": true,
+  "description": "Só a ferramenta que gera o instalador. Fica fora do package.json do app.",
+  "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "electron-builder": "26.18.0"
+  }
+}
