@@ -1,7 +1,9 @@
+import { useEffect, useRef } from 'react';
 import { formatarDinheiro } from '../../compartilhado/dinheiro';
 import type { ClienteResumo, Peca } from '../../modulos/comum/contrato';
 import { chamar } from '../ponte';
 import { CampoBusca } from './CampoBusca';
+import { codigoDesconhecido, codigoRepetido, useFilaDeLeitura } from './leitor';
 
 interface Props<T> {
   aoEscolher: (item: T) => void;
@@ -11,6 +13,24 @@ interface Props<T> {
 
 /** Peça por nome, referência, cor, tamanho ou leitor de código de barras. */
 export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Peca>) {
+  // A resposta pode chegar depois de a tela mudar: vale o que fazer agora, não o da hora da leitura.
+  const escolher = useRef(aoEscolher);
+  useEffect(() => {
+    escolher.current = aoEscolher;
+  });
+  const lerCodigo = useFilaDeLeitura(async (codigo) => {
+    const peca = await chamar('comum.pecas.porCodigo', { codigo });
+    if (peca) {
+      escolher.current(peca);
+      return null;
+    }
+    // Referência só de números também é digitada aqui.
+    const [achada, outra] = (await chamar('comum.pecas.buscar', { texto: codigo, limite: 100 })).filter((p) => p.referencia === codigo);
+    if (!achada) return codigoDesconhecido(codigo);
+    if (outra) return codigoRepetido(codigo);
+    escolher.current(achada);
+    return null;
+  });
   return (
     <CampoBusca<Peca>
       rotulo={rotulo}
@@ -27,6 +47,7 @@ export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Pec
         </>
       )}
       aoEscolher={aoEscolher}
+      aoLerCodigo={lerCodigo}
     />
   );
 }

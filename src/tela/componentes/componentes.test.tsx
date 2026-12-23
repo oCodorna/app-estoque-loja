@@ -188,4 +188,24 @@ describe('CampoBusca', () => {
     expect(lidos).toEqual(['2000000000015', '2000000000022']);
     expect(campo.value).toBe('');
   });
+
+  it('com aoLerCodigo, referência só de números ainda deixa escolher na lista com o teclado', async () => {
+    const aoEscolher = vi.fn();
+    const aoLerCodigo = vi.fn();
+    render(
+      <CampoBusca
+        rotulo="Peça"
+        buscar={async () => ['Saia P', 'Saia M']}
+        chave={(i) => i}
+        mostrar={(i) => i}
+        aoEscolher={aoEscolher}
+        aoLerCodigo={aoLerCodigo}
+      />,
+    );
+    await userEvent.type(screen.getByRole('combobox'), '123456');
+    await screen.findByText('Saia M');
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(aoEscolher).toHaveBeenCalledWith('Saia M');
+    expect(aoLerCodigo).not.toHaveBeenCalled();
+  });
 });
