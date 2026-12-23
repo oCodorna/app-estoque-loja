@@ -159,6 +159,9 @@ async function iniciar(): Promise<void> {
   setInterval(() => void aplicacao.backup.verificarDiaria(), INTERVALO_BACKUP_MS);
 }
 
+// Antes de o Electron ficar pronto: senão campos de data e botões seguem o idioma do Windows (mês/dia/ano em inglês).
+app.commandLine.appendSwitch('lang', 'pt-BR');
+
 // Dois programas abertos no mesmo banco: o segundo só traz o primeiro para a frente.
 if (!app.requestSingleInstanceLock()) {
   app.quit();

@@ -12,6 +12,20 @@ const conferir = (condicao, texto) => {
   console.log(`ok  ${texto}`);
 };
 
+async function digitarData(pagina) {
+  // 23122026 só é aceito se o campo estiver em dia/mês/ano.
+  await pagina.evaluate(() => {
+    const campo = Object.assign(document.createElement('input'), { type: 'date', id: 'prova-data' });
+    campo.style.cssText = 'position:fixed;top:0;left:0;z-index:9999';
+    document.body.append(campo);
+  });
+  await pagina.locator('#prova-data').click({ position: { x: 8, y: 8 } });
+  await pagina.keyboard.type('23122026');
+  const valor = await pagina.locator('#prova-data').inputValue();
+  await pagina.locator('#prova-data').evaluate((campo) => campo.remove());
+  return valor;
+}
+
 if (!existsSync('out/main/index.js')) throw new Error('Rode "npm run build" antes.');
 const imagens = resolve('.cache/telas');
 rmSync(imagens, { recursive: true, force: true });
@@ -24,7 +38,8 @@ try {
     executablePath: caminhoElectron,
     // --no-sandbox só aqui: a VPS não deixa o Chromium criar a própria caixa de areia. O programa instalado usa a dele.
     args: ['--no-sandbox', '.'],
-    env: { ...process.env, DISPLAY: tela.display, LOJA_DADOS_DIR: dados },
+    // Sistema em inglês de propósito: o programa tem que ficar em português assim mesmo.
+    env: { ...process.env, LANG: 'en_US.UTF-8', LANGUAGE: '', LC_ALL: '', DISPLAY: tela.display, LOJA_DADOS_DIR: dados },
     timeout: 30_000,
   });
   const pagina = await programa.firstWindow();
@@ -35,6 +50,8 @@ try {
   await pagina.getByRole('navigation').waitFor();
   conferir(await programa.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()), 'a janela abriu e está visível');
   conferir(await pagina.evaluate(() => typeof window.require === 'undefined' && typeof window.process === 'undefined'), 'a tela não tem acesso ao Node');
+
+  conferir((await digitarData(pagina)) === '2026-12-23', 'campo de data em dia/mês/ano com o sistema em inglês');
 
   const links = await pagina.getByRole('navigation').getByRole('link').all();
   for (const [i, link] of links.entries()) {
