@@ -1,0 +1,384 @@
+.relatorios-corpo {
+  display: grid;
+  gap: 1.2rem;
+}
+.relatorios-corpo[aria-busy='true'] {
+  opacity: 0.6;
+}
+.relatorios-negativo {
+  color: var(--erro);
+}
+.relatorios-subiu {
+  color: var(--sucesso);
+}
+
+/* Números em destaque */
+.relatorios-numeros {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(235px, 1fr));
+  gap: 1rem;
+}
+/* Quatro números: dois em cima e dois embaixo, em vez de um sozinho na segunda linha. */
+.relatorios-numeros:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, 1fr);
+}
+.relatorios-numeros a {
+  color: var(--marca);
+}
+.relatorios-numeros .cartao {
+  gap: 0.25rem;
+  align-content: start;
+  padding: 1rem;
+}
+.relatorios-numeros strong {
+  font-size: 1.65rem;
+  line-height: 1.2;
+}
+.relatorios-numeros small,
+.relatorios-passos small {
+  color: var(--texto-fraco);
+  font-size: 0.9rem;
+}
+.relatorios-diferenca {
+  font-size: 0.95rem;
+}
+
+/* Filtros */
+.relatorios-periodo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+.relatorios-periodo fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.relatorios-periodo legend {
+  font-weight: 600;
+  padding: 0 0 0.3rem;
+}
+.relatorios-periodo fieldset label {
+  position: relative;
+  cursor: pointer;
+}
+.relatorios-periodo input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.relatorios-periodo fieldset span {
+  display: block;
+  padding: 0.45rem 1rem;
+  border: 2px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--papel);
+}
+.relatorios-periodo input:checked + span {
+  background: var(--marca);
+  border-color: var(--marca);
+  color: #fff;
+  font-weight: 600;
+}
+.relatorios-periodo input:focus-visible + span {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.relatorios-datas {
+  display: flex;
+  gap: 1rem;
+}
+.relatorios-faixa-periodo,
+.relatorios-exportar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+/* Lista de relatórios */
+.relatorios-grupo {
+  display: grid;
+  gap: 0.6rem;
+}
+.relatorios-grupo ul,
+.relatorios-alertas ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 0.8rem;
+}
+.relatorios-atalho,
+.relatorios-alerta {
+  height: 100%;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  padding: 0.9rem 1rem;
+  color: var(--texto);
+  text-decoration: none;
+}
+.relatorios-atalho {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+}
+.relatorios-atalho b {
+  color: var(--marca);
+}
+.relatorios-atalho span {
+  color: var(--texto-fraco);
+  font-size: 0.95rem;
+}
+.relatorios-atalho:hover,
+.relatorios-alerta:hover {
+  background: var(--marca-clara);
+}
+
+/* Alertas do painel */
+.relatorios-alertas {
+  display: grid;
+  gap: 0.6rem;
+}
+.relatorios-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+.relatorios-alerta b,
+.relatorios-alerta b + span {
+  display: block;
+}
+.relatorios-alerta-marca {
+  flex-shrink: 0;
+  min-width: 5.2rem;
+  text-align: center;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.relatorios-alerta-erro .relatorios-alerta-marca {
+  background: var(--erro);
+  color: #fff;
+}
+.relatorios-alerta-atencao .relatorios-alerta-marca {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+
+/* Primeiros passos */
+.relatorios-passos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.relatorios-passos li {
+  display: flex;
+  gap: 1rem;
+  padding: 0.7rem;
+  border-radius: var(--raio);
+}
+.relatorios-passos small {
+  display: block;
+}
+.relatorios-passos a {
+  color: var(--marca);
+  font-weight: 600;
+  margin-right: 0.6rem;
+}
+.relatorios-passo-atual {
+  background: var(--marca-clara);
+}
+.relatorios-passo-numero {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  border: 2px solid var(--marca);
+  font-weight: 700;
+  color: var(--marca);
+}
+.relatorios-passo-feito .relatorios-passo-numero {
+  background: var(--sucesso);
+  border-color: var(--sucesso);
+  color: #fff;
+}
+
+/* Significados, tabela e total */
+.relatorios-significados summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.relatorios-significados dl {
+  margin: 0.5rem 0 0;
+  columns: 2 24rem;
+  column-gap: 2rem;
+  font-size: 0.92rem;
+}
+.relatorios-significados dl div {
+  break-inside: avoid;
+  margin-bottom: 0.25rem;
+}
+.relatorios-significados dt {
+  display: inline;
+  font-weight: 600;
+}
+.relatorios-significados dd {
+  display: inline;
+  margin: 0;
+  color: var(--texto-fraco);
+}
+.relatorios-filtros .campos-lado-a-lado:empty {
+  display: none;
+}
+.relatorios-corpo .tabela {
+  font-size: 0.92rem;
+}
+.relatorios-corpo .tabela th,
+.relatorios-corpo .tabela td {
+  padding: 0.5rem 0.6rem;
+}
+.relatorios-corpo .tabela td.direita {
+  white-space: nowrap;
+}
+.relatorios-subtotal {
+  font-weight: 700;
+}
+.relatorios-informativo {
+  color: var(--texto-fraco);
+}
+.relatorios-total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.6rem;
+  padding: 0.8rem 1rem;
+  background: var(--marca-clara);
+  border-radius: var(--raio);
+}
+
+/* Gráficos */
+.relatorios-grafico {
+  margin: 0;
+}
+.relatorios-grafico figcaption {
+  font-weight: 600;
+}
+.relatorios-barras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.relatorios-barras li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) 1fr 8rem;
+  align-items: center;
+  gap: 0.8rem;
+}
+.relatorios-barra {
+  display: block;
+  height: 20px;
+  min-width: 2px;
+  background: var(--marca);
+  border-radius: 0 4px 4px 0;
+}
+.relatorios-barra-valor {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.relatorios-colunas {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: 0.6rem;
+  height: 220px;
+  margin: 0.6rem 0 1.8rem;
+}
+.relatorios-eixo {
+  position: relative;
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+}
+.relatorios-eixo span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  white-space: nowrap;
+}
+.relatorios-area {
+  position: relative;
+  display: flex;
+}
+.relatorios-linha {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--linha);
+}
+.relatorios-faixa {
+  position: relative;
+  flex: 1;
+}
+.relatorios-faixa:hover {
+  background: rgb(11 85 99 / 0.08);
+}
+.relatorios-coluna {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(24px, calc(100% - 2px));
+  background: var(--marca);
+  border-radius: 4px 4px 0 0;
+}
+.relatorios-coluna-negativa {
+  border-radius: 0 0 4px 4px;
+}
+.relatorios-data {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-top: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+  white-space: nowrap;
+}
+.relatorios-dica {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 60%;
+  padding: 0.3rem 0.7rem;
+  background: var(--texto);
+  color: #fff;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.relatorios-dica-esquerda {
+  left: auto;
+  right: 60%;
+}
+.relatorios-faixa:hover .relatorios-dica {
+  display: block;
+}
