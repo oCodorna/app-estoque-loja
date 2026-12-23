@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# So para testar-wine.sh (gerar.sh NAO precisa disto). Baixa o Wine 9 dos pacotes assinados do Ubuntu 24.04
+# So para testar-wine.mjs (gerar.sh NAO precisa disto). Baixa o Wine 9 dos pacotes assinados do Ubuntu 24.04
 # e extrai em .tmp/, sem root e sem instalar no sistema. Leva alguns minutos.
 set -euo pipefail
 p=$(cd "$(dirname "$0")" && pwd)/.tmp
@@ -7,9 +7,10 @@ mkdir -p "$p"/apt/{state/lists/partial,cache/archives/partial,deb} "$p/wine"
 apt=(apt-get -o Dir::State="$p/apt/state" -o Dir::State::status=/var/lib/dpkg/status -o Dir::Cache="$p/apt/cache"
      -o APT::Architecture=amd64 -o APT::Architectures::=amd64 -o APT::Architectures::=i386)
 cd "$p/apt/deb"
-if [ "$(ls *.deb 2>/dev/null | wc -l)" -lt 4 ]; then
+# fonts-wine: sem fonte registrada o Chromium entra em recursao infinita e trava ao abrir a janela.
+if [ "$(ls *.deb 2>/dev/null | wc -l)" -lt 5 ]; then
   "${apt[@]}" update -qq
-  "${apt[@]}" download libwine:amd64 libwine:i386 wine64:amd64 libz-mingw-w64
+  "${apt[@]}" download libwine:amd64 libwine:i386 wine64:amd64 libz-mingw-w64 fonts-wine
 fi
 for d in *.deb; do dpkg -x "$d" "$p/wine"; done
 l=$p/wine/usr/lib; w=$l/x86_64-linux-gnu/wine

@@ -13,15 +13,19 @@ o pacote se faltar ou sobrar algo. Os caches ficam em `.tmp/`; pode apagar a pas
 
 ## Testar no Wine
 ```sh
-npm ci                                   # na raiz: o teste usa o playwright-core e o better-sqlite3 do app
+npm ci                                   # na raiz: o teste lê o banco com o better-sqlite3
 empacotamento/preparar-wine-teste.sh     # uma vez: Wine do Ubuntu 24.04 extraído em .tmp/, sem instalar
 ESTOQUE_COMPRESSAO=store ESTOQUE_SAIDA=$PWD/empacotamento/.tmp/saida-teste \
   ESTOQUE_AJUSTE_DE_TESTE=$PWD/empacotamento/ajuste-de-teste.cjs npm run instalador   # versão 99.0.0, com uma migração a mais
 node empacotamento/testar-wine.mjs release/Estoque-da-Loja-Instalador-<versão>.exe \
   empacotamento/.tmp/saida-teste/Estoque-da-Loja-Instalador-99.0.0.exe
 ```
-Instala, abre a janela, grava pela tela, atualiza, confere os dados e a cópia de antes da migração, e desinstala.
-Imagens em `.tmp/imagens`. **Nunca entregue o pacote 99.0.0 à loja.**
+Instala, abre o programa, grava, atualiza, confere os dados e a cópia de antes da migração, e desinstala.
+**Nunca entregue o pacote 99.0.0 à loja.**
+
+A janela fica oculta nesse teste. Ao mostrá-la, o Chromium 156 (Electron 45) aborta no Wine 9, que só simula parte das funções de
+janela do Windows. O resto é o programa instalado de verdade: processo principal, tela carregada, ponte e banco. Os cliques são
+testados no Linux por `npm run janela`.
 
 ## Identidade (não muda depois da primeira entrega)
 | O quê | Valor | Serve para |
@@ -58,9 +62,15 @@ GitHub Actions com `windows-latest`, se este método quebrar ou para testar em W
 autorização para enviar o código; os minutos de Windows custam mais que os de Linux.
 
 ## Comprovado
-RESULTADO
+- **No pacote 0.1.0** (111,7 MB), pelo `verificar.js`: programa e SQLite de Windows 64 bits, Electron 45.8.2, identidade certa e só build
+  mais dependências de execução. Sem testes, mapas, ferramentas, dados fictícios ou banco.
+- **No Wine**, pelo `testar-wine.mjs`: instalar com atalhos; criar o banco com as migrações; gravar e ver na tela; segunda abertura sai
+  sozinha; cópia do dia e de fechamento; atualizar para a 99.0.0 com os dados intactos, a migração aplicada e a cópia de antes dela
+  íntegra; desinstalar sem perder dados nem cópias. Nada é gravado na pasta do programa.
+- **No Linux**, pelo `npm run janela`: janela visível, menu, cadastro, restauração de cópia e campo de data em dia/mês/ano com o sistema
+  em inglês.
 
 ## Não verificado
-- Windows de verdade: instalação, tela do SmartScreen, antivírus, impressão, leitor de código de barras.
+- Windows de verdade: janela visível, instalação, tela do SmartScreen, antivírus, impressão, leitor de código de barras.
 - As telas do próprio instalador (no Wine ele rodou em modo silencioso) e atualizar com o programa aberto.
 - A caixa de areia do Chromium: no Wine o programa abriu com `--no-sandbox`.
