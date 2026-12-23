@@ -4,7 +4,7 @@ Os nomes em **negrito** são os que aparecem na tela. O menu fica à esquerda.
 A tela **Início** mostra o resumo do dia e os avisos; clique no aviso para ir direto ao assunto.
 
 ## Primeiro dia
-1. **Dados da loja**: ponha o nome, o telefone e a mensagem do comprovante. Ali também mudam os prazos de troca e de condicional.
+1. **Dados da loja**: ponha o nome, o telefone e a mensagem do comprovante. Ali também mudam os prazos de troca e de condicional e o limite do desconto.
 2. **Cópias de segurança** → **Adicionar pendrive ou pasta**: escolha um pendrive. Se o computador quebrar, é essa cópia que salva a loja.
 3. **Vendedores** → **Novo vendedor**, se quiser saber quem vendeu.
 4. Cadastre as peças, de um destes jeitos:
@@ -75,4 +75,6 @@ Para corrigir uma peça só, use **Ajustes**.
 - O programa copia sozinho todo dia e ao fechar. Deixe o pendrive ligado, ou use **Fazer cópia agora**.
 - Se aparecer aviso de cópia na tela **Início**, resolva no mesmo dia.
 - **Restaurar cópia** volta a loja para como estava naquele momento: tudo que foi feito depois sai do programa.
+- **"Os dados deste computador estão danificados"** ou **"Os dados da loja não estão mais neste computador"**: escolha a cópia mais recente da lista e clique em **Restaurar**. Se ela está no pendrive, conecte-o e use **Restaurar de outro arquivo**.
+- **"Confira a data do computador"**: acerte o relógio do Windows e clique em **Já acertei o relógio**. Se a data está certa (a loja ficou muito tempo fechada), clique em **A data está certa**.
 - **Computador novo**: instale o programa, vá em **Cópias de segurança** → **Restaurar de outro arquivo** e escolha a cópia do pendrive.

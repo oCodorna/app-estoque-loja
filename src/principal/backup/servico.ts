@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import type { CopiaDisponivel, ResultadoPasta, SituacaoBackup, TipoBackup } from '../../compartilhado/backup';
 import { formatarMomento, somarDias } from '../../compartilhado/datas';
-import { abrirBanco, type Banco } from '../banco/driver';
+import { abrirBanco, comoErroSqlite, type Banco } from '../banco/driver';
 import { conferirDono, guardarDanificado, type GerenteBanco } from '../banco/gerente';
 import { exigirVersaoConhecida, migracoesAplicadas, type Migracao } from '../banco/migrador';
 import { ErroNegocio, traduzirErro } from '../nucleo/erros';
@@ -19,8 +19,11 @@ interface Estado {
   ultimoSucessoEm: string | null;
   ultimoArquivo: string | null;
   ultimosResultados: ResultadoPasta[];
+  /** A última cópia falhou porque os dados em uso estão danificados. */
+  dadosDanificados: boolean;
 }
-const ESTADO_VAZIO: Estado = { pastasExtras: [], ultimoSucessoEm: null, ultimoArquivo: null, ultimosResultados: [] };
+const ESTADO_VAZIO: Estado = { pastasExtras: [], ultimoSucessoEm: null, ultimoArquivo: null, ultimosResultados: [], dadosDanificados: false };
+const DADOS_DANIFICADOS = 'Os dados deste computador estão danificados. Restaure a última cópia de segurança.';
 
 export interface ServicoBackup {
   situacao(): SituacaoBackup;
@@ -36,6 +39,11 @@ export interface ServicoBackup {
   /** Guarda o estado atual, confere a cópia e só então troca os dados. */
   restaurar(arquivo: string): Promise<void>;
   emManutencao(): boolean;
+  /** Já houve cópia desta loja neste computador? */
+  jaFoiUsado(): Promise<boolean>;
+  /** Os dados sumiram: além de restaurar, a pessoa pode começar uma loja nova. */
+  podeComecarDoZero(): boolean;
+  comecarDoZero(): Promise<void>;
 }
 
 export function criarServicoBackup(dep: {
@@ -46,6 +54,9 @@ export function criarServicoBackup(dep: {
   agora: () => string;
   registrarErro: (onde: string, erro: unknown) => void;
   aoMudar?: (situacao: SituacaoBackup) => void;
+  /** Falso = a data do computador é suspeita, e apagar cópia antiga por ela perderia o histórico. */
+  dataConfiavel: () => boolean;
+  aoTrocarDados?: () => void;
 }): ServicoBackup {
   const pastaLocal = resolve(dep.pastaLocal);
   let estado = lerEstado();
@@ -75,12 +86,27 @@ export function criarServicoBackup(dep: {
     }
   }
 
+  /** O aviso sai mesmo se o arquivo não puder ser gravado: sem espaço no disco é justo quando ele faz falta. */
   function gravarEstado(mudanca: Partial<Estado>): void {
     estado = { ...estado, ...mudanca };
-    const temporario = `${dep.arquivoEstado}.tmp`;
-    writeFileSync(temporario, JSON.stringify(estado, null, 2));
-    renameSync(temporario, dep.arquivoEstado);
+    try {
+      escreverEstado(estado);
+    } catch (erro) {
+      dep.registrarErro('gravar estado do backup', erro);
+    }
     dep.aoMudar?.(situacao());
+  }
+
+  function escreverEstado(novo: Estado): void {
+    const temporario = `${dep.arquivoEstado}.tmp`;
+    writeFileSync(temporario, JSON.stringify(novo, null, 2));
+    renameSync(temporario, dep.arquivoEstado);
+  }
+
+  /** Escolha da pessoa: se não der para gravar, ela precisa saber que não valeu. */
+  function gravarPastas(mudanca: Partial<Estado>): void {
+    escreverEstado({ ...estado, ...mudanca });
+    gravarEstado(mudanca);
   }
 
   function situacao(): SituacaoBackup {
@@ -91,6 +117,7 @@ export function criarServicoBackup(dep: {
       pastasExtras: estado.pastasExtras,
       ultimosResultados: estado.ultimosResultados,
     };
+    if (estado.dadosDanificados) return { ...base, nivel: 'erro', mensagem: DADOS_DANIFICADOS };
     const falha = falhas[0];
     if (falha) {
       return { ...base, nivel: 'erro', mensagem: `A cópia de segurança falhou em "${falha.pasta}": ${falha.mensagem}` };
@@ -124,7 +151,12 @@ export function criarServicoBackup(dep: {
       const copia = abrirBanco(parcial);
       try {
         copia.pragma('journal_mode = DELETE'); // um arquivo só, sem -wal ao lado
-        conferirIntegridade(copia);
+        if (!integro(copia)) {
+          // A cópia sai igual ao original: se ele também não passa, o defeito é nos dados em uso.
+          throw integro(banco)
+            ? new ErroNegocio('A cópia ficou com defeito ao ser gravada. O disco pode estar com problema.', 'disco')
+            : new ErroDadosDanificados();
+        }
       } finally {
         copia.fechar();
       }
@@ -133,13 +165,14 @@ export function criarServicoBackup(dep: {
       for (const s of ['', '-wal', '-shm', '-journal']) await rm(parcial + s, { force: true }).catch(() => undefined);
       throw erro;
     }
-    await limpar(pastaLocal);
+    await limpar(pastaLocal, basename(destino));
     return destino;
   }
 
-  async function limpar(pasta: string): Promise<void> {
+  async function limpar(pasta: string, recente: string): Promise<void> {
+    if (!dep.dataConfiavel()) return;
     try {
-      for (const nome of copiasParaApagar(await readdir(pasta), dep.agora().slice(0, 10))) {
+      for (const nome of copiasParaApagar(await readdir(pasta), dep.agora().slice(0, 10), recente)) {
         await rm(join(pasta, nome), { force: true });
       }
     } catch (erro) {
@@ -158,7 +191,7 @@ export function criarServicoBackup(dep: {
         throw new ErroNegocio('A cópia ficou diferente do original. O pendrive pode estar com defeito.', 'disco');
       }
       await rename(parcial, destino);
-      await limpar(pasta);
+      await limpar(pasta, basename(arquivo));
       return { pasta, ok: true, mensagem: null };
     } catch (erro) {
       dep.registrarErro(`cópia em ${pasta}`, erro);
@@ -174,12 +207,14 @@ export function criarServicoBackup(dep: {
     } catch (erro) {
       dep.registrarErro('cópia de segurança local', erro);
       const { mensagem } = traduzirErro(erro);
-      gravarEstado({ ultimosResultados: [{ pasta: pastaLocal, ok: false, mensagem }] });
+      const dadosDanificados = erro instanceof ErroDadosDanificados || comoErroSqlite(erro)?.codigo.startsWith('SQLITE_CORRUPT') === true;
+      gravarEstado({ ultimosResultados: [{ pasta: pastaLocal, ok: false, mensagem }], dadosDanificados });
+      if (dadosDanificados) throw new ErroDadosDanificados();
       throw new ErroNegocio(`A cópia de segurança falhou: ${mensagem}`, 'disco');
     }
     const resultados: ResultadoPasta[] = [{ pasta: pastaLocal, ok: true, mensagem: null }];
     for (const pasta of estado.pastasExtras) resultados.push(await enviarPara(pasta, arquivo));
-    gravarEstado({ ultimoSucessoEm: dep.agora(), ultimoArquivo: arquivo, ultimosResultados: resultados });
+    gravarEstado({ ultimoSucessoEm: dep.agora(), ultimoArquivo: arquivo, ultimosResultados: resultados, dadosDanificados: false });
     return situacao();
   }
 
@@ -192,6 +227,33 @@ export function criarServicoBackup(dep: {
       resultados.push(falhas.has(r.pasta) ? await enviarPara(r.pasta, arquivo) : r);
     }
     gravarEstado({ ultimosResultados: resultados });
+  }
+
+  /** Dados que nem dão para copiar direito são guardados do jeito que estão: não podem impedir a restauração. */
+  async function guardarAtual(gerente: GerenteBanco): Promise<void> {
+    if (gerente.problema() === null) {
+      try {
+        await gerarLocal(gerente.atual(), 'antes-restaurar');
+        return;
+      } catch (erro) {
+        dep.registrarErro('cópia antes de restaurar', erro);
+      }
+    }
+    guardarDanificado(gerente.caminho, pastaLocal, dep.agora().replace(' ', '_').replace(/:/g, ''));
+  }
+
+  async function listar(): Promise<CopiaDisponivel[]> {
+    const copias: CopiaDisponivel[] = [];
+    for (const pasta of [pastaLocal, ...estado.pastasExtras]) {
+      const nomes = await readdir(pasta).catch(() => [] as string[]); // pendrive desconectado: só não aparece
+      for (const nome of nomes) {
+        const lido = lerNomeDaCopia(nome);
+        if (!lido) continue;
+        const caminho = join(pasta, nome);
+        copias.push({ caminho, pasta, ...lido, tamanhoBytes: (await stat(caminho)).size });
+      }
+    }
+    return copias.sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1));
   }
 
   async function restaurar(arquivo: string): Promise<void> {
@@ -211,14 +273,16 @@ export function criarServicoBackup(dep: {
         if (migracoesAplicadas(copia).length === 0) {
           throw new ErroNegocio('Este arquivo não é uma cópia dos dados da loja.', 'validacao');
         }
-        conferirIntegridade(copia);
+        if (!integro(copia)) throw new ErroNegocio('A cópia está danificada. Escolha outra.', 'disco');
         exigirVersaoConhecida(copia, dep.migracoes);
       } finally {
         copia.fechar();
       }
-      if (gerente.problema() === null) await gerarLocal(gerente.atual(), 'antes-restaurar');
-      else guardarDanificado(gerente.caminho, pastaLocal, dep.agora().replace(' ', '_').replace(/:/g, ''));
+      await guardarAtual(gerente);
       gerente.trocarPor(temporario);
+      // O que deu errado com os dados antigos não vale para os novos.
+      gravarEstado({ dadosDanificados: false, ultimosResultados: estado.ultimosResultados.filter((r) => r.ok) });
+      dep.aoTrocarDados?.();
     } catch (erro) {
       dep.registrarErro('restaurar cópia', erro);
       const { codigo, mensagem } = traduzirErro(erro);
@@ -254,36 +318,42 @@ export function criarServicoBackup(dep: {
         if (pasta === pastaLocal || estado.pastasExtras.includes(pasta)) {
           throw new ErroNegocio('Esta pasta já recebe as cópias.', 'conflito');
         }
-        gravarEstado({ pastasExtras: [...estado.pastasExtras, pasta] });
+        gravarPastas({ pastasExtras: [...estado.pastasExtras, pasta] });
         return copiar('manual');
       }),
     removerPasta: (pasta) => {
-      gravarEstado({
+      gravarPastas({
         pastasExtras: estado.pastasExtras.filter((p) => p !== pasta),
         ultimosResultados: estado.ultimosResultados.filter((r) => r.pasta !== pasta),
       });
       return situacao();
     },
-    listar: async () => {
-      const copias: CopiaDisponivel[] = [];
-      for (const pasta of [pastaLocal, ...estado.pastasExtras]) {
-        const nomes = await readdir(pasta).catch(() => [] as string[]); // pendrive desconectado: só não aparece
-        for (const nome of nomes) {
-          const lido = lerNomeDaCopia(nome);
-          if (!lido) continue;
-          const caminho = join(pasta, nome);
-          copias.push({ caminho, pasta, ...lido, tamanhoBytes: (await stat(caminho)).size });
-        }
-      }
-      return copias.sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1));
-    },
+    listar,
+    jaFoiUsado: async () => existsSync(dep.arquivoEstado) || (await listar()).length > 0,
+    podeComecarDoZero: () => dep.gerente().dadosAusentes(),
+    comecarDoZero: () =>
+      emFila(async () => {
+        const gerente = dep.gerente();
+        if (gerente.dadosAusentes()) guardarDanificado(gerente.caminho, pastaLocal, dep.agora().replace(' ', '_').replace(/:/g, ''));
+        await gerente.comecarDoZero();
+        dep.aoTrocarDados?.();
+      }),
     restaurar: (arquivo) => emFila(() => restaurar(arquivo)),
   };
 }
 
-function conferirIntegridade(banco: Banco): void {
-  if (banco.pragma('integrity_check') !== 'ok') {
-    throw new ErroNegocio('A cópia está danificada. Escolha outra.', 'disco');
+class ErroDadosDanificados extends ErroNegocio {
+  constructor() {
+    super(DADOS_DANIFICADOS, 'disco');
+  }
+}
+
+function integro(banco: Banco): boolean {
+  try {
+    return banco.pragma('integrity_check') === 'ok';
+  } catch (erro) {
+    if (comoErroSqlite(erro)?.codigo.startsWith('SQLITE_CORRUPT')) return false;
+    throw erro;
   }
 }
 

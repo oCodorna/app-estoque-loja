@@ -1,6 +1,7 @@
 import type { CopiaDisponivel, SituacaoBackup } from '../../compartilhado/backup';
 import type { ConfigLoja } from '../../compartilhado/config-loja';
 import type { Operacao } from '../../compartilhado/contrato';
+import type { SituacaoRelogio } from '../../compartilhado/relogio';
 
 export interface ContratoConfiguracoes {
   'configuracoes.loja.ler': Operacao<undefined, ConfigLoja>;
@@ -8,7 +9,7 @@ export interface ContratoConfiguracoes {
   /** Responde mesmo se os dados não abriram. */
   'configuracoes.backup.situacao': Operacao<
     undefined,
-    { versao: string; problemaNosDados: string | null; backup: SituacaoBackup }
+    { versao: string; problemaNosDados: string | null; podeComecarDoZero: boolean; backup: SituacaoBackup }
   >;
   'configuracoes.backup.copiarAgora': Operacao<undefined, SituacaoBackup>;
   /** Abre a janela de escolher pasta. null = cancelou. */
@@ -18,4 +19,9 @@ export interface ContratoConfiguracoes {
   /** Abre a janela de escolher arquivo, para cópia guardada em outro lugar. null = cancelou. */
   'configuracoes.backup.escolherArquivo': Operacao<undefined, { caminho: string; nome: string } | null>;
   'configuracoes.backup.restaurar': Operacao<{ caminho: string }, null>;
+  /** Só quando os dados sumiram (podeComecarDoZero). */
+  'configuracoes.backup.comecarDoZero': Operacao<undefined, null>;
+  'configuracoes.relogio.situacao': Operacao<undefined, SituacaoRelogio>;
+  /** A pessoa conferiu e a data do computador está certa. */
+  'configuracoes.relogio.confirmar': Operacao<undefined, SituacaoRelogio>;
 }

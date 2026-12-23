@@ -11,6 +11,8 @@ import { criarPlataformaElectron } from './plataforma-electron';
 /** Igual ao appId do instalador (empacotamento/electron-builder.config.cjs): junta janela e atalho na barra do Windows. */
 const ID_NO_WINDOWS = 'br.com.estoquedaloja';
 const INTERVALO_BACKUP_MS = 30 * 60 * 1000;
+/** Só compara duas datas: percebe o relógio mudado com o programa aberto. */
+const INTERVALO_RELOGIO_MS = 60 * 1000;
 const LIMITE_BACKUP_AO_FECHAR_MS = 90 * 1000;
 
 let janela: BrowserWindow | null = null;
@@ -101,6 +103,7 @@ async function fecharComBackup(aplicacao: Aplicacao): Promise<void> {
     }
   }
   podeFechar = true;
+  aplicacao.relogio.gravar();
   aplicacao.gerente.fechar();
   app.quit();
 }
@@ -142,6 +145,9 @@ async function iniciar(): Promise<void> {
     aoMudarBackup: (situacao) => {
       avisarTela('backup:situacao', situacao);
     },
+    aoMudarRelogio: (situacao) => {
+      avisarTela('relogio:situacao', situacao);
+    },
   });
   process.on('unhandledRejection', (erro) => {
     aplicacao.registrarErro('promessa sem tratamento', erro);
@@ -157,6 +163,7 @@ async function iniciar(): Promise<void> {
   criarJanela(aplicacao);
   void aplicacao.backup.verificarDiaria();
   setInterval(() => void aplicacao.backup.verificarDiaria(), INTERVALO_BACKUP_MS);
+  setInterval(() => aplicacao.relogio.conferir(), INTERVALO_RELOGIO_MS);
 }
 
 // Antes de o Electron ficar pronto: senão campos de data e botões seguem o idioma do Windows (mês/dia/ano em inglês).

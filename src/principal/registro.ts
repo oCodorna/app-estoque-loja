@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import type { Contrato, Entrada, Saida } from '../compartilhado/contrato';
 import type { Resultado } from '../compartilhado/resultado';
 import type { Migracao } from './banco/migrador';
-import type { ContextoOperacao } from './nucleo/contexto';
+import { dataSuspeita, type ContextoOperacao } from './nucleo/contexto';
 import { ErroNegocio, traduzirErro } from './nucleo/erros';
 
 /** Definição de uma operação. Crie com consulta(), gravacao() ou tarefa(). */
@@ -92,6 +92,10 @@ export async function executarOperacao(
     if (!definicao) throw new Error(`Operação desconhecida: ${nome}`);
     if (ctx.backup.emManutencao() && !nome.startsWith('configuracoes.backup.')) {
       throw new ErroNegocio('Os dados estão sendo restaurados. Aguarde terminar.', 'manutencao');
+    }
+    // Venda gravada com data errada não tem conserto. A tela mostra o aviso com a saída (configuracoes.relogio.*).
+    if (dataSuspeita(ctx) && definicao.tipo !== 'consulta' && !nome.startsWith('configuracoes.')) {
+      throw new ErroNegocio('A data do computador parece errada. Acerte o relógio antes de continuar. Nada foi gravado.', 'conflito');
     }
     return { ok: true, valor: await definicao.executar(ctx, entrada) };
   } catch (erro) {

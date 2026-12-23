@@ -53,6 +53,15 @@ function FormularioLoja({ inicial }: { inicial: ConfigLoja }) {
           <CampoNumero rotulo="Prazo da condicional (dias)" {...numero('condicional.prazo_dias')} />
           <CampoNumero rotulo="Máximo de parcelas no fiado" {...numero('crediario.max_parcelas')} />
           <CampoNumero rotulo="Peça parada depois de (dias)" {...numero('estoque.dias_peca_parada')} />
+          <CampoNumero
+            rotulo="Desconto alto: acima de (%)"
+            ajuda="Passou disto, o programa pergunta antes de vender."
+            nome="vendas.desconto_maximo_pontos"
+            valor={Math.round(valores['vendas.desconto_maximo_pontos'] / 100)}
+            aoMudar={(v) => {
+              mudar('vendas.desconto_maximo_pontos', Math.min(v ?? 0, 100) * 100);
+            }}
+          />
         </div>
         <CampoCaixa
           rotulo="Permitir vender peça com estoque zerado no sistema"

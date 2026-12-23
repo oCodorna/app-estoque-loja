@@ -3,7 +3,7 @@ import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import type { FormaPagamento } from '../../../compartilhado/dominio';
 import { esperadoNoCaixa, estornarPagamentos, exigirCaixaAberto, registrarPagamento } from '../../../principal/nucleo/caixa';
 import { criarContasPagar } from '../../../principal/nucleo/contas';
-import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
+import { dataSuspeita, hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import { calcularParcelas } from '../../../principal/nucleo/crediario';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
 import type { ItemLista } from '../../comum/contrato';
@@ -263,6 +263,8 @@ const mesAtual = (ctx: Contexto) => hoje(ctx).slice(0, 7);
  * despesa + mês é único no banco: conta já criada (mesmo paga, alterada ou cancelada) não se repete.
  */
 export function gerarFixas(ctx: Contexto): number {
+  // Um dia com o relógio em 2036 criaria dez anos de aluguel.
+  if (dataSuspeita(ctx)) return 0;
   return ctx.banco.transacao(() => {
     const ultimoMes = proximoMes(mesAtual(ctx));
     let criadas = 0;

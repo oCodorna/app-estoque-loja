@@ -6,11 +6,12 @@ As que mais mudam o dia a dia vêm primeiro.
 ## 1. As que mais mudam o dia a dia
 - **Peça sem estoque**: o programa não deixa vender. Alternativa: marcar "Permitir vender peça com estoque zerado no sistema" em Dados da loja; aí ele pergunta e registra.
 - **Vendedor**: se há vendedor cadastrado, é obrigatório dizer quem vendeu, na venda e na condicional. Com um só, ele já vem escolhido. Alternativa: deixar opcional.
-- **Desconto alto**: acima de 10% o programa pergunta, mas deixa. Esse limite ainda não muda na tela. Alternativa: outro limite, ou proibir.
+- **Desconto alto**: acima de 10% o programa pergunta, mas deixa. O limite muda em Dados da loja. Alternativa: outro limite, ou proibir.
 - **Limite do fiado**: se a compra passa do limite do cliente, o programa pergunta e deixa vender. Alternativa: proibir.
 - **Primeiro vencimento do fiado**: vem para um mês depois, e dá para mudar. Alternativa: dia fixo do mês.
 - **Multa e juros do fiado**: vêm desligados. Ligados, a multa entra uma vez e os juros contam por dia, sem juro sobre juro; é uma sugestão, e você muda o valor ao receber. Alternativa: já ligados, ou valor obrigatório.
 - **Troca só com a venda original**: é preciso achar a venda no programa. Alternativa: aceitar peça sem a venda.
+- **Data errada do computador**: se a data voltou, ou se passaram mais de 45 dias desde o último uso, o programa para e pede para conferir o relógio; se a data estiver certa, um botão libera. Erro menor para a frente, como um mês, não é percebido. Alternativa: outro número de dias.
 - **Prazo de troca**: depois de 30 dias (muda em Dados da loja) o programa avisa e deixa continuar. Alternativa: proibir.
 - **Troca por outro tamanho ou cor do mesmo modelo**: sai pelo valor que o cliente pagou, mesmo que o preço tenha mudado; dá para desmarcar. Alternativa: cobrar o preço de hoje.
 - **Preço da condicional**: vale o do dia em que a peça saiu. Alternativa: o preço do dia do acerto.

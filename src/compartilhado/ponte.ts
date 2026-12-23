@@ -1,9 +1,12 @@
 import type { SituacaoBackup } from './backup';
+import type { SituacaoRelogio } from './relogio';
 import type { Resultado } from './resultado';
 
 /** Avisos que o processo principal manda sem a tela pedir. */
 export interface Eventos {
   'backup:situacao': SituacaoBackup;
+  /** A data do computador ficou suspeita, ou voltou ao normal. */
+  'relogio:situacao': SituacaoRelogio;
   /** O programa está fazendo a última cópia antes de fechar. false = a pessoa desistiu de fechar. */
   'programa:fechando': boolean;
 }
