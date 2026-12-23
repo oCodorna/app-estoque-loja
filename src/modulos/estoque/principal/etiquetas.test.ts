@@ -51,6 +51,56 @@ it('as barras desenhadas voltam ao mesmo código', () => {
   expect(larguras('AB-123').reduce((a, b) => a + b)).toBe(101); // Code 128: 11 módulos por símbolo + 13 do fim
 });
 
+/** Barras de cada desenho do HTML, em mm, com a sobra até a borda onde o desenho é recortado. */
+function medirDesenhos(html: string) {
+  return [...html.matchAll(/<svg[^>]*viewBox="0 0 ([\d.]+) [\d.]+"[^>]*style="width:([\d.]+)mm[^>]*><path d="([^"]*)"/g)].map((m) => {
+    const mm = Number(m[2]) / Number(m[1]);
+    const barras = [...(m[3] ?? '').matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)/g)].map((b) => ({
+      x: Number(b[1]) * mm,
+      y: Number(b[2]) * mm,
+      largura: Number(b[3]) * mm,
+    }));
+    return { barras, sobra: Number(m[2]) - Math.max(...barras.map((b) => b.x + b.largura)) };
+  });
+}
+
+it.each(['40 x 25', '50 x 30', '33 x 22', '65 etiquetas', '33 etiquetas', '21 etiquetas'])(
+  'modelo %s: barras inteiras, em pontos da impressora, com branco dos dois lados e dentro da etiqueta',
+  (nome) => {
+    const m = modelo(nome);
+    const naFileira = m.colunas;
+    // Gerado pelo programa, de fábrica, EAN-8 e referência com letra.
+    for (const codigo of ['2000000000015', '7891234567895', '12345670', 'AB-123']) {
+      const v = criarPeca(ctx);
+      ctx.banco.executar('UPDATE variacoes SET codigo_barras = ? WHERE id = ?', [codigo, v]);
+      const { html } = prepararEtiquetas(ctx, pedido({ modeloId: m.id, itens: [{ variacaoId: v, quantidade: naFileira }], mostrarLoja: true }));
+      const desenhos = medirDesenhos(html);
+      // O Chromium arredonda o recorte para pixel (0,26 mm): barra encostada nele sai cortada no PDF.
+      for (const d of desenhos) expect(d.sobra).toBeGreaterThan(0.6);
+      const partes = larguras(codigo);
+      const esperadas = partes.filter((_, i) => i % 2 === 0);
+      const barras = desenhos.flatMap((d) => d.barras);
+      expect(barras).toHaveLength(naFileira * esperadas.length);
+      for (let c = 0; c < naFileira; c++) {
+        const minhas = barras.slice(c * esperadas.length, (c + 1) * esperadas.length);
+        const [primeira, ultima] = [minhas[0], minhas.at(-1)];
+        if (!primeira || !ultima) throw new Error('Sem barras');
+        const modulo = primeira.largura / (esperadas[0] ?? 1);
+        expect(modulo).toBeGreaterThanOrEqual(0.25 - 1e-9); // 2 pontos a 203 dpi
+        minhas.forEach((b, i) => {
+          expect(b.largura).toBeCloseTo((esperadas[i] ?? 0) * modulo, 6);
+          expect(b.x / 0.125).toBeCloseTo(Math.round(b.x / 0.125), 6);
+        });
+        // EAN-13 pede 11 módulos de branco, o maior dos três tipos; meio ponto é o arredondamento.
+        const esquerda = m.margemEsquerdaMm + c * (m.larguraMm + m.espacoHorizontalMm);
+        const branco = 11 * modulo - 0.0626;
+        expect(primeira.x - esquerda).toBeGreaterThanOrEqual(branco);
+        expect(esquerda + m.larguraMm - ultima.x - ultima.largura).toBeGreaterThanOrEqual(branco);
+      }
+    }
+  },
+);
+
 it('conta folhas a partir da posição escolhida e escapa o texto', () => {
   const v = criarPeca(ctx, { nome: 'Blusa <b>&' });
   const folha = modelo('33 etiquetas');
@@ -82,6 +132,14 @@ it('recusa pedido vazio, exagerado e código que não cabe legível', () => {
   expect(() => prepararEtiquetas(ctx, pedido({ itens: [{ variacaoId: v, quantidade: 3001 }] }))).toThrow(/em partes/);
   ctx.banco.executar("UPDATE variacoes SET codigo_barras = 'REFERENCIA-MUITO-COMPRIDA-123' WHERE id = ?", [v]);
   expect(() => prepararEtiquetas(ctx, pedido({ itens: [{ variacaoId: v, quantidade: 1 }] }))).toThrow(/não cabe nesta etiqueta/);
+  // Código gerado pelo programa: 95 módulos mais o branco, a 0,25 mm, pedem 29,25 mm.
+  ctx.banco.executar("UPDATE variacoes SET codigo_barras = '2000000000015' WHERE id = ?", [v]);
+  const comLargura = (larguraMm: number) => {
+    const modeloId = salvarModelo(ctx, { ...modelo('40 x 25'), id: null, nome: `Rolo de ${larguraMm}`, larguraMm });
+    return () => prepararEtiquetas(ctx, pedido({ modeloId, itens: [{ variacaoId: v, quantidade: 1 }] }));
+  };
+  expect(comLargura(29)).toThrow(/Escolha uma etiqueta mais larga/);
+  expect(comLargura(29.5)).not.toThrow();
 });
 
 it('modelo próprio: grava, confere se cabe na folha e não deixa ficar sem nenhum', () => {

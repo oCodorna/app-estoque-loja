@@ -225,6 +225,15 @@ it('ajuste pede motivo e explicação no campo, confirma e pode ser desfeito', a
   expect(saldo()).toBe(5);
 });
 
+it('avisa no tipo de etiqueta quando o código não cabe nele', async () => {
+  const v = criarPeca(ctx, { saldo: 1 });
+  ctx.banco.executar('UPDATE etiqueta_modelos SET largura_mm = 25');
+  const u = abrir(`/estoque/etiquetas?produto=${ctx.banco.valor<number>('SELECT produto_id FROM variacoes WHERE id = ?', [v])}`);
+  await u.click(await botao('Abrir para imprimir'));
+  expect(await screen.findByText(/não cabe nesta etiqueta.*Escolha uma etiqueta mais larga/)).toBeTruthy();
+  expect(screen.getByLabelText('Tipo de etiqueta').getAttribute('aria-invalid')).toBe('true');
+});
+
 it('remarca os marcados depois da prévia', async () => {
   criarPeca(ctx, { nome: 'Vestido', preco: 10000 });
   criarPeca(ctx, { nome: 'Short', preco: 5000 });

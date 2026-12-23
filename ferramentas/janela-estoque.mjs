@@ -1,11 +1,12 @@
 // node ferramentas/janela-estoque.mjs — abre o programa compilado com a loja fictícia e usa o módulo Estoque de verdade:
 // produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/telas-estoque.
 // Antes: npm run build e npm run dados:ficticios.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import caminhoElectron from 'electron';
+import { defeitos, medirCodigos } from './medir-barras.mjs';
 import { abrirTelaVirtual } from './xvfb.mjs';
 
 const conferir = (condicao, texto) => {
@@ -113,7 +114,9 @@ try {
     await janelaDeArquivo(destino);
     await botao('Salvar em PDF…').click();
     await pagina.getByText(`Etiquetas salvas em ${destino}`).waitFor();
-    conferir(statSync(destino).size > 1000, `PDF de "${tipo}"`);
+    const codigos = medirCodigos(destino);
+    const ruins = codigos.flatMap((c) => defeitos(c));
+    conferir(codigos.length === 20 && ruins.length === 0, `PDF de "${tipo}": 20 códigos com as barras inteiras${ruins.length ? ` (${ruins.slice(0, 3).join('; ')})` : ''}`);
   }
   await fotoInteira('etiquetas');
   await botao('Abrir para imprimir').click();
