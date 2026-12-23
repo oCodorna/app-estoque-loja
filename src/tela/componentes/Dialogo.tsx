@@ -1,0 +1,123 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Botao } from './Botao';
+
+/** Janela por cima da tela. O navegador prende o foco dentro dela e Esc fecha. */
+export function Dialogo({
+  titulo,
+  aoFechar,
+  children,
+  largo = false,
+}: {
+  titulo: string;
+  aoFechar: () => void;
+  children: ReactNode;
+  largo?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const idTitulo = useId();
+  useEffect(() => {
+    const dialogo = ref.current;
+    const antes = document.activeElement;
+    if (dialogo && !dialogo.open) dialogo.showModal();
+    // autoFocus do React age antes de o diálogo abrir e se perde; garante o foco no primeiro controle.
+    if (dialogo && !dialogo.contains(document.activeElement)) {
+      dialogo.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+    }
+    return () => {
+      dialogo?.close();
+      if (antes instanceof HTMLElement && antes.isConnected) antes.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className={largo ? 'dialogo dialogo-largo' : 'dialogo'}
+      aria-labelledby={idTitulo}
+      onCancel={(e) => {
+        e.preventDefault();
+        aoFechar();
+      }}
+    >
+      <h2 id={idTitulo}>{titulo}</h2>
+      {children}
+    </dialog>
+  );
+}
+
+interface Pergunta {
+  titulo: string;
+  mensagem: ReactNode;
+  /** Diga a ação: "Cancelar venda", não "OK". */
+  confirmar: string;
+  cancelar?: string;
+  perigo?: boolean;
+}
+type Confirmar = (pergunta: Pergunta) => Promise<boolean>;
+
+const Contexto = createContext<Confirmar | null>(null);
+
+export function ProvedorConfirmacao({ children }: { children: ReactNode }) {
+  const [aberta, setAberta] = useState<{ pergunta: Pergunta; responder: (sim: boolean) => void } | null>(null);
+  const confirmar = useCallback<Confirmar>(
+    (pergunta) =>
+      new Promise((resolver) => {
+        setAberta({
+          pergunta,
+          responder: (sim) => {
+            setAberta(null);
+            resolver(sim);
+          },
+        });
+      }),
+    [],
+  );
+  return (
+    <Contexto value={confirmar}>
+      {children}
+      {aberta && (
+        <Dialogo
+          titulo={aberta.pergunta.titulo}
+          aoFechar={() => {
+            aberta.responder(false);
+          }}
+        >
+          <div className="dialogo-texto">{aberta.pergunta.mensagem}</div>
+          <div className="acoes">
+            {/* Primeiro botão recebe o foco: o que não faz nada. */}
+            <Botao
+              onClick={() => {
+                aberta.responder(false);
+              }}
+            >
+              {aberta.pergunta.cancelar ?? 'Voltar'}
+            </Botao>
+            <Botao
+              tipo={aberta.pergunta.perigo ? 'perigo' : 'principal'}
+              onClick={() => {
+                aberta.responder(true);
+              }}
+            >
+              {aberta.pergunta.confirmar}
+            </Botao>
+          </div>
+        </Dialogo>
+      )}
+    </Contexto>
+  );
+}
+
+/** const confirmar = useConfirmar(); if (await confirmar({ ... })) { ... } */
+export function useConfirmar(): Confirmar {
+  const confirmar = useContext(Contexto);
+  if (!confirmar) throw new Error('useConfirmar precisa estar dentro de ProvedorConfirmacao.');
+  return confirmar;
+}

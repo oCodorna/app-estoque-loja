@@ -1,0 +1,121 @@
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { ErroNegocio, traduzirErro } from '../nucleo/erros';
+import { abrirBanco, type Banco } from './driver';
+import { ID_APLICACAO, exigirVersaoConhecida, migracoesAplicadas, migracoesPendentes, migrar, type Migracao } from './migrador';
+
+/** Dono do arquivo de dados: abre, atualiza e troca (na restauração). */
+export interface GerenteBanco {
+  readonly caminho: string;
+  /** Lança mensagem em português se os dados não puderam ser abertos. */
+  atual(): Banco;
+  /** null = tudo certo; texto = por que os dados não abriram (só a tela de restaurar funciona). */
+  problema(): string | null;
+  abrir(): Promise<void>;
+  /** Põe o arquivo no lugar do banco atual. Se o novo não abrir, volta o anterior. */
+  trocarPor(arquivo: string): void;
+  fechar(): void;
+}
+
+const sufixos = ['', '-wal', '-shm'];
+
+export function criarGerenteBanco(opcoes: {
+  caminho: string;
+  migracoes: readonly Migracao[];
+  agora: () => string;
+  /** Chamado antes de atualizar um banco que já tem dados. Se falhar, a atualização não acontece. */
+  antesDeAtualizar: (banco: Banco) => Promise<void>;
+  registrarErro: (onde: string, erro: unknown) => void;
+}): GerenteBanco {
+  const { caminho, migracoes, agora } = opcoes;
+  const anterior = `${caminho}.anterior`;
+  let banco: Banco | null = null;
+  let problema: string | null = 'Os dados ainda não foram abertos.';
+
+  const usar = (novo: Banco) => {
+    banco = novo;
+    problema = null;
+  };
+
+  return {
+    caminho,
+    atual: () => {
+      if (!banco) throw new ErroNegocio(problema ?? 'Os dados não estão abertos.', 'disco');
+      return banco;
+    },
+    problema: () => problema,
+    abrir: async () => {
+      mkdirSync(dirname(caminho), { recursive: true });
+      // Faltou luz no meio de uma restauração: volta o que estava em uso.
+      if (!existsSync(caminho) && existsSync(anterior)) renameSync(anterior, caminho);
+      let novo: Banco | null = null;
+      try {
+        novo = abrirBanco(caminho);
+        conferirDono(novo);
+        exigirVersaoConhecida(novo, migracoes);
+        if (migracoesAplicadas(novo).length > 0 && migracoesPendentes(novo, migracoes).length > 0) {
+          await opcoes.antesDeAtualizar(novo);
+        }
+        migrar(novo, migracoes, agora);
+        usar(novo);
+      } catch (erro) {
+        opcoes.registrarErro('abrir banco', erro);
+        novo?.fechar();
+        problema = traduzirErro(erro).mensagem;
+      }
+    },
+    trocarPor: (arquivo) => {
+      banco?.fechar();
+      banco = null;
+      problema = 'Os dados estão sendo restaurados.';
+      const haviaBanco = existsSync(caminho);
+      let novo: Banco | null = null;
+      try {
+        if (haviaBanco) {
+          rmSync(anterior, { force: true });
+          renameSync(caminho, anterior);
+        }
+        for (const s of ['-wal', '-shm']) rmSync(caminho + s, { force: true });
+        renameSync(arquivo, caminho);
+        novo = abrirBanco(caminho);
+        migrar(novo, migracoes, agora);
+        usar(novo);
+        rmSync(anterior, { force: true });
+      } catch (erro) {
+        opcoes.registrarErro('trocar banco', erro);
+        novo?.fechar();
+        if (existsSync(anterior)) {
+          for (const s of sufixos) rmSync(caminho + s, { force: true });
+          renameSync(anterior, caminho);
+        }
+        try {
+          usar(abrirBanco(caminho));
+        } catch (outro) {
+          problema = traduzirErro(outro).mensagem;
+        }
+        throw erro;
+      }
+    },
+    fechar: () => {
+      banco?.fechar();
+      banco = null;
+      problema = 'O programa está fechando.';
+    },
+  };
+}
+
+/** Banco novo (vazio) ou nosso. Arquivo SQLite de outro programa é recusado. */
+export function conferirDono(banco: Banco): void {
+  const tabelas = banco.valor<number>('SELECT COUNT(*) FROM sqlite_master');
+  if (tabelas > 0 && banco.pragma('application_id') !== ID_APLICACAO) {
+    throw new ErroNegocio('Este arquivo não é uma cópia dos dados da loja.', 'validacao');
+  }
+}
+
+/** Guarda os arquivos de um banco que não abre, do jeito que estão, antes de uma restauração. */
+export function guardarDanificado(caminho: string, pasta: string, carimbo: string): void {
+  mkdirSync(pasta, { recursive: true });
+  for (const s of sufixos) {
+    if (existsSync(caminho + s)) copyFileSync(caminho + s, join(pasta, `danificado-${carimbo}.db${s}`));
+  }
+}

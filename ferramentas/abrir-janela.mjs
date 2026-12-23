@@ -1,0 +1,85 @@
+// npm run janela — abre o programa já compilado (npm run build antes), passa por todas as telas do menu, grava uma
+// marca de verdade, fecha e confere a cópia de segurança. Imagens em .cache/telas. Usa pasta de dados temporária.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron } from 'playwright-core';
+import caminhoElectron from 'electron';
+import { abrirTelaVirtual } from './xvfb.mjs';
+
+const conferir = (condicao, texto) => {
+  if (!condicao) throw new Error(`Falhou: ${texto}`);
+  console.log(`ok  ${texto}`);
+};
+
+if (!existsSync('out/main/index.js')) throw new Error('Rode "npm run build" antes.');
+const imagens = resolve('.cache/telas');
+rmSync(imagens, { recursive: true, force: true });
+mkdirSync(imagens, { recursive: true });
+const dados = mkdtempSync(join(tmpdir(), 'estoque-janela-'));
+const tela = process.env.DISPLAY ? { display: process.env.DISPLAY, parar: () => undefined } : await abrirTelaVirtual();
+let programa;
+try {
+  programa = await _electron.launch({
+    executablePath: caminhoElectron,
+    // --no-sandbox só aqui: a VPS não deixa o Chromium criar a própria caixa de areia. O programa instalado usa a dele.
+    args: ['--no-sandbox', '.'],
+    env: { ...process.env, DISPLAY: tela.display, LOJA_DADOS_DIR: dados },
+    timeout: 30_000,
+  });
+  const pagina = await programa.firstWindow();
+  const erros = [];
+  pagina.on('pageerror', (e) => erros.push(String(e)));
+  pagina.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
+  pagina.setDefaultTimeout(10_000);
+  await pagina.getByRole('navigation').waitFor();
+  conferir(await programa.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.isVisible()), 'a janela abriu e está visível');
+  conferir(await pagina.evaluate(() => typeof window.require === 'undefined' && typeof window.process === 'undefined'), 'a tela não tem acesso ao Node');
+
+  const links = await pagina.getByRole('navigation').getByRole('link').all();
+  for (const [i, link] of links.entries()) {
+    await link.click();
+    const titulo = (await pagina.locator('h1').innerText()).trim();
+    if (/problema|não encontrada/.test(titulo)) throw new Error(`Tela quebrada: ${await link.innerText()}`);
+    await pagina.screenshot({ path: join(imagens, `${String(i).padStart(2, '0')}-${titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-')}.png`) });
+  }
+  conferir(links.length > 0, `${links.length} telas do menu abriram`);
+
+  await pagina.getByRole('link', { name: 'Marcas' }).click();
+  await pagina.getByRole('button', { name: 'Nova marca' }).click();
+  await pagina.keyboard.type('Marca de Teste');
+  await pagina.screenshot({ path: join(imagens, 'dialogo.png') });
+  await pagina.keyboard.press('Enter');
+  await pagina.getByRole('cell', { name: 'Marca de Teste', exact: true }).waitFor();
+  conferir(true, 'cadastrou uma marca só com o teclado');
+  await pagina.getByRole('button', { name: 'Nova marca' }).click();
+  await pagina.keyboard.type('marca de TESTE');
+  await pagina.keyboard.press('Enter');
+  await pagina.getByText('Já existe uma marca com esse nome.').waitFor();
+  await pagina.keyboard.press('Escape');
+  conferir((await pagina.getByRole('dialog').count()) === 0, 'nome repetido foi recusado em português e Esc fechou');
+
+  // Restaurar pela tela: a cópia feita ao abrir é de antes da marca, então ela tem que sumir.
+  await pagina.getByRole('link', { name: 'Cópias de segurança' }).click();
+  await pagina.getByRole('button', { name: /^Restaurar cópia de/ }).last().click();
+  await pagina.screenshot({ path: join(imagens, 'restaurar.png') });
+  await pagina.getByRole('button', { name: 'Restaurar cópia', exact: true }).click();
+  await pagina.getByText('Guardada antes de restaurar').waitFor();
+  await pagina.getByRole('link', { name: 'Marcas' }).click();
+  await pagina.getByText('Nenhuma marca cadastrada.').waitFor();
+  conferir(true, 'restaurou uma cópia pela tela, guardando antes o estado atual');
+  conferir(erros.length === 0, `nenhum erro na tela ${erros.join(' | ')}`);
+
+  const fechou = programa.waitForEvent('close');
+  await programa.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  await fechou;
+  programa = undefined;
+  const copias = readdirSync(join(dados, 'backups'));
+  conferir(copias.some((n) => n.endsWith('-fechamento.db')), 'fez a cópia de segurança ao fechar');
+  conferir(!existsSync(join(dados, 'erros.log')), 'nenhum erro no log');
+  console.log(`Imagens em ${imagens}`);
+} finally {
+  await programa?.close().catch(() => undefined);
+  tela.parar();
+  rmSync(dados, { recursive: true, force: true });
+}

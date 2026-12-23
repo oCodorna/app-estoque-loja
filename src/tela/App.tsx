@@ -1,0 +1,126 @@
+import { Component, useState, type ReactNode } from 'react';
+import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
+import type { SituacaoBackup } from '../compartilhado/backup';
+import { TelaBackup } from '../modulos/configuracoes/tela/TelaBackup';
+import { telas } from '../modulos/telas';
+import { AvisoFixo, Botao, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao } from './componentes';
+import { Menu } from './componentes/Menu';
+import { useConsulta, useEvento } from './ponte';
+
+export function App() {
+  return (
+    <ProvedorAvisos>
+      <ProvedorConfirmacao>
+        <HashRouter>
+          <Moldura />
+        </HashRouter>
+      </ProvedorConfirmacao>
+    </ProvedorAvisos>
+  );
+}
+
+function Moldura() {
+  const inicial = useConsulta('configuracoes.backup.situacao');
+  const [recente, setRecente] = useState<SituacaoBackup | null>(null);
+  const [fechando, setFechando] = useState(false);
+  const { pathname } = useLocation();
+  useEvento('backup:situacao', setRecente);
+  useEvento('programa:fechando', setFechando);
+
+  if (fechando) {
+    return (
+      <div className="tela-cheia" role="alert">
+        <p>Guardando a cópia de segurança antes de fechar…</p>
+      </div>
+    );
+  }
+  if (!inicial.dados) return <div className="tela-cheia">{inicial.erro ?? 'Abrindo…'}</div>;
+
+  const problema = inicial.dados.problemaNosDados;
+  if (problema) {
+    return (
+      <main className="conteudo conteudo-sozinho">
+        <AvisoFixo nivel="erro">Não foi possível abrir os dados da loja. {problema}</AvisoFixo>
+        <TelaBackup />
+      </main>
+    );
+  }
+  const rotas = telas.flatMap((t) => t.rotas);
+  return (
+    <div className="moldura">
+      <a
+        className="pular"
+        href="#conteudo"
+        onClick={(e) => {
+          e.preventDefault(); // o endereço depois de # é da navegação
+          document.getElementById('conteudo')?.focus();
+        }}
+      >
+        Pular o menu
+      </a>
+      <Menu telas={telas} />
+      <main id="conteudo" className="conteudo" tabIndex={-1}>
+        <FaixaBackup situacao={recente ?? inicial.dados.backup} />
+        <BarreiraDeErro key={pathname}>
+          <Routes>
+            {rotas.map((r) => (
+              <Route key={r.caminho} path={r.caminho} element={<r.componente />} />
+            ))}
+            <Route
+              path="*"
+              element={
+                <Pagina titulo="Tela não encontrada">
+                  <EstadoVazio titulo="Escolha uma opção no menu." />
+                </Pagina>
+              }
+            />
+          </Routes>
+        </BarreiraDeErro>
+      </main>
+    </div>
+  );
+}
+
+function FaixaBackup({ situacao }: { situacao: SituacaoBackup }) {
+  const navegar = useNavigate();
+  const { pathname } = useLocation();
+  if (situacao.nivel === 'ok' || situacao.mensagem === null || pathname === '/configuracoes/backup') return null;
+  return (
+    <AvisoFixo
+      nivel={situacao.nivel}
+      acao={<Botao onClick={() => void navegar('/configuracoes/backup')}>Ver cópias de segurança</Botao>}
+    >
+      {situacao.mensagem}
+    </AvisoFixo>
+  );
+}
+
+/** Defeito numa tela não derruba o resto do programa. */
+class BarreiraDeErro extends Component<{ children: ReactNode }, { falhou: boolean }> {
+  override state = { falhou: false };
+  static getDerivedStateFromError() {
+    return { falhou: true };
+  }
+  override render() {
+    if (!this.state.falhou) return this.props.children;
+    return (
+      <Pagina titulo="Esta tela teve um problema">
+        <EstadoVazio
+          titulo="Os dados já gravados estão salvos."
+          acao={
+            <Botao
+              tipo="principal"
+              onClick={() => {
+                this.setState({ falhou: false });
+              }}
+            >
+              Tentar de novo
+            </Botao>
+          }
+        >
+          Se acontecer outra vez, avise o suporte.
+        </EstadoVazio>
+      </Pagina>
+    );
+  }
+}

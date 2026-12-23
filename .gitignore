@@ -6,3 +6,6 @@ release/
 *.db
 *.db-*
 .env*
+.cache/
+.dados-dev/
+*.log
