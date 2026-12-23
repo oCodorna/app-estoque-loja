@@ -711,6 +711,9 @@
   .relatorios-mes .numero-grande {
     font-size: 1.6rem;
   }
+  .relatorios-margem {
+    width: 3rem;
+  }
   .relatorios-mes > div,
   .relatorios-mes > div:nth-child(odd) {
     padding-block: 0.6rem;

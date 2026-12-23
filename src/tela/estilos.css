@@ -70,6 +70,8 @@ small {
 .moldura {
   display: grid;
   grid-template-columns: var(--largura-menu) minmax(0, 1fr);
+  /* Janela baixa: rolam o menu e o conteúdo, cada um no seu lugar, nunca a janela inteira. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100vh;
 }
 .menu {
