@@ -19,6 +19,12 @@ describe('totalizar', () => {
     });
     expect(totalizar([], SEM_DESCONTO).totalCentavos).toBe(0);
   });
+
+  it('desconto em reais maior que o valor (a quantidade diminuiu) para no zero, nunca fica negativo', () => {
+    const peca = { precoCentavos: 2000, quantidade: 1, desconto: { tipo: 'valor', valor: 3000 } } as const;
+    expect(totalizar([peca], SEM_DESCONTO)).toMatchObject({ descontosItens: [2000], subtotalCentavos: 0, totalCentavos: 0 });
+    expect(totalizar([{ ...peca, desconto: SEM_DESCONTO }], { tipo: 'valor', valor: 3000 })).toMatchObject({ descontoCentavos: 2000, totalCentavos: 0 });
+  });
 });
 
 describe('valorDaDevolucao', () => {

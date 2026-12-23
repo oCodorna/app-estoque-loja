@@ -36,7 +36,8 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Atraso**: quem vence hoje ainda está em dia; o atraso começa amanhã (vale também para a condicional). Alternativa: avisar no próprio dia.
 - **Desfazer um recebimento**: o dinheiro sai do caixa de hoje e a dívida volta. Se a venda já foi cancelada, não dá para desfazer. Alternativa: só no mesmo dia em que recebeu.
 - **Cancelar venda no fiado já paga em parte**: você escolhe devolver em crédito na loja, dinheiro ou Pix; o que falta deixa de ser cobrado. Os juros pagos não voltam. Alternativa: devolver também os juros.
-- **Devolver peça comprada no fiado**: abate o que falta daquela compra, da última parcela para a primeira; o que sobrar vira crédito ou dinheiro. Alternativa: começar da primeira parcela.
+- **Devolver peça comprada no fiado**: abate o que falta daquela compra, da última parcela para a primeira; o que sobrar vira crédito ou dinheiro. Se a peça veio de uma troca, abate primeiro a dívida da compra original. Alternativa: começar da primeira parcela.
+- **Devolver peça de dívida perdoada ou com desconto**: só volta para o cliente o que ele pagou de fato. Comprou por 100 e quitou por 90, volta no máximo 90. Alternativa: devolver o preço cheio.
 - **Lançar dívida do caderno** e **Perdoar dívida** (não estavam no pedido): botões para trazer a dívida antiga e para dar baixa no que não será pago. Alternativa: tirar.
 
 ## 4. Trocas, condicional e clientes
@@ -55,7 +56,7 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Peça com custo zero**: avisa, mas deixa entrar. Alternativa: não deixar.
 - **Promoção**: preço "de/por" que vale até você apagar. Alternativa: com data para acabar.
 - **Remarcar preços**: o preço novo vem terminando em ,90, e dá para trocar. O preço antigo não fica guardado. Alternativa: sem arredondar; guardar os preços antigos.
-- **Desativar produto, tamanho ou cor**: só sem peça na loja nem em condicional. Alternativa: deixar com peça sobrando.
+- **Desativar produto, tamanho ou cor**: só sem peça na loja nem em condicional. Se uma peça dele volta (troca, venda cancelada ou condicional), o produto é reativado sozinho e a tela avisa. Alternativa: deixar com peça sobrando.
 - **Estoque mínimo**: avisa quando há menos que o mínimo, sem contar as peças em condicional. Alternativa: avisar ao chegar no mínimo, ou contar a condicional.
 - **Importar planilha**: ou entra tudo, ou nada, com cópia de segurança antes. A mesma planilha não entra duas vezes. Excel antigo (.xls) não abre: salve como .xlsx. Alternativa para planilha repetida: somar as quantidades.
 - **Balanço**: um de cada vez. Peça que ninguém contou fica como está, a não ser que você escolha zerar. Alternativa: vários ao mesmo tempo; já vir marcado para zerar.
@@ -65,6 +66,7 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Devolução**: desconta no dia em que a peça voltou. Alternativa: no mês da venda.
 - **Venda cancelada**: some do dia em que foi feita; no caixa, a saída aparece no dia do cancelamento. Alternativa: descontar só no dia do cancelamento.
 - **Venda no fiado**: conta inteira no dia da venda; quando o cliente paga, entra no caixa, mas não vira venda de novo. Alternativa: contar só quando o dinheiro entra.
+- **Total em Vendas feitas**: numa troca, conta só a diferença paga; peças devolvidas não são descontadas ali, só nos relatórios. Alternativa: descontar também as devoluções.
 - **Número de vendas e valor médio**: na troca, só conta a diferença paga. Alternativa: contar toda troca como venda.
 - **Resultado do período**: vendas, menos o custo das peças vendidas, menos as despesas. Boleto de mercadoria não entra, porque o custo já saiu em cada peça vendida. Alternativa: um relatório só do dinheiro que entrou e saiu.
 - **Despesa do mês**: vale pelo vencimento, paga ou não. Alternativa: pelo dia do pagamento.

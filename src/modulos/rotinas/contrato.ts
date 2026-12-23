@@ -16,7 +16,7 @@ export interface ContratoRotinas {
   'rotinas.condicional.acertar': Operacao<AcertoCondicional, ResultadoAcerto>;
   'rotinas.condicional.mudarPrazo': Operacao<{ id: number; retornoPrevisto: string }, null>;
   /** Só antes de vender alguma peça: tudo que está com o cliente volta para a loja. */
-  'rotinas.condicional.cancelar': Operacao<{ id: number }, null>;
+  'rotinas.condicional.cancelar': Operacao<{ id: number }, { reativados: string[] }>;
   /** Devolve o caminho do PDF, ou null se a pessoa desistiu de salvar. */
   'rotinas.condicional.comprovante': Operacao<{ id: number }, string | null>;
 
@@ -152,6 +152,8 @@ export interface ResultadoAcerto {
   totalCentavos: number;
   trocoCentavos: number;
   encerrada: boolean;
+  /** Produtos desativados que voltaram a aparecer porque a peça voltou. */
+  reativados: string[];
 }
 
 // ===== Fiado =====

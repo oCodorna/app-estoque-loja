@@ -91,10 +91,7 @@ export const vendas = definirModulo<ContratoVendas>({
     'vendas.feitas.obter': consulta(z.object({ vendaId: id }), (ctx, e) => obterVenda(ctx, e.vendaId)),
     'vendas.feitas.cancelar': gravacao(
       z.object({ vendaId: id, motivo, devolverFiadoPagoEm: z.enum(['credito', 'dinheiro', 'pix']).nullish() }),
-      (ctx, e) => {
-        cancelarVenda(ctx, e);
-        return null;
-      },
+      cancelarVenda,
     ),
     'vendas.feitas.comprovante': tarefa(z.object({ vendaId: id, formato }), (ctx, e) =>
       abrirDocumento(ctx, `venda-${e.vendaId}`, comprovanteDaVenda(ctx, obterVenda(ctx, e.vendaId)), e.formato),
@@ -125,10 +122,7 @@ export const vendas = definirModulo<ContratoVendas>({
       }),
       registrarTroca,
     ),
-    'vendas.trocas.cancelar': gravacao(z.object({ devolucaoId: id, motivo }), (ctx, e) => {
-      cancelarDevolucao(ctx, e.devolucaoId, e.motivo);
-      return null;
-    }),
+    'vendas.trocas.cancelar': gravacao(z.object({ devolucaoId: id, motivo }), (ctx, e) => cancelarDevolucao(ctx, e.devolucaoId, e.motivo)),
     'vendas.trocas.comprovante': tarefa(z.object({ devolucaoId: id, formato }), (ctx, e) =>
       abrirDocumento(ctx, `troca-${e.devolucaoId}`, comprovanteDaTroca(ctx, obterDevolucao(ctx, e.devolucaoId)), e.formato),
     ),

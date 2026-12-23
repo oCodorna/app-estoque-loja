@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import type { ConfigLoja } from '../../../compartilhado/config-loja';
 import { formatarDia, formatarMomento, somarMeses } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { avisoReativados } from '../../../compartilhado/texto';
 import type { FormaPagamento } from '../../../compartilhado/dominio';
 import {
   AvisoFixo,
@@ -55,8 +56,9 @@ export function TelaCondicional() {
         perigo: true,
       });
       if (!sim) return;
-      await chamar('rotinas.condicional.cancelar', { id });
+      const { reativados } = await chamar('rotinas.condicional.cancelar', { id });
       avisos.sucesso('Condicional cancelada. As peças voltaram para o estoque.');
+      if (reativados.length > 0) avisos.sucesso(avisoReativados(reativados));
       consulta.recarregar();
     });
   const comprovante = () =>
@@ -328,6 +330,7 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
         .filter(Boolean)
         .join(' '),
     );
+    if (r.reativados.length > 0) avisos.sucesso(avisoReativados(r.reativados));
     aoGravar();
   };
 

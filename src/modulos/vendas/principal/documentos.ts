@@ -204,6 +204,7 @@ export function comprovanteDaTroca(ctx: Contexto, d: DevolucaoDetalhe): Linha[] 
       : []),
     ...(d.totalCentavos > d.abatidoVendaCentavos ? (['traco'] satisfies Linha[]) : []),
     ...destino('Abatido do fiado', d.abatidoFiadoCentavos),
+    ...destino('Não tinha sido pago', d.naoPagoCentavos),
     ...destino('Crédito na loja', d.creditoCentavos),
     ...destino(
       `Devolvido em ${d.reembolsoForma ? FORMAS_PAGAMENTO[d.reembolsoForma].rotulo.toLowerCase() : 'dinheiro'}`,

@@ -9,10 +9,12 @@ import { esperadoNoCaixa } from '../../principal/nucleo/caixa';
 import { gravarConfig } from '../../principal/nucleo/configuracoes';
 import type { ContextoOperacao } from '../../principal/nucleo/contexto';
 import { obterSaldo } from '../../principal/nucleo/estoque';
+import { registrarVenda } from '../../principal/nucleo/vendas';
 import { executarOperacao, montarRegistro } from '../../principal/registro';
 import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
 import { modulos } from '../principal';
-import { limparRascunho } from './tela/guardado';
+import { perdoarParcelas } from '../rotinas/principal/fiado';
+import { limparRascunho, mudarRascunho } from './tela/guardado';
 import { vendas as telas } from './tela';
 
 let ctx: ContextoTeste;
@@ -104,6 +106,29 @@ describe('tela Vender', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Quantidade de Saia Azul M').value).toBe('1');
     await screen.findByText(/O preço mudou no cadastro/);
     expect(screen.getAllByText(/60,00/).length).toBeGreaterThan(0);
+  });
+
+  it('conferência que falha não tira o cliente da venda; cliente desativado sai com aviso', async () => {
+    comCaixaAberto(ctx);
+    const id = criarCliente(ctx, 'Ana Souza');
+    const guardar = () => {
+      mudarRascunho(() => ({ cliente: { id, nome: 'Ana Souza', telefone: null, dividaCentavos: 0, creditoCentavos: 0 } }));
+    };
+    guardar();
+    const normal = window.loja.chamar;
+    window.loja.chamar = (nome, entrada) =>
+      nome === 'vendas.clientes.obter'
+        ? Promise.resolve({ ok: false, erro: { codigo: 'interno', mensagem: 'Falhou agora.' } })
+        : normal(nome, entrada);
+    abrir('/vendas/nova');
+    await screen.findByText(/Não deu para conferir/);
+    expect(screen.getByText('Ana Souza')).toBeTruthy();
+    cleanup();
+    window.loja.chamar = normal;
+    ctx.banco.executar('UPDATE clientes SET ativo = 0 WHERE id = ?', [id]);
+    abrir('/vendas/nova');
+    await screen.findByText(/Ana Souza saiu desta venda/);
+    expect(screen.getByLabelText(/Cliente \(F4\)/)).toBeTruthy();
   });
 
   it('código desconhecido avisa e não perde a venda; leitura no campo de quantidade soma a peça', async () => {
@@ -216,4 +241,29 @@ it('troca: devolve a peça e recebe a diferença da nova', async () => {
   await screen.findByRole('heading', { name: 'Troca nº 1' });
   expect(contar('devolucoes')).toBe(1);
   expect([obterSaldo(ctx, saia).disponivel, obterSaldo(ctx, calca).disponivel]).toEqual([1, 0]);
+});
+
+it('devolução de fiado perdoado: a tela diz que nada volta, e avisa do produto reativado', async () => {
+  const caixaId = comCaixaAberto(ctx, 0);
+  const cliente = criarCliente(ctx, 'Ana Souza');
+  const vestido = criarPeca(ctx, { nome: 'Vestido', preco: 10000, saldo: 1 });
+  const { vendaId } = registrarVenda(ctx, {
+    clienteId: cliente,
+    itens: [{ variacaoId: vestido, quantidade: 1 }],
+    pagamentos: [{ forma: 'crediario', valorCentavos: 10000 }],
+    fiado: { parcelas: 1, primeiroVencimento: '2027-01-23' },
+  });
+  const parcelaIds = ctx.banco.todos<{ id: number }>('SELECT parcela_id AS id FROM v_parcelas').map((p) => p.id);
+  perdoarParcelas(ctx, { clienteId: cliente, parcelaIds, motivo: 'Não vai pagar' });
+  ctx.banco.executar('UPDATE produtos SET ativo = 0');
+  abrir(`/vendas/trocas/${vendaId}`);
+  await teclado.type(await screen.findByLabelText(/Quantas "Vestido/), '1');
+  await teclado.selectOptions(screen.getByLabelText('Motivo'), 'Não gostou');
+  expect(screen.getByText(/não voltam para o cliente/).textContent).toMatch(/100,00/);
+  expect(screen.queryByLabelText(/Como devolver/)).toBeNull();
+  await teclado.click(screen.getByRole('button', { name: 'Concluir devolução' }));
+  await teclado.click(await screen.findByRole('button', { name: 'Concluir' }));
+  await screen.findByText(/"Vestido" estava desativado e foi reativado/);
+  expect(await screen.findByText('Não volta: o cliente não tinha pago')).toBeTruthy();
+  expect(esperadoNoCaixa(ctx, caixaId).dinheiro ?? 0).toBe(0);
 });

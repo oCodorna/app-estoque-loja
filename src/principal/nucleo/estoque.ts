@@ -154,6 +154,31 @@ export function estornarMovimentacao(ctx: Contexto, movimentacaoId: number, moti
   });
 }
 
+/**
+ * Roda a operação e reativa o que estava desativado e voltou a ter peça na loja ou com cliente: desativado, o produto
+ * não aparece no leitor nem na busca. Devolve os nomes, para a tela avisar.
+ */
+export function reativandoPecas<T>(ctx: Contexto, fazer: () => T): { valor: T; reativados: string[] } {
+  const paradas = () =>
+    ctx.banco.todos<{ id: number; produto: number; nome: string; disponivel: number; total: number }>(
+      `SELECT variacao_id AS id, produto_id AS produto, produto_nome AS nome, disponivel, total_da_loja AS total
+       FROM v_variacoes WHERE NOT ativo`,
+    );
+  return ctx.banco.transacao(() => {
+    const antes = new Map(paradas().map((p) => [p.id, p]));
+    const valor = fazer();
+    const voltaram = paradas().filter((p) => {
+      const a = antes.get(p.id);
+      return a !== undefined && ((p.total > 0 && p.total > a.total) || (p.disponivel > 0 && p.disponivel > a.disponivel));
+    });
+    for (const p of voltaram) {
+      ctx.banco.executar('UPDATE variacoes SET ativo = 1 WHERE id = ?', [p.id]);
+      ctx.banco.executar('UPDATE produtos SET ativo = 1, atualizado_em = ? WHERE id = ? AND ativo = 0', [ctx.agora(), p.produto]);
+    }
+    return { valor, reativados: [...new Set(voltaram.map((p) => p.nome))] };
+  });
+}
+
 export function obterSaldo(ctx: Contexto, variacaoId: number): Saldo {
   const { disponivel, condicional } = buscarPeca(ctx, variacaoId);
   return { disponivel, condicional };

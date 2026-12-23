@@ -2,7 +2,7 @@ import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
-import { movimentar } from '../../../principal/nucleo/estoque';
+import { movimentar, reativandoPecas } from '../../../principal/nucleo/estoque';
 import { conferirParcelasDoFiado, exigirVendedor, registrarVenda } from '../../../principal/nucleo/vendas';
 import { escaparHtml } from '../../../principal/plataforma';
 import { diasDeAtraso } from '../calculos';
@@ -171,9 +171,11 @@ export function acertarCondicional(ctx: Contexto, dados: AcertoCondicional): Res
     if (linhas.length === 0) {
       throw new ErroNegocio('Diga o que voltou e o que o cliente comprou.', 'validacao', 'itens');
     }
-    for (const l of linhas) {
-      if (l.devolver > 0) devolver(ctx, dados.id, l.item, l.devolver, `Retorno da condicional nº ${dados.id}`);
-    }
+    const { reativados } = reativandoPecas(ctx, () => {
+      for (const l of linhas) {
+        if (l.devolver > 0) devolver(ctx, dados.id, l.item, l.devolver, `Retorno da condicional nº ${dados.id}`);
+      }
+    });
 
     const vendidas = linhas.filter((l) => l.vender > 0);
     if (vendidas.length === 0 && dados.pagamentos.length > 0) {
@@ -211,6 +213,7 @@ export function acertarCondicional(ctx: Contexto, dados: AcertoCondicional): Res
       totalCentavos: venda?.totalCentavos ?? 0,
       trocoCentavos: venda?.trocoCentavos ?? 0,
       encerrada,
+      reativados,
     };
   });
 }
@@ -232,8 +235,8 @@ export function mudarPrazo(ctx: Contexto, id: number, retornoPrevisto: string): 
   ctx.banco.executar('UPDATE condicionais SET retorno_previsto = ? WHERE id = ?', [retornoPrevisto, id]);
 }
 
-export function cancelarCondicional(ctx: Contexto, id: number): void {
-  ctx.banco.transacao(() => {
+export function cancelarCondicional(ctx: Contexto, id: number): { reativados: string[] } {
+  const { reativados } = reativandoPecas(ctx, () => {
     const condicional = exigirAberta(ctx, id);
     if (condicional.itens.some((i) => i.vendida > 0)) {
       throw new ErroNegocio(
@@ -246,6 +249,7 @@ export function cancelarCondicional(ctx: Contexto, id: number): void {
     }
     ctx.banco.executar("UPDATE condicionais SET status = 'cancelada', encerrada_em = ? WHERE id = ?", [ctx.agora(), id]);
   });
+  return { reativados };
 }
 
 export function htmlComprovante(ctx: Contexto, id: number): string {

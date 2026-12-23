@@ -50,6 +50,9 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
   das parcelas com tipo `cancelamento` e, se veio de condicional aberta, devolver `quantidade_vendida`.
 - **Troca** (B): `registrarVenda` com pagamento de forma `troca` + `devolucoes` com `abatido_venda_centavos` igual, na mesma transação.
   Peça com defeito: `devolucao` e, em seguida, `ajuste_saida` com motivo `defeito`.
+  Só volta em dinheiro ou crédito o que o cliente pagou de fato na compra e nas trocas dela (`vendas/principal/cadeia.ts`). A parte
+  perdoada ou descontada fica em `abatido_fiado_centavos` sem baixa de parcela.
+- **Peça que volta** (qualquer módulo): rode dentro de `reativandoPecas()`, que reativa o produto desativado, e avise com `avisoReativados()`.
 - **Acerto de condicional** (C): retorno por `movimentar('condicional_retorno')`; o que ficou, `registrarVenda` com `condicionalItemId`.
 - **Balanço** (C): grave `saldo_sistema` na hora em que a peça é contada; no fim, lance só a diferença.
 
