@@ -12,11 +12,14 @@ export function Formulario({
   aoSalvar,
   aoCancelar,
   textoSalvar = 'Salvar',
+  textoCancelar = 'Cancelar',
   children,
 }: {
   aoSalvar: () => Promise<void>;
   aoCancelar?: () => void;
   textoSalvar?: string;
+  /** Troque quando a própria ação for cancelar algo, para os dois botões não se confundirem. */
+  textoCancelar?: string;
   children: ReactNode;
 }) {
   const [erro, setErro] = useState<{ campo: string; mensagem: string } | null>(null);
@@ -59,7 +62,7 @@ export function Formulario({
       {erro?.campo === '' && <AvisoFixo nivel="erro">{erro.mensagem}</AvisoFixo>}
       <ContextoErros value={erro}>{children}</ContextoErros>
       <div className="acoes">
-        {aoCancelar && <Botao onClick={aoCancelar}>Cancelar</Botao>}
+        {aoCancelar && <Botao onClick={aoCancelar}>{textoCancelar}</Botao>}
         <Botao tipo="principal" enviar disabled={salvando}>
           {salvando ? 'Salvando…' : textoSalvar}
         </Botao>

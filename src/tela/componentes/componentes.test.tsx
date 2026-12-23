@@ -93,6 +93,19 @@ describe('SeletorGrade', () => {
 });
 
 describe('Formulario', () => {
+  it('troca o nome do botão que desiste, sem gravar', async () => {
+    const aoSalvar = vi.fn(async () => undefined);
+    const aoCancelar = vi.fn();
+    render(
+      <Formulario aoSalvar={aoSalvar} aoCancelar={aoCancelar} textoSalvar="Cancelar a venda" textoCancelar="Voltar">
+        {null}
+      </Formulario>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(aoCancelar).toHaveBeenCalledOnce();
+    expect(aoSalvar).not.toHaveBeenCalled();
+  });
+
   it('mostra o erro do processo principal no campo certo e põe o foco nele', async () => {
     ponteFalsa(async () => ({ ok: false, erro: { codigo: 'conflito', mensagem: 'Já existe.', campo: 'nome' } }));
     render(
