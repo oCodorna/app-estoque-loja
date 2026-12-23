@@ -1,0 +1,165 @@
+.rotinas-cartoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.9rem;
+}
+.rotinas-cartao {
+  align-content: start;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.8rem 1rem;
+  background: var(--papel);
+  border: 2px solid var(--linha);
+  border-radius: var(--raio);
+}
+.rotinas-cartao strong {
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
+button.rotinas-cartao {
+  cursor: pointer;
+  border-color: var(--borda);
+}
+button.rotinas-cartao:hover {
+  background: var(--marca-clara);
+}
+.rotinas-cartao[aria-pressed='true'] {
+  border-color: var(--marca);
+  background: var(--marca-clara);
+}
+.rotinas-alerta strong {
+  color: var(--erro);
+}
+.rotinas-atrasado,
+.rotinas-atencao,
+.rotinas-ok {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rotinas-atrasado {
+  background: var(--erro-claro);
+  color: var(--erro);
+}
+.rotinas-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.rotinas-ok {
+  background: var(--sucesso-claro);
+  color: var(--sucesso);
+}
+.rotinas-secao {
+  display: grid;
+  gap: 0.8rem;
+}
+.rotinas-pagamento {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.9rem;
+  align-items: start;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--linha);
+}
+.rotinas-pagamento .botao {
+  justify-self: start;
+  margin-top: 1.75rem;
+}
+.rotinas-telefone {
+  white-space: nowrap;
+}
+.rotinas-contas .tabela-filtros {
+  align-items: end;
+}
+.rotinas-contas .tabela-filtros input[type='search'] {
+  max-width: 19rem;
+}
+.rotinas-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+.rotinas-total {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.rotinas-tabela-campos input.numero {
+  width: 5.5rem;
+}
+/* O título da coluna já diz; o rótulo de cada campo fica para o leitor de tela. */
+.rotinas-tabela-campos .campo label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rotinas-tabela-campos .campo {
+  position: relative;
+}
+.rotinas-leitura {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border: 2px solid var(--marca);
+  border-radius: var(--raio);
+  background: var(--papel);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+.rotinas-leitura strong {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+.rotinas-leitura-erro {
+  border-color: var(--erro);
+  background: var(--erro-claro);
+  color: var(--erro);
+}
+.rotinas-opcoes {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+  padding: 0.9rem 1.2rem;
+  margin: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+.rotinas-opcoes legend {
+  font-weight: 700;
+  padding: 0 0.4rem;
+}
+.rotinas-opcoes label {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+}
+.rotinas-opcoes input[type='radio'] {
+  width: 1.4rem;
+  min-height: 0;
+  height: 1.4rem;
+  flex-shrink: 0;
+  accent-color: var(--marca);
+}
+.rotinas-dados {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1.2rem;
+  margin: 0;
+}
+.rotinas-dados dt {
+  color: var(--texto-fraco);
+}
+.rotinas-dados dd {
+  margin: 0;
+  font-weight: 600;
+}

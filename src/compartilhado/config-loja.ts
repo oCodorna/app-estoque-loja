@@ -17,6 +17,9 @@ export const CONFIG_PADRAO = {
   /** Desconto acima disto pede confirmação. Em centésimos de por cento: 1000 = 10%. */
   'vendas.desconto_maximo_pontos': 1000,
   'crediario.max_parcelas': 6,
+  /** Multa e juros ao mês no fiado atrasado, em centésimos de por cento: 200 = 2%. Zero = não cobra. */
+  'crediario.multa_pontos': 0,
+  'crediario.juros_mes_pontos': 0,
   'condicional.prazo_dias': 3,
 };
 export type ConfigLoja = { [K in keyof typeof CONFIG_PADRAO]: (typeof CONFIG_PADRAO)[K] };

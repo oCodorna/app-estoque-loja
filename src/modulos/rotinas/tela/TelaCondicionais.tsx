@@ -1,0 +1,237 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { formatarDia, somarDias } from '../../../compartilhado/datas';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import {
+  AvisoFixo,
+  Botao,
+  BuscaCliente,
+  BuscaPeca,
+  CampoCaixa,
+  CampoData,
+  CampoNumero,
+  CampoSelecao,
+  CampoTexto,
+  EstadoVazio,
+  Formulario,
+  Pagina,
+  Tabela,
+  useAvisos,
+  type Coluna,
+} from '../../../tela/componentes';
+import { chamar, useConsulta } from '../../../tela/ponte';
+import type { ClienteResumo, Peca } from '../../comum/contrato';
+import type { CondicionalResumo } from '../contrato';
+import { hojeNaTela, novoPedido, plural, Prazo } from './comuns';
+
+export function SituacaoCondicional({ status }: { status: CondicionalResumo['status'] }) {
+  const [classe, texto] = {
+    aberta: ['rotinas-atencao', 'Com o cliente'],
+    encerrada: ['rotinas-ok', 'Encerrada'],
+    cancelada: ['etiqueta', 'Cancelada'],
+  }[status] as [string, string];
+  return <span className={classe}>{texto}</span>;
+}
+
+const COLUNAS: Coluna<CondicionalResumo>[] = [
+  { titulo: 'Nº', ordenarPor: (c) => c.id, conteudo: (c) => c.id },
+  {
+    titulo: 'Cliente',
+    ordenarPor: (c) => c.clienteNome,
+    conteudo: (c) => (
+      <>
+        {c.clienteNome}
+        <div className="secundario rotinas-telefone">{c.telefone}</div>
+      </>
+    ),
+  },
+  {
+    titulo: 'Devolver até',
+    ordenarPor: (c) => c.retornoPrevisto,
+    conteudo: (c) => <Prazo diasAtraso={c.diasAtraso}>{formatarDia(c.retornoPrevisto)}</Prazo>,
+  },
+  { titulo: 'Peças com o cliente', alinhar: 'direita', ordenarPor: (c) => c.pecasPendentes, conteudo: (c) => c.pecasPendentes },
+  {
+    titulo: 'Valor',
+    alinhar: 'direita',
+    ordenarPor: (c) => c.valorPendenteCentavos,
+    conteudo: (c) => formatarDinheiro(c.valorPendenteCentavos),
+  },
+  { titulo: 'Situação', conteudo: (c) => <SituacaoCondicional status={c.status} /> },
+];
+
+export function TelaCondicionais() {
+  const navegar = useNavigate();
+  const [todas, setTodas] = useState(false);
+  const lista = useConsulta('rotinas.condicional.listar', { situacao: todas ? 'todas' : 'abertas' });
+  const atrasadas = lista.dados?.filter((c) => c.diasAtraso > 0).length ?? 0;
+  const nova = (
+    <Botao tipo="principal" onClick={() => void navegar('/rotinas/condicional/nova')}>
+      Nova condicional
+    </Botao>
+  );
+  return (
+    <Pagina titulo="Condicional" descricao="Peças que o cliente levou para provar em casa." acoes={nova}>
+      {lista.erro && <AvisoFixo nivel="erro">{lista.erro}</AvisoFixo>}
+      {atrasadas > 0 && (
+        <AvisoFixo nivel="atencao">
+          {plural(atrasadas, 'condicional passou', 'condicionais passaram')} do prazo. Ligue para o cliente ou combine outro dia.
+        </AvisoFixo>
+      )}
+      <Tabela
+        rotulo="Condicionais"
+        linhas={lista.dados}
+        carregando={lista.carregando}
+        colunas={COLUNAS}
+        chave={(c) => c.id}
+        textoBusca={(c) => `${c.id} ${c.clienteNome} ${c.telefone ?? ''}`}
+        dicaBusca="Buscar cliente ou número"
+        aoAbrir={(c) => void navegar(`/rotinas/condicional/${c.id}`)}
+        extra={<CampoCaixa rotulo="Mostrar as já encerradas" marcado={todas} aoMudar={setTodas} />}
+        vazio={<EstadoVazio titulo="Nenhuma peça em condicional agora.">Toque em “Nova condicional” quando um cliente levar peças para provar.</EstadoVazio>}
+      />
+    </Pagina>
+  );
+}
+
+export function TelaNovaCondicional() {
+  const config = useConsulta('configuracoes.loja.ler');
+  return (
+    <Pagina titulo="Nova condicional" descricao="Escolha o cliente, passe o leitor nas peças e grave.">
+      {config.erro && <AvisoFixo nivel="erro">{config.erro}</AvisoFixo>}
+      {config.dados && <NovaCondicional prazoDias={config.dados['condicional.prazo_dias']} />}
+    </Pagina>
+  );
+}
+
+interface Escolhida {
+  peca: Peca;
+  quantidade: number | null;
+}
+
+function NovaCondicional({ prazoDias }: { prazoDias: number }) {
+  const navegar = useNavigate();
+  const avisos = useAvisos();
+  const vendedores = useConsulta('comum.vendedores.listar');
+  const [pedido] = useState(novoPedido);
+  const [cliente, setCliente] = useState<ClienteResumo | null>(null);
+  const [vendedorId, setVendedorId] = useState<number | null>(null);
+  const [retorno, setRetorno] = useState(() => somarDias(hojeNaTela(), prazoDias));
+  const [observacao, setObservacao] = useState('');
+  const [itens, setItens] = useState<Escolhida[]>([]);
+
+  const incluir = (peca: Peca) => {
+    setItens((lista) =>
+      lista.some((i) => i.peca.variacaoId === peca.variacaoId)
+        ? lista.map((i) => (i.peca.variacaoId === peca.variacaoId ? { peca, quantidade: (i.quantidade ?? 0) + 1 } : i))
+        : [...lista, { peca, quantidade: 1 }],
+    );
+  };
+  const total = itens.reduce((s, i) => s + (i.quantidade ?? 0) * i.peca.precoCentavos, 0);
+  const colunas: Coluna<Escolhida>[] = [
+    { titulo: 'Peça', conteudo: (i) => i.peca.descricao },
+    { titulo: 'Preço', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.peca.precoCentavos) },
+    {
+      titulo: 'Quantidade',
+      conteudo: (i) => (
+        <CampoNumero
+          rotulo={`Quantidade: ${i.peca.descricao}`}
+          valor={i.quantidade}
+          erro={(i.quantidade ?? 0) > i.peca.disponivel ? `Só há ${i.peca.disponivel} na loja` : null}
+          aoMudar={(quantidade) => {
+            setItens((lista) => lista.map((x) => (x === i ? { ...x, quantidade } : x)));
+          }}
+        />
+      ),
+    },
+    {
+      titulo: 'Ações',
+      alinhar: 'direita',
+      conteudo: (i) => (
+        <Botao
+          tipo="discreto"
+          aria-label={`Tirar ${i.peca.descricao}`}
+          onClick={() => {
+            setItens((lista) => lista.filter((x) => x !== i));
+          }}
+        >
+          Tirar
+        </Botao>
+      ),
+    },
+  ];
+  return (
+    <>
+      <div className="cartao">
+        {cliente ? (
+          <div className="rotinas-linha">
+            <span>
+              Cliente: <strong>{cliente.nome}</strong> <span className="secundario">{cliente.telefone}</span>
+            </span>
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setCliente(null);
+              }}
+            >
+              Trocar cliente
+            </Botao>
+            {cliente.dividaCentavos > 0 && (
+              <span className="rotinas-atencao">Deve {formatarDinheiro(cliente.dividaCentavos)} no fiado</span>
+            )}
+          </div>
+        ) : (
+          <BuscaCliente aoEscolher={setCliente} autoFocus />
+        )}
+        <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
+      </div>
+      {itens.length > 0 && (
+        <>
+          <div className="rotinas-tabela-campos">
+            <Tabela rotulo="Peças escolhidas" linhas={itens} colunas={colunas} chave={(i) => i.peca.variacaoId} />
+          </div>
+          <p className="rotinas-total">
+            {plural(
+              itens.reduce((s, i) => s + (i.quantidade ?? 0), 0),
+              'peça',
+              'peças',
+            )}
+            , {formatarDinheiro(total)}
+          </p>
+        </>
+      )}
+      <div className="cartao">
+        <Formulario
+          textoSalvar="Gravar saída"
+          aoCancelar={() => void navegar('/rotinas/condicional')}
+          aoSalvar={async () => {
+            const id = await chamar('rotinas.condicional.criar', {
+              pedido,
+              // Sem cliente, o serviço responde pedindo para escolher.
+              clienteId: cliente?.id ?? (null as unknown as number),
+              vendedorId,
+              retornoPrevisto: retorno,
+              observacao,
+              itens: itens.map((i) => ({ variacaoId: i.peca.variacaoId, quantidade: i.quantidade ?? 0 })),
+            });
+            avisos.sucesso(`Condicional nº ${id} gravada. Agora gere o comprovante para o cliente assinar.`);
+            void navegar(`/rotinas/condicional/${id}`, { replace: true });
+          }}
+        >
+          <div className="campos-lado-a-lado">
+            <CampoData rotulo="Devolver até" nome="retornoPrevisto" valor={retorno} aoMudar={setRetorno} />
+            <CampoSelecao
+              rotulo="Vendedor"
+              nome="vendedorId"
+              vazio="Sem vendedor"
+              opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
+              valor={vendedorId}
+              aoMudar={setVendedorId}
+            />
+          </div>
+          <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+        </Formulario>
+      </div>
+    </>
+  );
+}
