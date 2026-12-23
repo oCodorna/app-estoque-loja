@@ -195,7 +195,8 @@ describe('CampoBusca', () => {
     render(
       <CampoBusca
         rotulo="Peça"
-        buscar={async () => ['Saia P', 'Saia M']}
+        // Só responde ao texto inteiro: digitando devagar, a lista de um pedaço apareceria antes da hora.
+        buscar={async (texto) => (texto === '123456' ? ['Saia P', 'Saia M'] : [])}
         chave={(i) => i}
         mostrar={(i) => i}
         aoEscolher={aoEscolher}

@@ -35,7 +35,7 @@ export interface ContratoEstoque {
   /** Devolve quantas peças mudaram. */
   'estoque.ajustes.registrar': Operacao<NovoAjuste, number>;
   'estoque.ajustes.listar': Operacao<{ de: string; ate: string }, AjusteLinha[]>;
-  'estoque.ajustes.desfazer': Operacao<{ id: number; motivo: string }, null>;
+  'estoque.ajustes.desfazer': Operacao<{ id: number; motivo: string }, { reativados: string[] }>;
 
   'estoque.remarcacao.previa': Operacao<PedidoRemarcacao, LinhaRemarcacao[]>;
   /** Recebe o que a pessoa viu na prévia; se algum preço mudou nesse meio tempo, recusa. Devolve quantos mudaram. */

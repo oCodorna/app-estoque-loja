@@ -14,6 +14,7 @@ import {
   obterBalanco,
   revisarBalanco,
 } from './balanco';
+import { pecaPorCodigo } from '../../comum/principal/servico';
 import { concluirEntrada } from '../../estoque/principal/entradas';
 import { cancelarVenda, obterVenda } from '../../vendas/principal/feitas';
 import { registrarTroca } from '../../vendas/principal/trocas';
@@ -228,6 +229,16 @@ describe('revisão e aplicação', () => {
     movimentar(ctx, { variacaoId: saia, tipo: 'ajuste_saida', quantidade: 1, motivo: 'furto', origem: { tipo: 'ajuste', id: null } });
     expect(() => { aplicarBalanco(ctx, { id, naoContadas: 'zerar', conferencia }); }).toThrow(/Confira as diferenças de novo/);
     expect(disponivel(blusa)).toBe(5);
+  });
+
+  it('N1: peça achada de produto desativado reativa o produto; sem peça achada, ele continua desativado', () => {
+    const [achada, sumida] = [criarPeca(ctx, { nome: 'Vestido' }), criarPeca(ctx, { nome: 'Lenço' })];
+    ctx.banco.executar("UPDATE produtos SET ativo = 0 WHERE nome IN ('Vestido', 'Lenço')");
+    contar(achada);
+    definirQuantidade(ctx, id, sumida, 0);
+    expect(aplicarBalanco(ctx, { id, naoContadas: 'manter', conferencia: revisarBalanco(ctx, id).conferencia })).toEqual({ reativados: ['Vestido'] });
+    expect(pecaPorCodigo(ctx, codigo(achada))).toMatchObject({ variacaoId: achada, disponivel: 1 });
+    expect(pecaPorCodigo(ctx, codigo(sumida))).toBeNull();
   });
 
   it('não termina balanço sem nenhuma contagem', () => {

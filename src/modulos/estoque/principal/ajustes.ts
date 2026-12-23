@@ -1,6 +1,6 @@
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
-import { estornarMovimentacao, movimentar } from '../../../principal/nucleo/estoque';
+import { estornarMovimentacao, movimentar, reativandoPecas } from '../../../principal/nucleo/estoque';
 import { MOTIVOS_SO_SAIDA, type AjusteLinha, type NovoAjuste } from '../contrato';
 import { rotuloMotivo } from './produtos';
 
@@ -42,11 +42,12 @@ export function listarAjustes(ctx: Contexto, de: string, ate: string): AjusteLin
     .map((l) => ({ ...l, motivo: rotuloMotivo(l.motivo), desfeito: l.desfeito === 1 }));
 }
 
-export function desfazerAjuste(ctx: Contexto, id: number, motivo: string): void {
+export function desfazerAjuste(ctx: Contexto, id: number, motivo: string): { reativados: string[] } {
   const ajuste = ctx.banco.um(
     "SELECT 1 FROM movimentacoes WHERE id = ? AND origem_tipo = 'ajuste' AND tipo IN ('ajuste_entrada', 'ajuste_saida')",
     [id],
   );
   if (!ajuste) throw new ErroNegocio('Ajuste não encontrado.', 'nao_encontrado');
-  estornarMovimentacao(ctx, id, motivo);
+  const { reativados } = reativandoPecas(ctx, () => estornarMovimentacao(ctx, id, motivo));
+  return { reativados };
 }

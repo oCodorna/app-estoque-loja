@@ -187,10 +187,7 @@ export const estoque = definirModulo<ContratoEstoque>({
       registrarAjuste,
     ),
     'estoque.ajustes.listar': consulta(z.object({ de: dia, ate: dia }), (ctx, e) => listarAjustes(ctx, e.de, e.ate)),
-    'estoque.ajustes.desfazer': gravacao(z.object({ id, motivo }), (ctx, e) => {
-      desfazerAjuste(ctx, e.id, e.motivo);
-      return null;
-    }),
+    'estoque.ajustes.desfazer': gravacao(z.object({ id, motivo }), (ctx, e) => desfazerAjuste(ctx, e.id, e.motivo)),
 
     'estoque.remarcacao.previa': consulta(remarcacao, previaRemarcacao),
     'estoque.remarcacao.aplicar': gravacao(

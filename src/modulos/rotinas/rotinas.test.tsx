@@ -271,6 +271,17 @@ describe('balanço', () => {
     await waitFor(() => { expect(contada()).toBe(150); });
   });
 
+  it('peça achada de produto desativado: a tela avisa que ele foi reativado', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa' });
+    ctx.banco.executar('UPDATE produtos SET ativo = 0');
+    const id = criarBalanco(ctx, {});
+    contarCodigo(ctx, id, codigo(blusa));
+    abrir(`/rotinas/balanco/${id}/revisao`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Acertar estoque e terminar' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Acertar estoque' }));
+    expect(await screen.findByText(/"Blusa" estava desativado e foi reativado/)).toBeTruthy();
+  });
+
   it('falha ao apagar a contagem de uma peça aparece na tela', async () => {
     const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
     const id = criarBalanco(ctx, {});

@@ -145,6 +145,20 @@ describe('despesas fixas', () => {
     ]);
   });
 
+  it('N3: alterada enquanto parada, volta com os dados novos; o que foi ajustado à mão fica', () => {
+    const id = fixa({ diaVencimento: 5 });
+    const mudar = (valorCentavos: number) => {
+      definirFixaAtiva(ctx, id, false);
+      salvarFixa(ctx, { pedido: pedido(), id, descricao: 'Aluguel novo', valorCentavos, diaVencimento: 10 });
+      definirFixaAtiva(ctx, id, true);
+      return listarContas(ctx, 'abertas').find((c) => c.vencimento.startsWith('2027-01'));
+    };
+    const conta = mudar(200000);
+    expect(conta).toMatchObject({ descricao: 'Aluguel novo', vencimento: '2027-01-10', valorCentavos: 200000 });
+    ctx.banco.executar('UPDATE contas_pagar SET valor_centavos = 150000 WHERE id = ?', [conta?.id ?? 0]);
+    expect(mudar(220000)?.valorCentavos).toBe(150000);
+  });
+
   it('desativar tira a do mês que vem; reativar traz de volta sem criar os meses parados', () => {
     const id = fixa();
     definirFixaAtiva(ctx, id, false);

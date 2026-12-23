@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { avisoReativados } from '../../../compartilhado/texto';
 import { AvisoFixo, Botao, EstadoVazio, Pagina, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { LinhaRevisao } from '../contrato';
@@ -87,8 +88,9 @@ export function TelaRevisao() {
       });
       if (!sim) return;
       try {
-        await chamar('rotinas.balanco.aplicar', { id, naoContadas, conferencia: r.conferencia });
+        const { reativados } = await chamar('rotinas.balanco.aplicar', { id, naoContadas, conferencia: r.conferencia });
         avisos.sucesso('Balanço concluído. O estoque foi acertado.');
+        if (reativados.length > 0) avisos.sucesso(avisoReativados(reativados));
       } finally {
         revisao.recarregar();
       }
