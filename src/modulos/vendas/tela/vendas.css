@@ -1,0 +1,208 @@
+/* Só do módulo Vendas. */
+.vendas-balcao {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1.2rem;
+  align-items: start;
+}
+.vendas-lista {
+  display: grid;
+  gap: 1rem;
+}
+.vendas-busca input {
+  font-size: 1.25rem;
+  min-height: 3.2rem;
+}
+.vendas-resumo {
+  position: sticky;
+  top: 0;
+}
+.vendas-cliente {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+}
+.vendas-cliente .campo-busca {
+  width: 100%;
+}
+.vendas-escolhido {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  width: 100%;
+}
+.vendas-escolhido > div {
+  display: grid;
+}
+.vendas-itens td {
+  vertical-align: top;
+}
+.vendas-item-ultimo {
+  background: var(--marca-clara);
+}
+.vendas-item p {
+  margin: 0;
+}
+.vendas-item-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -0.6rem;
+}
+.vendas-item-acoes .botao {
+  font-size: 0.9rem;
+}
+.vendas-quantidade {
+  display: flex;
+  gap: 0.3rem;
+}
+.vendas-quantidade input.numero {
+  width: 4rem;
+  text-align: center;
+}
+.vendas-quantidade .botao {
+  padding: 0.2rem 0.8rem;
+}
+.vendas-totais {
+  margin: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.vendas-totais > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vendas-totais dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.vendas-totais .botao {
+  margin-left: -0.6rem;
+}
+.vendas-total {
+  font-size: 1.7rem;
+  font-weight: 700;
+  border-top: 2px solid var(--linha);
+  padding-top: 0.4rem;
+}
+.vendas-receber {
+  font-size: 1.25rem;
+  min-height: 3.4rem;
+}
+.vendas-atalhos {
+  font-size: 0.9rem;
+}
+.vendas-feita {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  border: 2px solid var(--sucesso);
+  background: var(--sucesso-claro);
+}
+.vendas-feita-troco {
+  font-size: 1.7rem;
+}
+.vendas-feita .acoes {
+  grid-column: 1 / -1;
+}
+.vendas-placar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+}
+.vendas-placar p {
+  background: var(--fundo);
+  border-radius: var(--raio);
+  padding: 0.5rem 0.9rem;
+}
+.vendas-placar strong {
+  display: block;
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.vendas-placar .vendas-placar-falta {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.vendas-placar .vendas-placar-troco {
+  background: var(--sucesso-claro);
+  color: var(--sucesso);
+}
+.vendas-formas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+.vendas-formas .botao {
+  text-align: left;
+}
+.vendas-formas kbd {
+  font: inherit;
+  font-size: 0.85rem;
+  background: var(--marca-clara);
+  border-radius: 4px;
+  padding: 0 0.4rem;
+}
+.vendas-pagamento {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.8rem;
+  align-items: start;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  padding: 0.6rem 0.9rem 0.8rem;
+  margin: 0;
+}
+.vendas-pagamento legend {
+  font-weight: 700;
+  padding: 0 0.3rem;
+}
+.vendas-pagamento > .botao {
+  justify-self: start;
+  align-self: center;
+}
+.vendas-dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.9rem;
+  margin: 0;
+}
+.vendas-dados dt {
+  color: var(--texto-fraco);
+}
+.vendas-dados dd {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.vendas-diferenca {
+  font-size: 1.6rem;
+}
+.vendas-parcelas {
+  margin: 0;
+}
+.vendas-observacao {
+  white-space: pre-line;
+}
+.vendas-etiqueta-cancelada {
+  background: var(--erro-claro);
+  color: var(--erro);
+}
+.vendas-esquerda {
+  justify-content: flex-start;
+}
+.vendas-volta {
+  min-width: 14rem;
+}
+.vendas-conferencia {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.2rem;
+  align-items: center;
+}
+@media (max-width: 1180px) {
+  .vendas-balcao {
+    grid-template-columns: 1fr;
+  }
+  .vendas-resumo {
+    position: static;
+  }
+}

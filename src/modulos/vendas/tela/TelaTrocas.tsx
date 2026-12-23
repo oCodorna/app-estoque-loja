@@ -1,0 +1,644 @@
+import { useDeferredValue, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { formatarMomento } from '../../../compartilhado/datas';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import {
+  AvisoFixo,
+  Botao,
+  BuscaCliente,
+  CampoCaixa,
+  CampoNumero,
+  CampoSelecao,
+  CampoTexto,
+  Dialogo,
+  EstadoVazio,
+  Formulario,
+  Pagina,
+  Tabela,
+  useAvisos,
+  useConfirmar,
+} from '../../../tela/componentes';
+import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
+import type { ClienteResumo, Peca } from '../../comum/contrato';
+import { precificarTroca, valorDaDevolucao } from '../calculo';
+import { FORMAS_REEMBOLSO, type FormaReembolso, type VendaDetalhe } from '../contrato';
+import { BotoesImprimir, BuscaBalcao, Dados, DialogoAbrirCaixa, DialogoGrade, rotuloForma, SeletorPeriodo, useEnviar, Voltar } from './comum';
+import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
+import { datasDoPeriodo, esquecer, novaChave, periodo, useGuardado, type LinhaPagamento } from './guardado';
+import { COLUNAS_VENDA, ListaDevolucoes, ListaPagamentos } from './TelaVendas';
+
+export function TelaTrocas() {
+  const navegar = useNavigate();
+  const [aba, setAba] = useGuardado<'nova' | 'feitas'>('trocas.aba', 'nova');
+  const [quando, setQuando] = useGuardado('trocas.periodo', periodo('30dias'));
+  const [busca, setBusca] = useGuardado('trocas.busca', '');
+  const texto = useDeferredValue(busca);
+  const datas = datasDoPeriodo(quando);
+  const vendas = useConsulta('vendas.feitas.listar', { ...datas, texto, situacao: 'concluida' });
+  const feitas = useConsulta('vendas.trocas.listar', datas);
+  return (
+    <Pagina titulo="Trocas e devoluções">
+      <div className="pagina-acoes" role="group" aria-label="O que mostrar">
+        <Botao
+          tipo={aba === 'nova' ? 'principal' : 'comum'}
+          aria-pressed={aba === 'nova'}
+          onClick={() => {
+            setAba('nova');
+          }}
+        >
+          Fazer troca ou devolução
+        </Botao>
+        <Botao
+          tipo={aba === 'feitas' ? 'principal' : 'comum'}
+          aria-pressed={aba === 'feitas'}
+          onClick={() => {
+            setAba('feitas');
+          }}
+        >
+          Ver as já feitas
+        </Botao>
+      </div>
+      {aba === 'nova' && <p>Ache a venda em que a peça foi comprada: pelo número do comprovante, pelo cliente ou passando o leitor na peça.</p>}
+      <div className="campos-lado-a-lado">
+        {aba === 'nova' && (
+          <div
+            onKeyDown={(e) => {
+              const unica = vendas.dados?.vendas[0];
+              if (e.key === 'Enter' && !vendas.carregando && vendas.dados?.vendas.length === 1 && unica && busca.trim()) {
+                void navegar(`/vendas/trocas/${unica.id}`);
+              }
+            }}
+          >
+            <CampoTexto rotulo="Buscar a venda" dica="Número, cliente ou peça" valor={busca} aoMudar={setBusca} autoFocus />
+          </div>
+        )}
+        <SeletorPeriodo valor={quando} aoMudar={setQuando} />
+      </div>
+      {(vendas.erro ?? feitas.erro) && <p role="alert">{vendas.erro ?? feitas.erro}</p>}
+      {aba === 'nova' ? (
+        <Tabela
+          rotulo="Vendas"
+          linhas={vendas.dados?.vendas}
+          carregando={vendas.carregando}
+          colunas={COLUNAS_VENDA}
+          chave={(v) => v.id}
+          aoAbrir={(v) => void navegar(`/vendas/trocas/${v.id}`)}
+          vazio={<EstadoVazio titulo="Nenhuma venda encontrada.">Aumente o período ou busque de outro jeito.</EstadoVazio>}
+        />
+      ) : (
+        <ListaDevolucoes devolucoes={feitas.dados ?? []} />
+      )}
+    </Pagina>
+  );
+}
+
+export function TelaTroca() {
+  const vendaId = Number(useParams()['id']);
+  const consulta = useConsulta('vendas.feitas.obter', { vendaId });
+  const v = consulta.dados;
+  const voltar = <Voltar para="/vendas/trocas">Escolher outra venda</Voltar>;
+  if (!v || v.situacao === 'cancelada') {
+    return (
+      <Pagina titulo={`Trocar ou devolver: venda nº ${vendaId}`} acoes={voltar}>
+        <p role="alert">{v ? 'Esta venda foi cancelada. Não há o que trocar.' : (consulta.erro ?? 'Carregando…')}</p>
+      </Pagina>
+    );
+  }
+  return (
+    <Pagina
+      titulo={`Trocar ou devolver: venda nº ${v.id}`}
+      descricao={`${formatarMomento(v.criadoEm)} · ${v.clienteNome ?? 'sem cliente'}`}
+      acoes={voltar}
+    >
+      <FormularioTroca key={v.id} venda={v} aoMudarVenda={consulta.recarregar} />
+    </Pagina>
+  );
+}
+
+const MOTIVOS = ['Não serviu', 'Não gostou', 'Defeito', 'Presente repetido', 'Outro motivo'].map((m) => ({ valor: m, rotulo: m }));
+type Destino = 'credito' | FormaReembolso;
+
+interface TrocaEmAndamento {
+  chave: string;
+  volta: Record<number, number>;
+  defeito: Record<number, boolean>;
+  novas: { peca: Peca; quantidade: number }[];
+  motivo: string | null;
+  manter: boolean;
+  cliente: ClienteResumo | null;
+  destino: Destino | null;
+  pagamentos: LinhaPagamento[];
+}
+
+function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudarVenda: () => void }) {
+  const guardado = `troca.${venda.id}`;
+  const [t, setT] = useGuardado<TrocaEmAndamento>(guardado, {
+    chave: novaChave(),
+    volta: {},
+    defeito: {},
+    novas: [],
+    motivo: null,
+    manter: true,
+    cliente: null,
+    destino: null,
+    pagamentos: [],
+  });
+  const caixa = useConsulta('vendas.caixa.situacao');
+  const [janela, setJanela] = useState<'pagamento' | 'caixa' | { produtoId: number } | null>(null);
+  const avisos = useAvisos();
+  const confirmar = useConfirmar();
+  const enviar = useEnviar();
+  const navegar = useNavigate();
+  const mudar = (mudanca: Partial<TrocaEmAndamento>) => {
+    setT((antes) => ({ ...antes, ...mudanca }));
+  };
+
+  const voltam = venda.itens.flatMap((i) => {
+    const quantidade = Math.min(t.volta[i.id] ?? 0, i.quantidade - i.devolvida);
+    if (quantidade === 0) return [];
+    const valorCentavos = valorDaDevolucao({
+      quantidade: i.quantidade,
+      pagoCentavos: i.pagoCentavos,
+      jaDevolvida: i.devolvida,
+      jaDevolvidoCentavos: i.devolvidoCentavos,
+      devolver: quantidade,
+    });
+    return [{ item: i, produtoId: i.produtoId, quantidade, valorCentavos }];
+  });
+  const precos = precificarTroca(
+    voltam,
+    t.novas.map((n) => ({ produtoId: n.peca.produtoId, quantidade: n.quantidade, precoCentavos: n.peca.precoCentavos })),
+    t.manter,
+  );
+  const totalVolta = voltam.reduce((s, i) => s + i.valorCentavos, 0);
+  const totalNovas = precos.reduce((s, p) => s + p.totalCentavos, 0);
+  const diferenca = totalNovas - totalVolta;
+  const abateFiado = Math.min(Math.max(0, -diferenca), venda.fiadoAbertoCentavos);
+  const sobra = Math.max(0, -diferenca) - abateFiado;
+  const mesmoModelo = t.novas.some((n) => voltam.some((v) => v.produtoId === n.peca.produtoId));
+
+  const somarNova = (peca: Peca) => {
+    setT((a) => ({
+      ...a,
+      novas: a.novas.some((n) => n.peca.variacaoId === peca.variacaoId)
+        ? a.novas.map((n) => (n.peca.variacaoId === peca.variacaoId ? { peca, quantidade: n.quantidade + 1 } : n))
+        : [...a.novas, { peca, quantidade: 1 }],
+    }));
+  };
+  const gravar = async ({ pagamentos, fiado }: Recebimento) => {
+    try {
+      const feita = await enviar((confirmacoes) =>
+        chamar('vendas.trocas.registrar', {
+          chave: t.chave,
+          vendaId: venda.id,
+          itens: voltam.map((v) => ({ vendaItemId: v.item.id, quantidade: v.quantidade, comDefeito: t.defeito[v.item.id] ?? false })),
+          motivo: t.motivo ?? '',
+          novas: t.novas.map((n) => ({ variacaoId: n.peca.variacaoId, quantidade: n.quantidade })),
+          manterValorPago: t.manter,
+          clienteId: venda.clienteId ?? t.cliente?.id ?? null,
+          pagamentos,
+          fiado,
+          destinoSobra: sobra === 0 || !t.destino ? null : t.destino === 'credito' ? { tipo: 'credito' } : { tipo: 'reembolso', forma: t.destino },
+          diferencaCentavos: diferenca,
+          confirmacoes,
+        }),
+      );
+      if (!feita) return;
+      esquecer(guardado);
+      const { devolucaoId, trocoCentavos } = feita.valor;
+      avisos.sucesso(`Troca ou devolução nº ${devolucaoId} gravada.${trocoCentavos > 0 ? ` Troco: ${formatarDinheiro(trocoCentavos)}.` : ''}`);
+      void navegar(`/vendas/trocas/feita/${devolucaoId}`);
+    } catch (erro) {
+      if (erro instanceof ErroOperacao && erro.campo === 'precos') {
+        const atuais = await chamar('vendas.pecas.conferir', { variacaoIds: t.novas.map((n) => n.peca.variacaoId) });
+        setT((a) => ({ ...a, novas: a.novas.map((n) => ({ ...n, peca: atuais.find((p) => p.variacaoId === n.peca.variacaoId) ?? n.peca })) }));
+        aoMudarVenda();
+      }
+      throw erro;
+    }
+  };
+  const concluir = async () => {
+    const problema =
+      voltam.length === 0
+        ? 'Diga quantas peças voltaram.'
+        : !t.motivo
+          ? 'Escolha o motivo.'
+          : sobra > 0 && !t.destino
+            ? 'Escolha como devolver o valor ao cliente.'
+            : sobra > 0 && t.destino === 'credito' && !venda.clienteId && !t.cliente
+              ? 'Escolha o cliente que vai ficar com o crédito.'
+              : null;
+    if (problema) {
+      avisos.erro(problema);
+      return;
+    }
+    if (caixa.dados && !caixa.dados.aberto) {
+      setJanela('caixa');
+      return;
+    }
+    if (diferenca > 0) {
+      try {
+        // Traz o crédito e a dívida de agora, que o recebimento mostra.
+        if (venda.clienteId) {
+          const { id, nome, telefone, dividaCentavos, creditoCentavos } = await chamar('vendas.clientes.obter', { id: venda.clienteId });
+          mudar({ cliente: { id, nome, telefone, dividaCentavos, creditoCentavos } });
+        }
+        setJanela('pagamento');
+      } catch (erro) {
+        avisos.erro(erro);
+      }
+      return;
+    }
+    const sim = await confirmar({
+      titulo: t.novas.length > 0 ? 'Concluir a troca?' : 'Concluir a devolução?',
+      mensagem: (
+        <>
+          {abateFiado > 0 && <p>{formatarDinheiro(abateFiado)} serão abatidos do fiado desta venda.</p>}
+          {sobra > 0 && t.destino && (
+            <p>
+              {t.destino === 'credito'
+                ? `${formatarDinheiro(sobra)} ficam como crédito do cliente.`
+                : `Devolva ${formatarDinheiro(sobra)} em ${rotuloForma(t.destino).toLowerCase()}.`}
+            </p>
+          )}
+          {diferenca === 0 && <p>Não há diferença a pagar.</p>}
+        </>
+      ),
+      confirmar: 'Concluir',
+    });
+    if (!sim) return;
+    try {
+      await gravar({ pagamentos: [], fiado: null });
+    } catch (erro) {
+      avisos.erro(erro);
+    }
+  };
+
+  return (
+    <>
+      <h2>1. Peças que voltaram</h2>
+      <div className="tabela-rolagem">
+        <table className="tabela" aria-label="Peças que voltaram">
+          <thead>
+            <tr>
+              <th scope="col">Peça</th>
+              <th scope="col">Quantas voltaram</th>
+              <th scope="col">Com defeito?</th>
+              <th scope="col" className="direita">
+                Pagou por peça
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {venda.itens.map((i) => {
+              const pode = i.quantidade - i.devolvida;
+              return (
+                <tr key={i.id}>
+                  <td>
+                    {i.descricao}
+                    <div className="secundario">
+                      Comprou {i.quantidade}
+                      {i.devolvida > 0 && `, já devolveu ${i.devolvida}`}
+                    </div>
+                  </td>
+                  <td className="vendas-volta">
+                    <CampoNumero
+                      rotulo={`Quantas "${i.descricao}" voltaram`}
+                      ajuda={pode === 0 ? 'Já foi toda devolvida' : `até ${pode}`}
+                      desativado={pode === 0}
+                      valor={t.volta[i.id] ?? null}
+                      aoMudar={(n) => {
+                        mudar({ volta: { ...t.volta, [i.id]: Math.min(n ?? 0, pode) } });
+                      }}
+                    />
+                  </td>
+                  <td>
+                    <CampoCaixa
+                      rotulo="Com defeito"
+                      desativado={!t.volta[i.id]}
+                      marcado={t.defeito[i.id] ?? false}
+                      aoMudar={(m) => {
+                        mudar({ defeito: { ...t.defeito, [i.id]: m }, ...(m && !t.motivo ? { motivo: 'Defeito' } : {}) });
+                      }}
+                    />
+                  </td>
+                  <td className="direita">{formatarDinheiro(Math.round(i.pagoCentavos / i.quantidade))}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="secundario">Peça com defeito não volta para a venda: sai do estoque como perda.</p>
+      <div className="campos-lado-a-lado">
+        <CampoSelecao
+          rotulo="Motivo"
+          valor={t.motivo}
+          opcoes={MOTIVOS}
+          aoMudar={(motivo) => {
+            mudar({ motivo });
+          }}
+        />
+      </div>
+
+      <h2>2. Peças que o cliente vai levar</h2>
+      <p className="secundario">Se for só devolução, pule esta parte.</p>
+      <BuscaBalcao
+        rotulo="Peça nova"
+        aoEscolherPeca={somarNova}
+        aoEscolherModelo={(produtoId) => {
+          setJanela({ produtoId });
+        }}
+      />
+      {t.novas.length > 0 && (
+        <div className="tabela-rolagem">
+          <table className="tabela" aria-label="Peças novas">
+            <tbody>
+              {t.novas.map((n, i) => (
+                <tr key={n.peca.variacaoId}>
+                  <td>
+                    {n.quantidade} x {n.peca.descricao}
+                    <div className="secundario">
+                      {(precos[i]?.mantidas ?? 0) > 0 ? 'Mesmo modelo: mantém o valor pago' : `${formatarDinheiro(n.peca.precoCentavos)} cada`}
+                      {n.quantidade > n.peca.disponivel && ` · só tem ${Math.max(0, n.peca.disponivel)} no estoque`}
+                    </div>
+                  </td>
+                  <td className="direita">{formatarDinheiro(precos[i]?.totalCentavos ?? 0)}</td>
+                  <td className="direita">
+                    <Botao
+                      tipo="discreto"
+                      aria-label={`Tirar ${n.peca.descricao}`}
+                      onClick={() => {
+                        mudar({ novas: t.novas.filter((o) => o !== n) });
+                      }}
+                    >
+                      Tirar
+                    </Botao>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {mesmoModelo && (
+        <CampoCaixa
+          rotulo="Outro tamanho ou cor do mesmo modelo sai pelo valor que o cliente pagou"
+          marcado={t.manter}
+          aoMudar={(manter) => {
+            mudar({ manter });
+          }}
+        />
+      )}
+
+      <h2>3. Acerto</h2>
+      <div className="cartao">
+        <Dados
+          itens={[
+            ['Valor do que voltou', formatarDinheiro(totalVolta)],
+            ['Valor das peças novas', formatarDinheiro(totalNovas)],
+            [
+              diferenca > 0 ? 'Cliente paga' : 'Volta para o cliente',
+              <strong key="d" className="vendas-diferenca">
+                {formatarDinheiro(Math.abs(diferenca))}
+              </strong>,
+            ],
+          ]}
+        />
+        {abateFiado > 0 && (
+          <p>
+            O cliente ainda deve {formatarDinheiro(venda.fiadoAbertoCentavos)} desta venda. {formatarDinheiro(abateFiado)} vão ser
+            abatidos dessa dívida.
+          </p>
+        )}
+        {sobra > 0 && (
+          <CampoSelecao
+            rotulo={`Como devolver ${formatarDinheiro(sobra)}?`}
+            valor={t.destino}
+            opcoes={[
+              { valor: 'credito' as Destino, rotulo: 'Crédito para usar na loja' },
+              ...FORMAS_REEMBOLSO.map((f) => ({
+                valor: f as Destino,
+                rotulo: f === 'dinheiro' ? 'Dinheiro de volta' : f === 'pix' ? 'Pix' : `Estorno no ${rotuloForma(f).toLowerCase()} (na maquininha)`,
+              })),
+            ]}
+            aoMudar={(destino) => {
+              mudar({ destino });
+            }}
+          />
+        )}
+        {sobra > 0 && t.destino === 'credito' && !venda.clienteId && (
+          <EscolhaCliente
+            cliente={t.cliente}
+            aoMudar={(cliente) => {
+              mudar({ cliente });
+            }}
+          />
+        )}
+        <div className="acoes">
+          <Botao tipo="principal" onClick={() => void concluir()}>
+            {diferenca > 0 ? 'Receber a diferença' : t.novas.length > 0 ? 'Concluir troca' : 'Concluir devolução'}
+          </Botao>
+        </div>
+      </div>
+
+      {janela === 'pagamento' && (
+        <DialogoPagamento
+          titulo="Receber a diferença"
+          totalCentavos={diferenca}
+          cliente={t.cliente}
+          aoEscolherCliente={(cliente) => {
+            mudar({ cliente });
+          }}
+          linhas={t.pagamentos}
+          aoMudar={(pagamentos) => {
+            mudar({ pagamentos });
+          }}
+          aoFechar={() => {
+            setJanela(null);
+          }}
+          aoConcluir={gravar}
+        />
+      )}
+      {janela === 'caixa' && (
+        <DialogoAbrirCaixa
+          sugestaoCentavos={caixa.dados?.sugestaoTrocoCentavos ?? null}
+          aoFechar={() => {
+            setJanela(null);
+          }}
+          aoAbrir={() => {
+            caixa.recarregar();
+            setJanela(null);
+          }}
+        />
+      )}
+      {janela !== null && typeof janela === 'object' && (
+        <DialogoGrade
+          produtoId={janela.produtoId}
+          quantidades={new Map(t.novas.map((n) => [n.peca.variacaoId, n.quantidade]))}
+          textoSalvar="Colocar na troca"
+          aoFechar={() => {
+            setJanela(null);
+          }}
+          aoSalvar={(pecas, quantidades) => {
+            const doModelo = new Set(pecas.map((p) => p.variacaoId));
+            mudar({
+              novas: [
+                ...t.novas.filter((n) => !doModelo.has(n.peca.variacaoId)),
+                ...pecas.flatMap((peca) => {
+                  const quantidade = quantidades.get(peca.variacaoId) ?? 0;
+                  return quantidade > 0 ? [{ peca, quantidade }] : [];
+                }),
+              ],
+            });
+            setJanela(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function EscolhaCliente({ cliente, aoMudar }: { cliente: ClienteResumo | null; aoMudar: (c: ClienteResumo | null) => void }) {
+  if (!cliente) return <BuscaCliente rotulo="Cliente que fica com o crédito" aoEscolher={aoMudar} />;
+  return (
+    <p>
+      Crédito para <strong>{cliente.nome}</strong>{' '}
+      <Botao
+        tipo="discreto"
+        onClick={() => {
+          aoMudar(null);
+        }}
+      >
+        Trocar
+      </Botao>
+    </p>
+  );
+}
+
+export function TelaTrocaFeita() {
+  const devolucaoId = Number(useParams()['id']);
+  const consulta = useConsulta('vendas.trocas.obter', { devolucaoId });
+  const [cancelando, setCancelando] = useState(false);
+  const d = consulta.dados;
+  const voltar = <Voltar para="/vendas/trocas">Ver trocas e devoluções</Voltar>;
+  if (!d) {
+    return (
+      <Pagina titulo={`Troca ou devolução nº ${devolucaoId}`} acoes={voltar}>
+        <p role={consulta.erro ? 'alert' : undefined}>{consulta.erro ?? 'Carregando…'}</p>
+      </Pagina>
+    );
+  }
+  const nome = d.vendaNova ? 'Troca' : 'Devolução';
+  const destinos: [string, string][] = [
+    ['Usado nas peças novas', d.abatidoVendaCentavos],
+    ['Abatido do fiado', d.abatidoFiadoCentavos],
+    ['Crédito na loja', d.creditoCentavos],
+    [`Devolvido em ${rotuloForma(d.reembolsoForma ?? 'dinheiro').toLowerCase()}`, d.reembolsadoCentavos],
+  ].flatMap(([rotulo, valor]) => (Number(valor) > 0 ? [[String(rotulo), formatarDinheiro(Number(valor))] as [string, string]] : []));
+  return (
+    <Pagina titulo={`${nome} nº ${d.id}`} descricao={formatarMomento(d.criadoEm)} acoes={voltar}>
+      {d.situacao === 'cancelada' && (
+        <AvisoFixo nivel="erro">
+          {nome} cancelada em {formatarMomento(d.canceladaEm ?? '')}. Motivo: {d.motivoCancelamento}
+        </AvisoFixo>
+      )}
+      <div className="pagina-acoes">
+        <BotoesImprimir documento={{ tipo: 'troca', id: d.id }} />
+        {d.vendaId !== null && <Voltar para={`/vendas/feitas/${d.vendaId}`}>Ver a venda original</Voltar>}
+        {d.situacao === 'concluida' && (
+          <Botao
+            tipo="perigo"
+            onClick={() => {
+              setCancelando(true);
+            }}
+          >
+            Cancelar {nome.toLowerCase()}
+          </Botao>
+        )}
+      </div>
+      <div className="cartao">
+        <Dados
+          itens={[
+            ['Cliente', d.clienteNome ?? 'Não informado'],
+            ['Motivo', d.motivo],
+            ['Valor do que voltou', <strong key="t">{formatarDinheiro(d.totalCentavos)}</strong>],
+            ...destinos,
+          ]}
+        />
+      </div>
+      <h2>Peças que voltaram</h2>
+      <Tabela
+        rotulo="Peças que voltaram"
+        linhas={d.itens.map((i, n) => ({ ...i, n }))}
+        chave={(i) => i.n}
+        colunas={[
+          {
+            titulo: 'Peça',
+            conteudo: (i) => (
+              <>
+                {i.descricao} {i.comDefeito && <span className="etiqueta">Com defeito</span>}
+              </>
+            ),
+          },
+          { titulo: 'Quantidade', alinhar: 'direita', conteudo: (i) => i.quantidade },
+          { titulo: 'Valor', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.totalCentavos) },
+        ]}
+      />
+      {d.vendaNova && (
+        <>
+          <h2>Peças novas (venda nº {d.vendaNova.id})</h2>
+          <Tabela
+            rotulo="Peças novas"
+            linhas={d.vendaNova.itens}
+            chave={(i) => i.id}
+            colunas={[
+              { titulo: 'Peça', conteudo: (i) => i.descricao },
+              { titulo: 'Quantidade', alinhar: 'direita', conteudo: (i) => i.quantidade },
+              { titulo: 'Valor', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.pagoCentavos) },
+            ]}
+          />
+          <ListaPagamentos venda={d.vendaNova} />
+        </>
+      )}
+      {cancelando && (
+        <CancelarTroca
+          id={d.id}
+          nome={nome}
+          temPecaNova={d.vendaNova !== null}
+          aoFechar={() => {
+            setCancelando(false);
+          }}
+          aoCancelar={() => {
+            setCancelando(false);
+            consulta.recarregar();
+          }}
+        />
+      )}
+    </Pagina>
+  );
+}
+
+function CancelarTroca(p: { id: number; nome: string; temPecaNova: boolean; aoFechar: () => void; aoCancelar: () => void }) {
+  const [motivo, setMotivo] = useState('');
+  const avisos = useAvisos();
+  return (
+    <Dialogo titulo={`Cancelar a ${p.nome.toLowerCase()} nº ${p.id}?`} aoFechar={p.aoFechar}>
+      <Formulario
+        textoSalvar={`Cancelar a ${p.nome.toLowerCase()}`}
+        aoCancelar={p.aoFechar}
+        aoSalvar={async () => {
+          await chamar('vendas.trocas.cancelar', { devolucaoId: p.id, motivo });
+          avisos.sucesso(`${p.nome} nº ${p.id} cancelada.`);
+          p.aoCancelar();
+        }}
+      >
+        <p>
+          As peças devolvidas voltam para o cliente{p.temPecaNova && ' e as peças novas voltam para a loja'}. O dinheiro, o crédito e
+          o fiado voltam a ser como antes. Não dá para desfazer.
+        </p>
+        <CampoTexto rotulo="Motivo" nome="motivo" valor={motivo} aoMudar={setMotivo} />
+      </Formulario>
+    </Dialogo>
+  );
+}
