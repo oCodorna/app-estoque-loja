@@ -101,7 +101,9 @@ export function DialogoPagamento({
     if (falta < 0) {
       return `Os pagamentos passam ${formatarDinheiro(-falta)} do total. Se for o dinheiro que o cliente deu, digite em "Cliente entregou".`;
     }
-    if (troco < 0) return 'O dinheiro entregue é menor que o valor em dinheiro.';
+    if (troco < 0) {
+      return 'O dinheiro entregue é menor que o valor em dinheiro. Se o resto vai ser pago de outro jeito, diminua o "Valor a pagar em dinheiro" e escolha a outra forma.';
+    }
     if (linhas.some((l) => (l.forma === 'credito' || l.forma === 'crediario') && !l.parcelas)) return 'Informe o número de parcelas.';
     return null;
   };
