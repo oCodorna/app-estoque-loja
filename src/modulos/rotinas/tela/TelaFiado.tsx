@@ -14,6 +14,7 @@ import {
   Dialogo,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
   Tabela,
   useAvisos,
@@ -24,15 +25,25 @@ import type { ClienteResumo } from '../../comum/contrato';
 import type { Devedor } from '../contrato';
 import { Cartao, hojeNaTela, novoPedido, plural, Prazo } from './comuns';
 
+const iniciais = (nome: string) => {
+  const partes = nome.trim().split(/\s+/);
+  return `${partes[0]?.charAt(0) ?? ''}${partes.length > 1 ? (partes.at(-1)?.charAt(0) ?? '') : ''}`.toUpperCase();
+};
+
 const COLUNAS: Coluna<Devedor>[] = [
   {
     titulo: 'Cliente',
     ordenarPor: (d) => d.nome,
     conteudo: (d) => (
-      <>
-        {d.nome}
-        <div className="secundario rotinas-telefone">{d.telefone}</div>
-      </>
+      <span className="rotinas-cliente">
+        <span className="rotinas-iniciais" aria-hidden="true">
+          {iniciais(d.nome)}
+        </span>
+        <span>
+          <b>{d.nome}</b>
+          <span className="secundario rotinas-telefone">{d.telefone}</span>
+        </span>
+      </span>
     ),
   },
   {
@@ -46,7 +57,7 @@ const COLUNAS: Coluna<Devedor>[] = [
     titulo: 'Deve no total',
     alinhar: 'direita',
     ordenarPor: (d) => d.abertoCentavos,
-    conteudo: (d) => (d.abertoCentavos > 0 ? formatarDinheiro(d.abertoCentavos) : <span className="rotinas-ok">Quitado</span>),
+    conteudo: (d) => (d.abertoCentavos > 0 ? <b className="rotinas-deve">{formatarDinheiro(d.abertoCentavos)}</b> : <span className="rotinas-ok">Quitado</span>),
   },
   {
     titulo: 'Próximo vencimento',
@@ -65,6 +76,8 @@ export function TelaFiado() {
   const todos = lista.dados ?? [];
   const atrasados = todos.filter((d) => d.atrasadoCentavos > 0);
   const devendo = todos.filter((d) => d.abertoCentavos > 0);
+  const totalAberto = devendo.reduce((s, d) => s + d.abertoCentavos, 0);
+  const totalAtrasado = atrasados.reduce((s, d) => s + d.atrasadoCentavos, 0);
   const fechar = () => {
     setDialogo(null);
   };
@@ -79,14 +92,14 @@ export function TelaFiado() {
               setDialogo('encargos');
             }}
           >
-            Multa e juros
+            <Icone nome="porcento" /> Multa e juros
           </Botao>
           <Botao
             onClick={() => {
               setDialogo('divida');
             }}
           >
-            Lançar dívida do caderno
+            <Icone nome="fiado" /> Lançar dívida do caderno
           </Botao>
         </>
       }
@@ -95,7 +108,7 @@ export function TelaFiado() {
       <div className="rotinas-cartoes">
         <Cartao
           rotulo="Todos que devem"
-          valor={formatarDinheiro(devendo.reduce((s, d) => s + d.abertoCentavos, 0))}
+          valor={formatarDinheiro(totalAberto)}
           detalhe={plural(devendo.length, 'cliente', 'clientes')}
           escolhido={!soAtrasados}
           aoEscolher={() => {
@@ -105,13 +118,27 @@ export function TelaFiado() {
         <Cartao
           rotulo="Atrasado"
           alerta={atrasados.length > 0}
-          valor={formatarDinheiro(atrasados.reduce((s, d) => s + d.atrasadoCentavos, 0))}
+          valor={formatarDinheiro(totalAtrasado)}
           detalhe={plural(atrasados.length, 'cliente', 'clientes')}
           escolhido={soAtrasados}
           aoEscolher={() => {
             setSoAtrasados(true);
           }}
         />
+        {totalAberto > 0 && (
+          <div className="rotinas-proporcao">
+            <p>
+              <b>{Math.round((totalAtrasado / totalAberto) * 100)}%</b> do que falta receber já venceu
+            </p>
+            <span aria-hidden="true">
+              <i style={{ width: `${Math.min(1, totalAtrasado / totalAberto) * 100}%` }} />
+            </span>
+            <p className="rotinas-proporcao-legenda">
+              <span>Atrasado</span>
+              <span>Em dia: {formatarDinheiro(Math.max(0, totalAberto - totalAtrasado))}</span>
+            </p>
+          </div>
+        )}
       </div>
       <Tabela
         rotulo="Clientes no fiado"

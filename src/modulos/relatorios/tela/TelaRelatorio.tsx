@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { AvisoFixo, Botao, EstadoVazio, Pagina, Tabela, useAvisos, type Coluna } from '../../../tela/componentes';
+import { AvisoFixo, Botao, Dica, EstadoVazio, Icone, Pagina, Tabela, useAvisos, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import { RELATORIOS, definicao, type Filtros, type IdRelatorio, type Linha, type NumeroResumo, type Relatorio } from '../contrato';
 import { eNumero, formatarValorDe, textoPeriodo } from '../formatar';
@@ -77,10 +77,11 @@ export function Numeros({ numeros }: { numeros: readonly NumeroResumo[] }) {
   return (
     <ul className="relatorios-numeros">
       {numeros.map((n) => (
-        <li key={n.rotulo} className="cartao">
-          <span>{n.rotulo}</span>
-          <strong className={Number(n.valor) < 0 ? 'relatorios-negativo' : ''}>{formatarValorDe(n.tipo, n.valor)}</strong>
-          <small>{n.significado}</small>
+        <li key={n.rotulo}>
+          <span>
+            {n.rotulo} <Dica sobre={n.rotulo}>{n.significado}</Dica>
+          </span>
+          <strong className={Number(n.valor) < 0 ? 'numero-grande relatorios-negativo' : 'numero-grande'}>{formatarValorDe(n.tipo, n.valor)}</strong>
         </li>
       ))}
     </ul>
@@ -91,7 +92,7 @@ function Significados({ r }: { r: Relatorio }) {
   const colunas = r.colunas.filter((c) => c.significado);
   if (colunas.length === 0) return null;
   return (
-    <details className="relatorios-significados" open>
+    <details className="relatorios-significados">
       <summary>O que significa cada coluna</summary>
       <dl>
         {colunas.map((c) => (
@@ -177,10 +178,10 @@ function Exportar({ id, filtros, vazio }: { id: IdRelatorio; filtros: Filtros; v
         </span>
       )}
       <Botao disabled={vazio || ocupado} onClick={() => void salvar('excel')}>
-        {ocupado ? 'Salvando…' : 'Salvar em Excel'}
+        <Icone nome="planilha" /> {ocupado ? 'Salvando…' : 'Salvar em Excel'}
       </Botao>
       <Botao disabled={vazio || ocupado} onClick={() => void salvar('pdf')}>
-        Salvar em PDF
+        <Icone nome="recibo" /> Salvar em PDF
       </Botao>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -11,9 +11,11 @@ import {
   Dialogo,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
   Tabela,
   useAvisos,
+  type NomeIcone,
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { CaixaDetalhe, FormaDoCaixa } from '../contrato';
@@ -35,7 +37,21 @@ export function TelaCaixa() {
     <Pagina
       titulo="Caixa do dia"
       descricao={caixa ? `Aberto em ${formatarMomento(caixa.abertoEm)}` : undefined}
-      acoes={<Voltar para="/vendas/caixa/anteriores">Ver caixas anteriores</Voltar>}
+      acoes={
+        <>
+          <Voltar para="/vendas/caixa/anteriores">Ver caixas anteriores</Voltar>
+          {caixa && (
+            <Botao
+              tipo="principal"
+              onClick={() => {
+                setJanela('fechar');
+              }}
+            >
+              Fechar o caixa
+            </Botao>
+          )}
+        </>
+      }
     >
       {situacao.erro && <p role="alert">{situacao.erro}</p>}
       {situacao.dados && !caixa && (
@@ -62,31 +78,23 @@ export function TelaCaixa() {
               Este caixa é do dia {formatarDia(caixa.abertoEm)} e ficou aberto. Conte o dinheiro, feche este caixa e abra o de hoje.
             </AvisoFixo>
           )}
-          <div className="pagina-acoes">
+          <Gaveta caixa={caixa}>
             <Botao
               onClick={() => {
                 setJanela('sangria');
               }}
             >
-              Sangria (tirar dinheiro)
+              <Icone nome="saiu" /> Sangria (tirar dinheiro)
             </Botao>
             <Botao
               onClick={() => {
                 setJanela('suprimento');
               }}
             >
-              Suprimento (pôr dinheiro)
+              <Icone nome="entrou" /> Suprimento (pôr dinheiro)
             </Botao>
-            <Botao
-              tipo="principal"
-              onClick={() => {
-                setJanela('fechar');
-              }}
-            >
-              Fechar o caixa
-            </Botao>
-          </div>
-          <ResumoCaixa caixa={caixa} />
+          </Gaveta>
+          <Movimento caixa={caixa} />
         </>
       )}
       {janela === 'abrir' && (
@@ -113,6 +121,46 @@ export function TelaCaixa() {
         <DialogoFechar caixa={caixa} aoFechar={fechar} aoConcluir={() => void navegar(`/vendas/caixa/${caixa.id}`)} />
       )}
     </Pagina>
+  );
+}
+
+const ICONE_FORMA: Partial<Record<FormaPagamento, NomeIcone>> = { dinheiro: 'dinheiro', pix: 'pix', debito: 'cartao', credito: 'cartao', transferencia: 'banco', boleto: 'codigo' };
+
+/** Caixa aberto: o dinheiro que tem de estar na gaveta é o assunto; as outras formas e o dia ficam ao lado. */
+function Gaveta({ caixa, children }: { caixa: CaixaDetalhe; children: ReactNode }) {
+  const dinheiro = caixa.formas.find((f) => f.forma === 'dinheiro')?.esperadoCentavos ?? 0;
+  const maior = Math.max(1, ...caixa.formas.map((f) => f.esperadoCentavos));
+  return (
+    <div className="cartao vendas-gaveta">
+      <section>
+        <h2>Dinheiro na gaveta</h2>
+        <strong className="numero-grande">{formatarDinheiro(dinheiro)}</strong>
+        <p className="secundario">Com o troco inicial de {formatarDinheiro(caixa.trocoInicialCentavos)}</p>
+        <div className="vendas-gaveta-acoes">{children}</div>
+      </section>
+      <section>
+        <h2>Quanto deve haver em cada forma</h2>
+        <ul className="vendas-gaveta-formas">
+          {caixa.formas.map((f) => (
+            <li key={f.forma}>
+              <Icone nome={ICONE_FORMA[f.forma] ?? 'moedas'} />
+              <span>{rotuloForma(f.forma)}</span>
+              <i aria-hidden="true">
+                <i style={{ width: `${(Math.max(0, f.esperadoCentavos) / maior) * 100}%` }} />
+              </i>
+              <b>{formatarDinheiro(f.esperadoCentavos)}</b>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <Dados
+        itens={[
+          ['Vendas feitas', caixa.vendas],
+          ['Vendido no fiado', formatarDinheiro(caixa.fiadoCentavos)],
+          ['Pago com crédito da loja', formatarDinheiro(caixa.creditoLojaCentavos)],
+        ]}
+      />
+    </div>
   );
 }
 
@@ -153,6 +201,18 @@ function ResumoCaixa({ caixa }: { caixa: CaixaDetalhe }) {
             : []),
         ]}
       />
+      <Movimento caixa={caixa} />
+    </>
+  );
+}
+
+/** "10:42" no próprio dia do caixa; com a data quando é de outro dia. */
+const hora = (momento: string, caixa: CaixaDetalhe) =>
+  momento.slice(0, 10) === caixa.abertoEm.slice(0, 10) ? momento.slice(11, 16) : formatarMomento(momento);
+
+function Movimento({ caixa }: { caixa: CaixaDetalhe }) {
+  return (
+    <>
       <h2>Movimento</h2>
       <Tabela
         rotulo="Movimento do caixa"
@@ -161,11 +221,17 @@ function ResumoCaixa({ caixa }: { caixa: CaixaDetalhe }) {
         textoBusca={(l) => `${l.descricao} ${TIPOS_LANCAMENTO[l.tipo]} ${rotuloForma(l.forma)}`}
         vazio={<EstadoVazio titulo="Nenhum movimento ainda." />}
         colunas={[
-          { titulo: 'Hora', conteudo: (l) => formatarMomento(l.criadoEm) },
-          { titulo: 'O que foi', conteudo: (l) => TIPOS_LANCAMENTO[l.tipo] },
+          { titulo: 'Hora', conteudo: (l) => hora(l.criadoEm, caixa) },
+          { titulo: 'O que foi', 
+            conteudo: (l) => (
+              <span className={l.valorCentavos < 0 ? 'vendas-movimento vendas-movimento-saiu' : 'vendas-movimento'}>
+                <Icone nome={l.valorCentavos < 0 ? 'saiu' : 'entrou'} tamanho={16} /> {TIPOS_LANCAMENTO[l.tipo]}
+              </span>
+            ),
+          },
           { titulo: 'Detalhe', conteudo: (l) => l.descricao },
           { titulo: 'Forma', conteudo: (l) => rotuloForma(l.forma) },
-          { titulo: 'Valor', alinhar: 'direita', conteudo: (l) => formatarDinheiro(l.valorCentavos) },
+          { titulo: 'Valor', alinhar: 'direita', conteudo: (l) => <b>{formatarDinheiro(l.valorCentavos)}</b> },
         ]}
       />
     </>

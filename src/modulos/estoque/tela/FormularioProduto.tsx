@@ -7,11 +7,16 @@ import {
   CampoTexto,
   CampoTextoLongo,
   Formulario,
+  Icone,
+  Miniatura,
+  PrecoEtiqueta,
+  Regua,
   SeletorGrade,
   chaveGrade,
   useAvisos,
   type ValoresGrade,
 } from '../../../tela/componentes';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { chamar, ErroOperacao } from '../../../tela/ponte';
 import { formatarPontosInteiros, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
 import type { Opcoes, ProdutoCompleto, VariacaoParaSalvar } from '../contrato';
@@ -170,7 +175,9 @@ export function FormularioProduto({
     }
   };
 
+  const categoria = opcoes.categorias.find((c) => c.id === campos.categoriaId)?.nome ?? null;
   return (
+    <div className="estoque-cadastro">
     <Formulario aoSalvar={salvar} aoCancelar={aoCancelar} textoSalvar="Salvar produto">
       <Grupo titulo="Produto">
         <div className="campos-lado-a-lado">
@@ -293,7 +300,7 @@ export function FormularioProduto({
                 setCriando('tamanho');
               }}
             >
-              Outro tamanho
+              <Icone nome="mais" tamanho={18} /> Outro tamanho
             </Botao>
           </div>
         </div>
@@ -309,7 +316,7 @@ export function FormularioProduto({
                 setCriando('cor');
               }}
             >
-              Outra cor
+              <Icone nome="mais" tamanho={18} /> Outra cor
             </Botao>
           </div>
         </div>
@@ -472,5 +479,59 @@ export function FormularioProduto({
         />
       )}
     </Formulario>
+      <EtiquetaDaPeca
+        nome={campos.nome}
+        referencia={campos.referencia}
+        categoria={categoria}
+        foto={fotoAtual}
+        preco={promocional ?? preco}
+        antigo={promocional === null ? null : preco}
+        cores={grade.cores.length ? cores : []}
+        tamanhos={tamanhos.map((t) => ({ nome: t.nome, quantidade: celulas.filter((c) => c.tamanho.id === t.id).length }))}
+        total={celulas.length}
+      />
+    </div>
+  );
+}
+
+/** A peça tomando forma ao lado do formulário, como a etiqueta que vai pendurada nela. Só mostra o que foi preenchido. */
+function EtiquetaDaPeca({
+  nome,
+  referencia,
+  categoria,
+  foto,
+  preco,
+  antigo,
+  cores,
+  tamanhos,
+  total,
+}: {
+  nome: string;
+  referencia: string;
+  categoria: string | null;
+  foto: string | null;
+  preco: number | null;
+  antigo: number | null;
+  cores: readonly { id: number; nome: string; hex: string | null }[];
+  tamanhos: { nome: string; quantidade: number }[];
+  total: number;
+}) {
+  return (
+    <aside className="estoque-previa" aria-label="Como a peça vai ficar">
+      <svg className="estoque-previa-fio" width="60" height="56" viewBox="0 0 60 56" aria-hidden="true">
+        <path className="fio" d="M30 54C22 40 12 22 22 10S44 4 40 16 34 40 30 54" />
+      </svg>
+      <div className="estoque-previa-pecas">
+        {(cores.length > 0 && !foto ? cores.slice(0, 3) : [null]).map((c) => (
+          <Miniatura key={c?.id ?? 0} nome={nome} categoria={categoria} foto={foto} corHex={c?.hex} lado={cores.length > 1 && !foto ? 84 : 132} />
+        ))}
+      </div>
+      <p className="estoque-previa-nome">{nome.trim() || 'Nome da peça'}</p>
+      <p className="secundario">{[referencia.trim(), categoria].filter(Boolean).join(', ') || 'Sem categoria'}</p>
+      {cores.length > 0 && <p>{cores.map((c) => c.nome).join(', ')}</p>}
+      <Regua tamanhos={tamanhos} rotulo="Cores em cada tamanho" />
+      <p className="secundario">{total === 1 ? 'Uma peça só, sem grade' : `${total} combinações de cor e tamanho`}</p>
+      <PrecoEtiqueta antigoCentavos={antigo}>{preco === null ? 'Sem preço' : formatarDinheiro(preco)}</PrecoEtiqueta>
+    </aside>
   );
 }
