@@ -8,6 +8,8 @@ import { criarAplicacao, type Aplicacao } from './aplicacao';
 import { relogioReal } from './nucleo/contexto';
 import { criarPlataformaElectron } from './plataforma-electron';
 
+/** Igual ao appId do instalador (empacotamento/electron-builder.config.cjs): junta janela e atalho na barra do Windows. */
+const ID_NO_WINDOWS = 'br.com.estoquedaloja';
 const INTERVALO_BACKUP_MS = 30 * 60 * 1000;
 const LIMITE_BACKUP_AO_FECHAR_MS = 90 * 1000;
 
@@ -161,6 +163,7 @@ async function iniciar(): Promise<void> {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  app.setAppUserModelId(ID_NO_WINDOWS);
   app.on('second-instance', () => {
     if (janela?.isMinimized()) janela.restore();
     janela?.focus();
