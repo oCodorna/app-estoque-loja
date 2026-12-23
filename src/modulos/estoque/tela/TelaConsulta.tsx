@@ -77,7 +77,7 @@ export function TelaPeca() {
 const POR_VEZ = 100;
 const comSinal = (n: number) => (n > 0 ? `+${n}` : String(n));
 
-const COLUNAS_HISTORICO: Coluna<LinhaHistorico>[] = [
+const colunasHistorico = (abrirEntrada: (id: number) => void): Coluna<LinhaHistorico>[] => [
   { titulo: 'Quando', conteudo: (l) => formatarMomento(l.criadoEm) },
   { titulo: 'Peça', conteudo: (l) => l.variacao },
   {
@@ -85,6 +85,17 @@ const COLUNAS_HISTORICO: Coluna<LinhaHistorico>[] = [
     conteudo: (l) => (
       <>
         {rotuloMovimentacao(l.tipo)} {l.estornada && <span className="etiqueta">Desfeito depois</span>}
+        {l.origemTipo === 'entrada' && l.origemId !== null && (
+          <Botao
+            tipo="discreto"
+            aria-label={`Ver a entrada nº ${l.origemId}`}
+            onClick={() => {
+              abrirEntrada(l.origemId ?? 0);
+            }}
+          >
+            Ver
+          </Botao>
+        )}
         <br />
         <span className="secundario">
           {l.origem}
@@ -182,12 +193,9 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
         rotulo="Histórico"
         linhas={linhas}
         carregando={historico.carregando}
-        colunas={COLUNAS_HISTORICO}
+        colunas={colunasHistorico((id) => void navegar(`/estoque/entradas/${id}`))}
         chave={(l) => l.id}
         vazio={<EstadoVazio titulo="Nada aconteceu com esta peça ainda." />}
-        aoAbrir={(l) => {
-          if (l.origemTipo === 'entrada' && l.origemId !== null) void navegar(`/estoque/entradas/${l.origemId}`);
-        }}
       />
       {linhas && historico.dados && historico.dados.total > linhas.length && (
         <Botao

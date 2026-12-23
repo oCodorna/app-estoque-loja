@@ -13,7 +13,7 @@ import {
   type ValoresGrade,
 } from '../../../tela/componentes';
 import { chamar, ErroOperacao } from '../../../tela/ponte';
-import { formatarPontos, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
+import { formatarPontosInteiros, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
 import type { Opcoes, ProdutoCompleto, VariacaoParaSalvar } from '../contrato';
 import { CampoPorcentagem, DialogoNome, Grupo, paraEscolher, SelecaoComNovo } from './comum';
 import { reduzirFoto } from './foto';
@@ -236,8 +236,9 @@ export function FormularioProduto({
       <Grupo titulo="Preço">
         <div className="campos-lado-a-lado">
           <CampoDinheiro
-            rotulo="Custo (quanto você paga)"
+            rotulo="Custo"
             nome="custoCentavos"
+            ajuda="Quanto você paga por uma peça."
             valor={custo}
             aoMudar={(v) => {
               setCusto(v);
@@ -262,14 +263,14 @@ export function FormularioProduto({
               setLucroFixo(null);
               setPreco(v);
             }}
-            ajuda={margem === null ? undefined : `Da venda, ${formatarPontos(margem)} é lucro.`}
+            ajuda={margem === null ? undefined : `Da venda, ${formatarPontosInteiros(margem)} é lucro.`}
           />
           <CampoDinheiro
-            rotulo="Preço de promoção (se tiver)"
+            rotulo="Preço de promoção"
             nome="precoPromocionalCentavos"
             valor={promocional}
             aoMudar={setPromocional}
-            ajuda="Vale no lugar do preço de venda até você apagar."
+            ajuda="Se tiver. Vale no lugar do preço de venda até você apagar."
           />
         </div>
         {editando && produto.custosDiferentes && (
@@ -337,15 +338,17 @@ export function FormularioProduto({
             />
           </>
         )}
-        <CampoNumero
-          rotulo="Estoque mínimo de cada tamanho e cor"
-          nome="estoqueMinimo"
-          valor={campos.estoqueMinimo}
-          aoMudar={(v) => {
-            mudar('estoqueMinimo', v ?? 0);
-          }}
-          ajuda="O programa avisa quando tiver menos que isso. Zero: não avisa."
-        />
+        <div className="estoque-curto">
+          <CampoNumero
+            rotulo="Estoque mínimo de cada tamanho e cor"
+            nome="estoqueMinimo"
+            valor={campos.estoqueMinimo}
+            aoMudar={(v) => {
+              mudar('estoqueMinimo', v ?? 0);
+            }}
+            ajuda="O programa avisa quando tiver menos que isso. Zero: não avisa."
+          />
+        </div>
         <details
           className="estoque-detalhes"
           open={detalhesAbertos}

@@ -68,7 +68,7 @@ try {
   await foto('produtos');
   await botao('Novo produto').click();
   await pagina.getByLabel('Nome', { exact: true }).fill('Blusa de tricô');
-  await pagina.getByLabel('Custo (quanto você paga)').fill('45');
+  await pagina.getByLabel('Custo', { exact: true }).fill('45');
   await pagina.getByLabel('Lucro sobre o custo').fill('120');
   for (const opcao of ['P', 'M', 'G', 'Preto', 'Bege']) await pagina.getByLabel(opcao, { exact: true }).check();
   const [seletor] = await Promise.all([pagina.waitForEvent('filechooser'), botao('Escolher foto').click()]);
@@ -84,7 +84,7 @@ try {
   await pagina.keyboard.type('6');
   await pagina.getByLabel('Bege, tamanho G').fill('3');
   await pagina.getByLabel('Número da nota (se tiver)').fill('7788');
-  await pagina.getByLabel('Procurar produto').fill('calça');
+  await pagina.getByLabel('Procurar produto').fill('calça reta');
   await pagina.getByRole('option', { name: /Calça jeans reta/ }).waitFor();
   await foto('entrada-busca');
   await pagina.keyboard.press('Enter');
@@ -147,7 +147,7 @@ try {
 
   await menu('Remarcar preços');
   await pagina.getByLabel('Quanto', { exact: true }).fill('30');
-  await pagina.getByLabel('Categoria').selectOption({ label: 'Vestidos' });
+  await pagina.getByLabel('Categoria', { exact: true }).selectOption({ label: 'Vestidos' });
   await botao('Marcar todos da lista (2)').click();
   await fotoInteira('remarcar');
   await botao('Ver como fica').click();

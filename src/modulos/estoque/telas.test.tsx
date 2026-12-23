@@ -70,7 +70,7 @@ it('cadastra produto com grade, calculando o preço pelo lucro, e segue para a e
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
-  await u.type(screen.getByLabelText('Custo (quanto você paga)'), '20');
+  await u.type(screen.getByLabelText('Custo'), '20');
   await u.type(screen.getByLabelText('Lucro sobre o custo'), '150');
   expect(screen.getByLabelText('Preço de venda')).toHaveProperty('value', '50,00');
   expect(screen.getByText('Da venda, 60% é lucro.')).toBeTruthy();

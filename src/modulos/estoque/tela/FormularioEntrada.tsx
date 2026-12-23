@@ -22,7 +22,7 @@ import {
 } from '../../../tela/componentes';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
-import { formatarPontos, margemSobreVenda } from '../calculos';
+import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
 import type { EntradaCompleta, EntradaParaSalvar, ParcelaCompra, ProdutoCompleto, ProdutoLinha } from '../contrato';
 import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto } from './comum';
 import { FormularioProduto } from './FormularioProduto';
@@ -520,7 +520,7 @@ function BlocoProduto({ bloco, aoMudar, aoTirar }: { bloco: Bloco; aoMudar: (par
       />
       <p className={margem !== null && margem <= 0 ? 'estoque-erro' : 'secundario'}>
         Vende por {formatarDinheiro(preco)}.{' '}
-        {margem !== null && (margem > 0 ? `Da venda, ${formatarPontos(margem)} é lucro.` : 'Com este custo não sobra lucro: reveja o preço.')}
+        {margem !== null && (margem > 0 ? `Da venda, ${formatarPontosInteiros(margem)} é lucro.` : 'Com este custo não sobra lucro: reveja o preço.')}
       </p>
     </div>
   );

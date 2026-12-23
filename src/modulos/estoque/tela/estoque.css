@@ -121,8 +121,11 @@
 .estoque-bloco-topo h2 {
   align-self: center;
 }
-.estoque-bloco-topo .campo {
+.estoque-bloco-topo > .campo {
   width: 11rem;
+}
+.estoque-curto {
+  max-width: 24rem;
 }
 .estoque-saldo button {
   font: inherit;

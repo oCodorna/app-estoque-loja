@@ -19,6 +19,9 @@ export function formatarPontos(pontos: number): string {
   return `${(pontos / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 }
 
+/** Para frase, onde a casa decimal só atrapalha: 5455 → "55%" */
+export const formatarPontosInteiros = (pontos: number) => formatarPontos(Math.round(pontos / 100) * 100);
+
 /** "33,5" → 3350. null = não deu para entender. */
 export function lerPontos(texto: string): number | null {
   const partes = /^(-?)(\d{1,6})(?:[.,](\d{1,2}))?%?$/.exec(texto.replace(/\s/g, ''));
