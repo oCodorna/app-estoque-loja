@@ -41,7 +41,7 @@
   inset: 100% 0 auto;
   height: 7px;
   margin-top: -0.5px;
-  background: conic-gradient(from 135deg at top, var(--papel) 90deg, transparent 0) 50% 0 / 14px 100%;
+  background: conic-gradient(from -45deg at bottom, var(--papel) 90deg, transparent 0) 50% 0 / 14px 100%;
 }
 .vendas-cliente {
   display: grid;
@@ -539,8 +539,13 @@
 }
 @media (max-width: 1180px) {
   .vendas-balcao {
-    grid-template-columns: minmax(0, 1fr) 19rem;
-    gap: 1.1rem;
+    grid-template-columns: minmax(0, 1fr) 18.5rem;
+    gap: 1rem;
+  }
+  .vendas-item-foto,
+  .vendas-itens .vendas-item tr:first-child td:first-child {
+    width: 4.9rem;
+    padding-inline: 0.8rem 0.2rem;
   }
   .vendas-gaveta {
     grid-template-columns: 1fr 1fr;

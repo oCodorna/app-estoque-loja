@@ -196,9 +196,15 @@ const ICONE_ALERTA: Record<TipoAlerta, NomeIcone> = {
   pecas_paradas: 'parada',
 };
 
-/** O que é para resolver vem primeiro; o que é para olhar, depois. */
+/** Resolver, olhar e, no fim, a cópia de segurança que só pede atenção: essa já está sempre no pé do menu. */
+const pesoDoAlerta = (a: Alerta) => (a.nivel === 'erro' ? 0 : a.tipo === 'backup' ? 2 : 1);
+const ALERTAS_ABERTOS = 4;
+
+/** Os quatro mais importantes ficam à vista; o resto abre num clique, para o quadro caber na primeira tela. */
 function Alertas({ alertas }: { alertas: Alerta[] }) {
-  const emOrdem = [...alertas].sort((a, b) => Number(b.nivel === 'erro') - Number(a.nivel === 'erro'));
+  const emOrdem = [...alertas].sort((a, b) => pesoDoAlerta(a) - pesoDoAlerta(b));
+  // Esconder um só não poupa nada.
+  const corte = emOrdem.length > ALERTAS_ABERTOS + 1 ? ALERTAS_ABERTOS : emOrdem.length;
   return (
     <section className="cartao relatorios-alertas">
       <h2>
@@ -209,25 +215,41 @@ function Alertas({ alertas }: { alertas: Alerta[] }) {
           <Icone nome="feito" /> Tudo em dia. Nenhum aviso agora.
         </p>
       ) : (
-        <ul>
-          {emOrdem.map((a) => (
-            <li key={a.tipo}>
-              <Link className={`relatorios-alerta relatorios-alerta-${a.nivel}`} to={a.destino} title={a.detalhe}>
-                <span className="relatorios-alerta-marca">
-                  <Icone nome={ICONE_ALERTA[a.tipo]} />
-                  <span className="so-leitor">{a.nivel === 'erro' ? 'Resolver' : 'Olhar'}</span>
-                </span>
-                <span>
-                  <b>{a.titulo}</b>
-                  <span>{a.detalhe}</span>
-                </span>
-                <Icone nome="direita" tamanho={18} />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <>
+          <LinhasDeAlerta alertas={emOrdem.slice(0, corte)} />
+          {corte < emOrdem.length && (
+            <details className="relatorios-mais-alertas">
+              <summary>
+                <Icone nome="baixo" tamanho={18} /> Mais {emOrdem.length - corte} avisos
+              </summary>
+              <LinhasDeAlerta alertas={emOrdem.slice(corte)} />
+            </details>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+function LinhasDeAlerta({ alertas }: { alertas: Alerta[] }) {
+  return (
+    <ul>
+      {alertas.map((a) => (
+        <li key={a.tipo}>
+          <Link className={`relatorios-alerta relatorios-alerta-${a.nivel}`} to={a.destino}>
+            <span className="relatorios-alerta-marca">
+              <Icone nome={ICONE_ALERTA[a.tipo]} />
+              <span className="so-leitor">{a.nivel === 'erro' ? 'Resolver' : 'Olhar'}</span>
+            </span>
+            <span>
+              <b>{a.titulo}</b>
+              <span>{a.detalhe}</span>
+            </span>
+            <Icone nome="direita" tamanho={18} />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

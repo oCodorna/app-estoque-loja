@@ -353,12 +353,15 @@
 }
 .estoque-aconteceu {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0 0.5rem;
 }
 .estoque-aconteceu b {
   font-weight: 600;
+}
+.estoque-aconteceu b,
+.estoque-aconteceu .etiqueta {
+  white-space: nowrap;
 }
 .estoque-aconteceu .botao {
   order: 1;

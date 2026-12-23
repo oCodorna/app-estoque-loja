@@ -326,7 +326,7 @@
   grid-template-columns: auto 1fr;
   gap: 0.1rem 0.8rem;
   align-content: start;
-  padding: 0.7rem 0.9rem;
+  padding: 0.55rem 0.9rem 0.6rem;
   color: var(--texto);
   text-decoration: none;
   transition: background-color var(--rapido);
@@ -410,6 +410,26 @@
 .relatorios-alerta-atencao .relatorios-alerta-marca {
   background: var(--atencao-clara);
   color: var(--atencao);
+}
+.relatorios-mais-alertas summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 0.6rem;
+  border-radius: var(--raio);
+  color: var(--marca);
+  font-weight: 600;
+}
+.relatorios-mais-alertas summary:hover {
+  background: var(--papel-baixo);
+}
+.relatorios-mais-alertas summary .icone {
+  margin-inline: 0.5rem;
+  transition: transform var(--rapido);
+}
+.relatorios-mais-alertas[open] summary .icone {
+  transform: rotate(180deg);
 }
 .relatorios-tudo-em-dia {
   display: flex;
@@ -678,8 +698,21 @@
   font: 700 1.0625rem var(--letra-titulo);
 }
 @media (max-width: 1180px) {
-  .relatorios-topo,
-  .relatorios-meio {
-    grid-template-columns: 1fr;
+  .relatorios-topo {
+    grid-template-columns: 21rem 1fr;
+    column-gap: 1.4rem;
+  }
+  .relatorios-hoje {
+    padding: 1rem 1rem 1rem 4.2rem;
+  }
+  .relatorios-hoje strong {
+    font-size: 2.9rem;
+  }
+  .relatorios-mes .numero-grande {
+    font-size: 1.6rem;
+  }
+  .relatorios-mes > div,
+  .relatorios-mes > div:nth-child(odd) {
+    padding-block: 0.6rem;
   }
 }

@@ -267,7 +267,10 @@ async function lojaEmUso() {
   const avisos = await pagina.locator('.relatorios-alerta').evaluateAll((links) => links.map((a) => [a.querySelector('b')?.textContent, a.getAttribute('href')]));
   for (const [nome] of avisos) {
     await menu('Início');
-    await pagina.locator('.relatorios-alerta', { hasText: nome }).first().click();
+    const aviso = pagina.locator('.relatorios-alerta', { hasText: nome }).first();
+    await aviso.waitFor({ state: 'attached' });
+    if (!(await aviso.isVisible())) await pagina.locator('.relatorios-mais-alertas summary').click();
+    await aviso.click();
     await pagina.getByRole('table').first().waitFor();
     await foto(`aviso-${nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-')}`);
   }

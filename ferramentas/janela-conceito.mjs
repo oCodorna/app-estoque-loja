@@ -1,6 +1,6 @@
 // node ferramentas/janela-conceito.mjs [01 02 ...|movimento] — imagens das telas do conceito visual, na janela de verdade, com
 // a loja inventada. Sem nada, faz todas. Saem em .cache/conceito. Antes: npm run build e npm run dados:ficticios.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
@@ -176,7 +176,11 @@ try {
     await pagina.waitForFunction(() => innerWidth < 1100);
     for (const [e, n] of [['#/', 'inicio'], ['#/vendas/nova', 'vender'], ['#/vendas/caixa', 'caixa'], ['#/estoque/produtos', 'produtos']]) {
       await ir(e);
-      await foto(`extra-125-${n}`);
+      await pagina.waitForTimeout(400);
+      // A foto do Playwright corta a janela com zoom; a do próprio Electron, não.
+      const png = await programa.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
+      writeFileSync(join(saida, `extra-125-${n}.png`), Buffer.from(png, 'base64'));
+      console.log(`extra-125-${n}`);
     }
   }
   if (filme) {

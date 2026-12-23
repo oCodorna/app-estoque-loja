@@ -90,7 +90,8 @@ const colunasHistorico = (abrir: (endereco: string) => void): Coluna<LinhaHistor
     conteudo: (l) => (
       <span className="estoque-aconteceu">
         <Icone nome={l.deltaDisponivel < 0 ? 'saiu' : 'entrou'} tamanho={16} className={l.deltaDisponivel < 0 ? 'estoque-saiu' : 'estoque-entrou'} />
-        <b>{rotuloMovimentacao(l.tipo)}</b> {l.estornada && <span className="etiqueta">Desfeito depois</span>}
+        {/* "Venda nº 330" já diz que foi venda. */}
+        <b>{l.origem.startsWith(rotuloMovimentacao(l.tipo)) ? l.origem : rotuloMovimentacao(l.tipo)}</b> {l.estornada && <span className="etiqueta">Desfeito depois</span>}
         {l.origemId !== null && ORIGENS[l.origemTipo] && (
           <Botao
             tipo="discreto"
@@ -103,7 +104,7 @@ const colunasHistorico = (abrir: (endereco: string) => void): Coluna<LinhaHistor
           </Botao>
         )}
         <span className="secundario">
-          {l.origem}
+          {!l.origem.startsWith(rotuloMovimentacao(l.tipo)) && l.origem}
           {!l.origem.startsWith(l.motivo) && ` · ${l.motivo}`}
           {l.observacao && ` · ${l.observacao}`}
         </span>

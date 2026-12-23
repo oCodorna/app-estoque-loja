@@ -26,6 +26,7 @@
   --tecido-trama: rgb(255 255 255 / 0.045);
   --sobre-tecido: #ffffff;
   --sobre-tecido-fraco: #c3d3e6;
+  --menu-aqui: #ffffff;
   /* Linha de costura */
   --costura: #e09f3e;
   --costura-no-papel: #c07c17;
@@ -91,6 +92,7 @@
   --tecido-trama: rgb(255 255 255 / 0.03);
   --sobre-tecido: #f4f1eb;
   --sobre-tecido-fraco: #aebfd4;
+  --menu-aqui: #2f4d75;
   --costura: #dc9c3f;
   --costura-no-papel: #e4a94f;
   --etiqueta: #e9dfca;

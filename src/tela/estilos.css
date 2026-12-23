@@ -89,7 +89,7 @@ small {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: none;
+  scrollbar-color: var(--sobre-tecido-fraco) transparent;
   padding: 0 1.1rem 0.5rem 0.75rem;
 }
 .menu ul {
@@ -129,7 +129,7 @@ small {
 }
 .menu-item.active,
 .menu-item-aqui {
-  background: var(--papel);
+  background: var(--menu-aqui);
   color: var(--marca-escura);
   font-weight: 650;
 }
@@ -1000,7 +1000,7 @@ summary {
 }
 @media (max-width: 1180px) {
   :root {
-    --largura-menu: 214px;
+    --largura-menu: 226px;
     --margem: 20px;
   }
 }
