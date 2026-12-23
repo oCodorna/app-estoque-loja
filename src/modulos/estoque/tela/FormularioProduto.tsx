@@ -315,7 +315,10 @@ export function FormularioProduto({
         </div>
         {cores.length * tamanhos.length > 1 && (
           <>
-            <p>Desmarque o que não existe:</p>
+            <p>
+              <b>Peças que existem</b>
+            </p>
+            <p>Deixe marcado só o que existe. Aqui não se diz quantas: a quantidade vem depois, em Entrada de mercadoria.</p>
             <SeletorGrade
               rotulo="Peças que existem"
               modo="marcar"

@@ -255,3 +255,21 @@ it('sugere a quantidade em estoque do produto; abre o PDF ou salva onde a pessoa
   await rm(r?.caminho ?? '');
   expect(await gerarEtiquetas(op, pedido({ itens, destino: 'salvar' }))).toBeNull();
 });
+
+it('sugere a loja toda na quantidade em estoque, com filtro de categoria e marca', () => {
+  const calca = criarPeca(ctx, { nome: 'Calça', saldo: 3 });
+  const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 2 });
+  criarPeca(ctx, { nome: 'Sem estoque' });
+  const parada = criarPeca(ctx, { nome: 'Desativada', saldo: 1 });
+  ctx.banco.executar('UPDATE produtos SET ativo = 0 WHERE id = (SELECT produto_id FROM variacoes WHERE id = ?)', [parada]);
+  const categoriaId = ctx.banco.executar("INSERT INTO categorias (nome, criado_em) VALUES ('Calças', '2026-01-02 10:00:00')").id;
+  const marcaId = ctx.banco.executar("INSERT INTO marcas (nome, criado_em) VALUES ('Boa', '2026-01-02 10:00:00')").id;
+  ctx.banco.executar("UPDATE produtos SET categoria_id = ? WHERE nome = 'Calça'", [categoriaId]);
+  ctx.banco.executar("UPDATE produtos SET marca_id = ? WHERE nome = 'Blusa'", [marcaId]);
+  const pedir = (todas: { categoriaId?: number | null; marcaId?: number | null }) =>
+    sugerirEtiquetas(ctx, { todas }).map((i) => [i.peca.variacaoId, i.quantidade]);
+  expect(pedir({})).toEqual([[blusa, 2], [calca, 3]]);
+  expect(pedir({ categoriaId, marcaId: null })).toEqual([[calca, 3]]);
+  expect(pedir({ marcaId })).toEqual([[blusa, 2]]);
+  expect(pedir({ categoriaId, marcaId })).toEqual([]);
+});

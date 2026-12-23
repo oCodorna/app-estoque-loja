@@ -19,6 +19,8 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Custo da peça**: vale o da última compra. Alternativa: custo médio.
 - **Comprovante**: cupom de 80 mm ou folha A4, sempre com "não é documento fiscal". Alternativa: cupom de 58 mm.
 - **Etiquetas**: três tipos de rolo (40x25, 50x30 e 33x22 mm) e três de folha A4 (65, 33 e 21 por folha). **Falta saber qual etiqueta e qual impressora a loja usa.**
+- **Texto da etiqueta**: tamanho e preço nunca são cortados. Se cor, tamanho e preço não cabem numa linha, o preço vai para a linha de baixo e as barras ficam um pouco mais baixas. Só o nome da cor pode sair com reticências.
+- **Etiquetar a loja toda**: "Trazer peças com estoque" põe uma etiqueta para cada peça na loja, com filtro de categoria e marca. Acima de 3.000, saem em partes. O programa não guarda quais peças já foram etiquetadas, então não há esse filtro.
 
 ## 2. Dinheiro e caixa
 - **Venda cancelada**: o dinheiro volta na mesma forma em que foi pago. No cartão, o estorno na maquininha é feito por você. Alternativa: escolher a forma na hora.
