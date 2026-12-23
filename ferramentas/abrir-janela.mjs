@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import caminhoElectron from 'electron';
+import { irPeloMenu, telasDoMenu } from './menu.mjs';
 import { abrirTelaVirtual } from './xvfb.mjs';
 
 const conferir = (condicao, texto) => {
@@ -53,16 +54,16 @@ try {
 
   conferir((await digitarData(pagina)) === '2026-12-23', 'campo de data em dia/mês/ano com o sistema em inglês');
 
-  const links = await pagina.getByRole('navigation').getByRole('link').all();
-  for (const [i, link] of links.entries()) {
-    await link.click();
+  const links = await telasDoMenu(pagina);
+  for (const [i, nome] of links.entries()) {
+    await irPeloMenu(pagina, nome);
     const titulo = (await pagina.locator('h1').innerText()).trim();
-    if (/problema|não encontrada/.test(titulo)) throw new Error(`Tela quebrada: ${await link.innerText()}`);
+    if (/problema|não encontrada/.test(titulo)) throw new Error(`Tela quebrada: ${nome}`);
     await pagina.screenshot({ path: join(imagens, `${String(i).padStart(2, '0')}-${titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-')}.png`) });
   }
   conferir(links.length > 0, `${links.length} telas do menu abriram`);
 
-  await pagina.getByRole('link', { name: 'Marcas' }).click();
+  await irPeloMenu(pagina, 'Marcas');
   await pagina.getByRole('button', { name: 'Nova marca' }).click();
   await pagina.keyboard.type('Marca de Teste');
   await pagina.screenshot({ path: join(imagens, 'dialogo.png') });
@@ -77,12 +78,12 @@ try {
   conferir((await pagina.getByRole('dialog').count()) === 0, 'nome repetido foi recusado em português e Esc fechou');
 
   // Restaurar pela tela: a cópia feita ao abrir é de antes da marca, então ela tem que sumir.
-  await pagina.getByRole('link', { name: 'Cópias de segurança' }).click();
+  await irPeloMenu(pagina, 'Cópias de segurança');
   await pagina.getByRole('button', { name: /^Restaurar cópia de/ }).last().click();
   await pagina.screenshot({ path: join(imagens, 'restaurar.png') });
   await pagina.getByRole('button', { name: 'Restaurar cópia', exact: true }).click();
   await pagina.getByText('Guardada antes de restaurar').waitFor();
-  await pagina.getByRole('link', { name: 'Marcas' }).click();
+  await irPeloMenu(pagina, 'Marcas');
   await pagina.getByText('Nenhuma marca cadastrada.').waitFor();
   conferir(true, 'restaurou uma cópia pela tela, guardando antes o estado atual');
   conferir(erros.length === 0, `nenhum erro na tela ${erros.join(' | ')}`);

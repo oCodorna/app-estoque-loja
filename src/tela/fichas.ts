@@ -10,6 +10,8 @@ import { chamar } from './ponte';
 const fichas = new Map<number, ProdutoCompleto>();
 const ouvintes = new Set<() => void>();
 const espera: number[] = [];
+/** Na fila ou a caminho: duas partes da mesma linha pedem uma vez só. */
+const pedidos = new Set<number>();
 let ocupados = 0;
 const AO_MESMO_TEMPO = 3;
 
@@ -28,6 +30,7 @@ function andar(): void {
       )
       .finally(() => {
         ocupados -= 1;
+        pedidos.delete(id);
         andar();
       });
   }
@@ -35,7 +38,8 @@ function andar(): void {
 
 export function useFicha(id: number, visivel = true): ProdutoCompleto | undefined {
   useEffect(() => {
-    if (!visivel || espera.includes(id)) return;
+    if (!visivel || pedidos.has(id)) return;
+    pedidos.add(id);
     espera.push(id);
     andar();
   }, [id, visivel]);

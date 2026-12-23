@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import caminhoElectron from 'electron';
+import { irPeloMenu, telasDoMenu } from './menu.mjs';
 import { abrirTelaVirtual } from './xvfb.mjs';
 
 const modo = process.argv[2] === 'ficticio' ? 'ficticio' : 'vazio';
@@ -67,7 +68,7 @@ const foto = async (nome, inteira = false) => {
   await pagina.screenshot({ path: join(saida, `${arquivo}.png`) });
   if (inteira) await tamanho(ALTURA);
 };
-const menu = (nome) => pagina.getByRole('navigation').getByRole('link', { name: nome, exact: true }).click();
+const menu = (nome) => irPeloMenu(pagina, nome);
 const botao = (nome) => pagina.getByRole('button', { name: nome, exact: true });
 const campo = (nome) => pagina.getByLabel(nome, { exact: true });
 const janela = () => pagina.getByRole('dialog').last();
@@ -271,7 +272,7 @@ async function lojaEmUso() {
     await foto(`aviso-${nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\W+/g, '-')}`);
   }
   conferir(avisos.length > 2, `${avisos.length} avisos levam à tela com a lista: ${avisos.map((a) => a.join(' ')).join('; ')}`);
-  const links = await pagina.getByRole('navigation').getByRole('link').allInnerTexts();
+  const links = await telasDoMenu(pagina);
   for (const nome of links) {
     await menu(nome);
     await pagina.waitForTimeout(400);
