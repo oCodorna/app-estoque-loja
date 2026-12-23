@@ -1,0 +1,213 @@
+.estoque-filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.8rem;
+  align-items: end;
+}
+.estoque-filtros .estoque-filtro-texto {
+  grid-column: span 2;
+}
+.estoque-filtros .campo-caixa {
+  min-height: 2.6rem;
+}
+.estoque-com-novo {
+  display: flex;
+  gap: 0.5rem;
+}
+.estoque-com-novo .botao {
+  flex-shrink: 0;
+  padding: 0.4rem 0.8rem;
+}
+.estoque-grupo {
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+  padding: 1rem 1.2rem 1.2rem;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.estoque-grupo:focus {
+  outline: 3px solid var(--erro);
+}
+.estoque-grupo > legend {
+  font-weight: 700;
+  font-size: 1.1rem;
+  padding: 0 0.4rem;
+}
+.dialogo .estoque-grupo {
+  padding: 0.8rem 1rem 1rem;
+}
+.estoque-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.estoque-opcao {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 2px solid var(--borda);
+  border-radius: 999px;
+  padding: 0.25rem 0.9rem 0.25rem 0.6rem;
+  cursor: pointer;
+}
+.estoque-opcao:has(input:checked) {
+  border-color: var(--marca);
+  background: var(--marca-clara);
+  font-weight: 600;
+}
+.estoque-opcao:focus-within {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.estoque-opcao .amostra-cor {
+  margin-right: 0;
+}
+.estoque-foto {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.estoque-foto img,
+.estoque-foto-vazia {
+  width: 9rem;
+  height: 9rem;
+  object-fit: cover;
+  border-radius: var(--raio);
+  border: 1px solid var(--linha);
+}
+.estoque-foto-vazia {
+  display: grid;
+  place-items: center;
+  color: var(--texto-fraco);
+  background: var(--fundo);
+}
+.estoque-detalhes summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.4rem 0;
+}
+/* Rótulo do campo dentro da tabela: a coluna já diz o nome; fica só para leitor de tela. */
+.estoque-sem-rotulo label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.estoque-sem-rotulo td {
+  vertical-align: middle;
+}
+.estoque-sem-rotulo tbody tr:last-child th {
+  border-bottom: 0;
+}
+.estoque-pilha {
+  display: grid;
+  gap: 0.9rem;
+}
+.estoque-coluna-numero {
+  width: 7rem;
+}
+.estoque-totais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 2rem;
+}
+.estoque-totais b {
+  font-size: 1.25rem;
+}
+.estoque-bloco-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.8rem 1.5rem;
+}
+.estoque-bloco-topo h2 {
+  align-self: center;
+}
+.estoque-bloco-topo > .campo {
+  width: 11rem;
+}
+.estoque-escolhida {
+  align-items: center;
+}
+.estoque-curto {
+  max-width: 24rem;
+}
+.estoque-saldo button {
+  font: inherit;
+  color: inherit;
+  min-width: 3.5rem;
+  min-height: 2.6rem;
+  border: 2px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+  cursor: pointer;
+}
+.estoque-saldo button[aria-pressed='true'] {
+  border-color: var(--marca);
+  background: var(--marca-clara);
+}
+.estoque-saldo .estoque-zerado {
+  color: var(--texto-fraco);
+  background: var(--fundo);
+}
+.estoque-saldo .estoque-baixo {
+  border-color: #b98300;
+  background: var(--atencao-clara);
+}
+.estoque-ficha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  align-items: flex-start;
+}
+.estoque-ficha > div {
+  flex: 1 1 20rem;
+}
+.estoque-posicoes {
+  display: grid;
+  gap: 3px;
+  width: max-content;
+}
+.estoque-posicoes button {
+  font: inherit;
+  font-size: 0.75rem;
+  width: 2.4rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: 3px;
+  background: var(--papel);
+  color: inherit;
+  cursor: pointer;
+}
+.estoque-posicoes .estoque-usada {
+  background: #d3d8de;
+  color: var(--texto-fraco);
+}
+.estoque-posicoes .estoque-inicio {
+  background: var(--marca);
+  color: #fff;
+  font-weight: 700;
+}
+.estoque-erro {
+  color: var(--erro);
+  font-weight: 600;
+}
+.estoque-atencao {
+  color: var(--atencao);
+}
+.estoque-desfeito {
+  color: var(--texto-fraco);
+  text-decoration: line-through;
+}
+.estoque-passos {
+  margin: 0;
+  padding-left: 1.4rem;
+  display: grid;
+  gap: 0.4rem;
+}

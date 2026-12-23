@@ -25,6 +25,11 @@ export function Formulario({
 
   useEffect(() => {
     if (!erro) return;
+    if (erro.campo === '') {
+      // Em formulário comprido a mensagem do alto ficaria fora da vista. (Ambiente de teste não tem scrollIntoView.)
+      (formulario.current as Partial<HTMLFormElement> | null)?.scrollIntoView?.({ block: 'start' });
+      return;
+    }
     const campos = formulario.current?.querySelectorAll<HTMLElement>('[name]') ?? [];
     [...campos].find((c) => c.getAttribute('name') === erro.campo)?.focus();
   }, [erro]);

@@ -18,10 +18,12 @@ import type { ItemCadastro, ListaCadastro } from '../contrato';
 const TEXTOS = {
   categorias: { titulo: 'Categorias', um: 'categoria', nova: 'Nova categoria', exemplo: 'Ex.: Camisetas, Calças, Vestidos' },
   marcas: { titulo: 'Marcas', um: 'marca', nova: 'Nova marca', exemplo: 'Ex.: Hering, Malwee' },
+  colecoes: { titulo: 'Coleções', um: 'coleção', nova: 'Nova coleção', exemplo: 'Ex.: Verão 2027, Dia das Mães' },
 } as const;
 
 export const TelaCategorias = () => <TelaItens lista="categorias" />;
 export const TelaMarcas = () => <TelaItens lista="marcas" />;
+export const TelaColecoes = () => <TelaItens lista="colecoes" />;
 
 function TelaItens({ lista }: { lista: ListaCadastro }) {
   const textos = TEXTOS[lista];

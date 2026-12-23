@@ -6,6 +6,7 @@ import type { ItemCadastro, ListaCadastro } from '../contrato';
 const LISTAS = {
   categorias: { coluna: 'categoria_id', existe: 'Já existe uma categoria com esse nome.' },
   marcas: { coluna: 'marca_id', existe: 'Já existe uma marca com esse nome.' },
+  colecoes: { coluna: 'colecao_id', existe: 'Já existe uma coleção com esse nome.' },
 } as const satisfies Record<ListaCadastro, unknown>;
 
 export function listarItens(ctx: Contexto, lista: ListaCadastro, incluirInativos: boolean): ItemCadastro[] {

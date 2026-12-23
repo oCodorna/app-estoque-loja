@@ -104,6 +104,20 @@ describe('Formulario', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Já existe.');
     await waitFor(() => { expect(document.activeElement).toBe(screen.getByLabelText('Nome')); });
   });
+
+  it('erro sem campo aparece no alto e rola até ele', async () => {
+    const rolar = vi.fn();
+    HTMLElement.prototype.scrollIntoView = rolar;
+    ponteFalsa(async () => ({ ok: false, erro: { codigo: 'conflito', mensagem: 'Nada foi gravado.' } }));
+    render(
+      <Formulario aoSalvar={async () => { await chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'A' }); }}>
+        <CampoTexto rotulo="Nome" nome="nome" valor="A" aoMudar={() => undefined} />
+      </Formulario>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Nada foi gravado.');
+    expect(rolar).toHaveBeenCalled();
+  });
 });
 
 describe('confirmação', () => {

@@ -1,0 +1,198 @@
+// @vitest-environment jsdom
+/** Telas ligadas aos serviços de verdade, com banco em memória. Fica fora de tela/ porque usa o processo principal. */
+import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
+import { paraMomento } from '../../compartilhado/datas';
+import type { ContextoOperacao } from '../../principal/nucleo/contexto';
+import type { Plataforma } from '../../principal/plataforma';
+import { executarOperacao, montarRegistro } from '../../principal/registro';
+import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
+import { modulos } from '../principal';
+import { listarEntradas, lerEntrada } from './principal/entradas';
+import { lerProduto, listarProdutos } from './principal/produtos';
+import { estoque } from './tela';
+
+// Fluxo inteiro por teste, numa máquina que costuma estar carregada.
+vi.setConfig({ testTimeout: 40_000 });
+configure({ asyncUtilTimeout: 10_000 });
+const registro = montarRegistro(modulos);
+let ctx: ContextoTeste;
+let plataforma: Partial<Plataforma>;
+const falhas: unknown[] = [];
+
+beforeEach(() => {
+  ctx = criarContextoTeste(paraMomento(new Date()));
+  plataforma = {};
+  falhas.length = 0;
+  const op = (): ContextoOperacao =>
+    ({
+      ...ctx,
+      plataforma: plataformaFalsa(plataforma),
+      backup: { emManutencao: () => false, copiar: vi.fn(async () => null) },
+      sistema: { versao: 'teste', problemaNosDados: () => null },
+    }) as unknown as ContextoOperacao;
+  window.loja = {
+    chamar: (nome, entrada) => executarOperacao(registro, op(), nome, entrada, (_n, erro) => falhas.push(erro)),
+    ouvir: () => () => undefined,
+  };
+});
+afterEach(() => {
+  cleanup();
+  expect(falhas).toEqual([]);
+});
+
+function abrir(caminho: string) {
+  render(
+    <ProvedorAvisos>
+      <ProvedorConfirmacao>
+        <MemoryRouter initialEntries={[caminho]}>
+          <Routes>
+            {estoque.rotas.map((r) => (
+              <Route key={r.caminho} path={r.caminho} element={<r.componente />} />
+            ))}
+          </Routes>
+        </MemoryRouter>
+      </ProvedorConfirmacao>
+    </ProvedorAvisos>,
+  );
+  return userEvent.setup({ delay: null });
+}
+const botao = (nome: string | RegExp) => screen.findByRole('button', { name: nome });
+
+it('cadastra produto com grade, calculando o preço pelo lucro, e segue para a entrada', async () => {
+  const u = abrir('/estoque/produtos/novo');
+  await u.type(await screen.findByLabelText('Nome'), 'Camiseta básica');
+  await u.click(screen.getByRole('button', { name: 'Nova categoria' }));
+  await u.type(within(screen.getByRole('dialog')).getByLabelText('Nome'), 'Camisetas{Enter}');
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  await u.type(screen.getByLabelText('Custo'), '20');
+  await u.type(screen.getByLabelText('Lucro sobre o custo'), '150');
+  expect(screen.getByLabelText('Preço de venda')).toHaveProperty('value', '50,00');
+  expect(screen.getByText('Da venda, 60% é lucro.')).toBeTruthy();
+  await u.click(screen.getByLabelText('P'));
+  await u.click(screen.getByLabelText('M'));
+  await u.click(screen.getByLabelText('Preto'));
+  await u.click(screen.getByLabelText('Azul'));
+  await u.click(screen.getByLabelText('Azul, tamanho P'));
+  await u.click(await botao('Salvar produto'));
+  await u.click(await botao('Lançar quantidades'));
+  expect(await screen.findByRole('heading', { name: 'Camiseta básica' })).toBeTruthy();
+  const [p] = listarProdutos(ctx, {});
+  expect(p).toMatchObject({ categoria: 'Camisetas', precoMinCentavos: 5000 });
+  const gravado = lerProduto(ctx, p?.id ?? 0);
+  expect(gravado.variacoes.map((v) => `${v.corNome} ${v.tamanhoNome}`)).toEqual(['Preto P', 'Preto M', 'Azul M']);
+});
+
+it('mostra no campo certo o código de barras repetido, abrindo a parte recolhida', async () => {
+  const outra = criarPeca(ctx, { nome: 'Saia' });
+  ctx.banco.executar("UPDATE variacoes SET codigo_barras = 'ABC' WHERE id = ?", [outra]);
+  const u = abrir('/estoque/produtos/novo');
+  await u.type(await screen.findByLabelText('Nome'), 'Cinto');
+  await u.type(screen.getByLabelText('Preço de venda'), '30');
+  const codigo = screen.getByLabelText('Código de barras de Única Único');
+  await u.type(codigo, 'ABC{Enter}');
+  await u.click(await botao('Salvar produto'));
+  expect(await screen.findByText('O código ABC já é da peça "Saia Azul M".')).toBeTruthy();
+  expect(codigo.closest('details')?.open).toBe(true);
+  expect(document.activeElement).toBe(codigo);
+});
+
+it('entrada pelo leitor soma de uma em uma, cria as parcelas e oferece as etiquetas', async () => {
+  const v = criarPeca(ctx, { nome: 'Calça', custo: 6000, preco: 15000 });
+  const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [v]);
+  const u = abrir('/estoque/entradas/nova');
+  const busca = await screen.findByLabelText('Procurar produto');
+  await u.type(busca, `${codigo}{Enter}`);
+  const celula = await screen.findByLabelText('Azul, tamanho M');
+  await u.type(busca, `${codigo}{Enter}`);
+  await waitFor(() => {
+    expect(celula).toHaveProperty('value', '2');
+  });
+  await u.click(screen.getByLabelText('Criar as contas a pagar desta compra'));
+  await u.clear(screen.getByLabelText('Em quantas vezes'));
+  await u.type(screen.getByLabelText('Em quantas vezes'), '3');
+  await u.click(await botao('Concluir entrada'));
+  await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir entrada' }));
+  await u.click(await botao('Fazer etiquetas'));
+  expect(await screen.findByLabelText('Etiquetas de Calça Azul M')).toHaveProperty('value', '2');
+  const [e] = listarEntradas(ctx);
+  expect(lerEntrada(ctx, e?.id ?? 0)).toMatchObject({ status: 'confirmada', totalCentavos: 12000 });
+  expect(lerEntrada(ctx, e?.id ?? 0).contas.map((c) => c.valorCentavos)).toEqual([4000, 4000, 4000]);
+  expect(listarEntradas(ctx)).toHaveLength(1); // sair da tela não criou rascunho
+});
+
+it('sair no meio da entrada guarda para terminar depois', async () => {
+  const v = criarPeca(ctx, { nome: 'Calça' });
+  const produto = ctx.banco.valor<number>('SELECT produto_id FROM variacoes WHERE id = ?', [v]);
+  const u = abrir(`/estoque/entradas/nova?produto=${produto}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '4');
+  cleanup();
+  await waitFor(() => {
+    expect(listarEntradas(ctx)).toMatchObject([{ status: 'rascunho', pecas: 4 }]);
+  });
+  abrir(`/estoque/entradas/${listarEntradas(ctx)[0]?.id ?? 0}`);
+  expect(await screen.findByLabelText('Azul, tamanho M')).toHaveProperty('value', '4');
+});
+
+it('ajuste pede motivo e explicação no campo, confirma e pode ser desfeito', async () => {
+  const v = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+  const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [v]);
+  const saldo = () => ctx.banco.valor<number>('SELECT disponivel FROM saldos WHERE variacao_id = ?', [v]);
+  const u = abrir(`/estoque/ajustes?codigo=${codigo}`);
+  expect(await screen.findByText('Blusa Azul M')).toBeTruthy();
+  await u.click(await botao('Fazer ajuste'));
+  expect(await screen.findByText('Escolha o motivo.')).toBeTruthy();
+  await u.selectOptions(screen.getByLabelText('Motivo'), 'Outro');
+  await u.selectOptions(screen.getByLabelText('O que fazer'), 'Tirar do estoque');
+  await u.click(await botao('Fazer ajuste'));
+  await u.click(await botao('Tirar do estoque'));
+  expect(await screen.findByText(/Escreva o que aconteceu, para/)).toBeTruthy();
+  await u.type(screen.getByLabelText('Explicação'), 'Molhou na chuva');
+  await u.click(await botao('Fazer ajuste'));
+  await u.click(await botao('Tirar do estoque'));
+  await u.click(await botao('Desfazer ajuste de Blusa Azul M'));
+  expect(saldo()).toBe(4);
+  await u.type(screen.getByLabelText('Motivo', { selector: 'textarea' }), 'Secou');
+  await u.click(await botao('Desfazer ajuste'));
+  expect(await screen.findByText('Desfeito')).toBeTruthy();
+  expect(saldo()).toBe(5);
+});
+
+it('remarca os marcados depois da prévia', async () => {
+  criarPeca(ctx, { nome: 'Vestido', preco: 10000 });
+  criarPeca(ctx, { nome: 'Short', preco: 5000 });
+  const u = abrir('/estoque/remarcacao');
+  await u.type(await screen.findByLabelText('Quanto'), '30');
+  await u.click(await screen.findByLabelText('Marcar Vestido'));
+  await u.click(await botao('Ver como fica'));
+  await u.click(await botao('Mudar 1 preço'));
+  await waitFor(() => {
+    expect(listarProdutos(ctx, {}).map((p) => [p.nome, p.precoMinCentavos])).toEqual([['Short', 5000], ['Vestido', 6990]]);
+  });
+});
+
+it('importa a planilha depois da conferência e bloqueia a segunda vez', async () => {
+  const dados = new TextEncoder().encode('Produto;Preço;Quantidade;Custo\nBolsa;99,90;3;40\nCarteira;x;1;10');
+  const boa = new TextEncoder().encode('Produto;Preço;Quantidade;Custo\nBolsa;99,90;3;40');
+  plataforma.escolherArquivo = async () => ({ caminho: 'C:/e.csv', nome: 'e.csv', dados });
+  const u = abrir('/estoque/importar');
+  await u.click(await botao('Escolher a planilha'));
+  expect(await screen.findByText(/O preço não é um valor: "x"/)).toBeTruthy();
+  expect(await botao(/^Importar/)).toHaveProperty('disabled', true);
+  plataforma.escolherArquivo = async () => ({ caminho: 'C:/e.csv', nome: 'e.csv', dados: boa });
+  await u.click(await botao('Escolher outra planilha'));
+  await screen.findByText(/Tudo certo/);
+  await u.click(await botao('Importar 3 peças'));
+  await u.click(await botao('Importar'));
+  expect(await screen.findByRole('heading', { name: 'Consultar estoque' })).toBeTruthy();
+  cleanup();
+  const u2 = abrir('/estoque/importar');
+  await u2.click(await botao('Escolher a planilha'));
+  expect(await screen.findByText(/já foi importada em/)).toBeTruthy();
+  expect(listarProdutos(ctx, {})).toMatchObject([{ nome: 'Bolsa', disponivel: 3 }]);
+});
