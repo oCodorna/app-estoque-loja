@@ -30,7 +30,8 @@ const COLUNAS: Coluna<Devedor>[] = [
     ordenarPor: (d) => d.nome,
     conteudo: (d) => (
       <>
-        {d.nome} <span className="secundario">{d.telefone}</span>
+        {d.nome}
+        <div className="secundario rotinas-telefone">{d.telefone}</div>
       </>
     ),
   },

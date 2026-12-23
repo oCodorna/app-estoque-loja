@@ -119,38 +119,40 @@ export function TelaContas() {
           );
         })}
       </div>
-      <Tabela
-        rotulo="Contas"
-        linhas={lista.dados}
-        carregando={lista.carregando}
-        colunas={COLUNAS}
-        chave={(c) => c.id}
-        textoBusca={(c) => `${c.descricao} ${c.fornecedorNome ?? ''} ${c.numeroDocumento ?? ''}`}
-        dicaBusca="Buscar conta ou fornecedor"
-        aoAbrir={(c) => {
-          setJanela(c.id);
-        }}
-        extra={
-          <>
-            <CampoSelecao
-              rotulo="Mostrar"
-              opcoes={(Object.keys(VISOES_CONTAS) as VisaoContas[]).map((v) => ({ valor: v, rotulo: VISOES_CONTAS[v] }))}
-              valor={visao}
-              aoMudar={(v) => {
-                if (v) setVisao(v);
-              }}
-            />
-            <CampoSelecao
-              rotulo="Categoria"
-              vazio="Todas"
-              opcoes={(categorias.dados ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))}
-              valor={categoriaId}
-              aoMudar={setCategoriaId}
-            />
-          </>
-        }
-        vazio={<EstadoVazio titulo="Nenhuma conta aqui.">Toque em “Nova conta” para lançar um boleto ou despesa.</EstadoVazio>}
-      />
+      <div className="rotinas-contas">
+        <Tabela
+          rotulo="Contas"
+          linhas={lista.dados}
+          carregando={lista.carregando}
+          colunas={COLUNAS}
+          chave={(c) => c.id}
+          textoBusca={(c) => `${c.descricao} ${c.fornecedorNome ?? ''} ${c.numeroDocumento ?? ''}`}
+          dicaBusca="Buscar conta ou fornecedor"
+          aoAbrir={(c) => {
+            setJanela(c.id);
+          }}
+          extra={
+            <>
+              <CampoSelecao
+                rotulo="Mostrar"
+                opcoes={(Object.keys(VISOES_CONTAS) as VisaoContas[]).map((v) => ({ valor: v, rotulo: VISOES_CONTAS[v] }))}
+                valor={visao}
+                aoMudar={(v) => {
+                  if (v) setVisao(v);
+                }}
+              />
+              <CampoSelecao
+                rotulo="Categoria"
+                vazio="Todas"
+                opcoes={(categorias.dados ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))}
+                valor={categoriaId}
+                aoMudar={setCategoriaId}
+              />
+            </>
+          }
+          vazio={<EstadoVazio titulo="Nenhuma conta aqui.">Toque em “Nova conta” para lançar um boleto ou despesa.</EstadoVazio>}
+        />
+      </div>
       {resumo.dados && resumo.dados.porCategoria.length > 0 && (
         <section className="rotinas-secao">
           <h2>Em aberto por categoria</h2>

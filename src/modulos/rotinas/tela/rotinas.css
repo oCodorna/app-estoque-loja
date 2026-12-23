@@ -4,6 +4,7 @@
   gap: 0.9rem;
 }
 .rotinas-cartao {
+  align-content: start;
   font: inherit;
   color: inherit;
   text-align: left;
@@ -67,7 +68,17 @@ button.rotinas-cartao:hover {
   border-bottom: 1px solid var(--linha);
 }
 .rotinas-pagamento .botao {
-  align-self: end;
+  justify-self: start;
+  margin-top: 1.75rem;
+}
+.rotinas-telefone {
+  white-space: nowrap;
+}
+.rotinas-contas .tabela-filtros {
+  align-items: end;
+}
+.rotinas-contas .tabela-filtros input[type='search'] {
+  max-width: 19rem;
 }
 .rotinas-linha {
   display: flex;
@@ -79,11 +90,19 @@ button.rotinas-cartao:hover {
   font-size: 1.25rem;
   font-weight: 700;
 }
-.rotinas-quantidade {
-  max-width: 6rem;
-}
 .rotinas-tabela-campos input.numero {
   width: 5.5rem;
+}
+/* O título da coluna já diz; o rótulo de cada campo fica para o leitor de tela. */
+.rotinas-tabela-campos .campo label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rotinas-tabela-campos .campo {
+  position: relative;
 }
 .rotinas-leitura {
   display: flex;

@@ -80,11 +80,13 @@ describe('condicional', () => {
     });
     abrir(`/rotinas/condicional/${id}`);
     await userEvent.type(await screen.findByLabelText('Passe o leitor nas peças que voltaram'), `${codigo(blusa)}{Enter}`);
-    await userEvent.type(screen.getAllByLabelText('Comprou')[1] as HTMLElement, '1');
+    await userEvent.type(screen.getByLabelText('Comprou: Saia Azul M'), '1');
     await userEvent.type(screen.getByLabelText('Cliente entregou'), '100');
     expect(screen.getByText(/Troco: R\$\s20,00/)).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Gravar acerto' }));
+    const pergunta = within(await screen.findByRole('dialog'));
+    expect(pergunta.getByText(/Troco para o cliente: R\$\s20,00/)).toBeTruthy();
+    await userEvent.click(pergunta.getByRole('button', { name: 'Gravar acerto' }));
     expect(await screen.findByText(/Venda nº 1 gravada\. Troco: R\$\s20,00\. Condicional encerrada\./)).toBeTruthy();
     expect(obterSaldo(ctx, blusa)).toEqual({ disponivel: 1, condicional: 0 });
     expect(obterSaldo(ctx, saia)).toEqual({ disponivel: 0, condicional: 0 });

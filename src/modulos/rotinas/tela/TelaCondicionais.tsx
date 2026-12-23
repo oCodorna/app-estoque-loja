@@ -40,7 +40,8 @@ const COLUNAS: Coluna<CondicionalResumo>[] = [
     ordenarPor: (c) => c.clienteNome,
     conteudo: (c) => (
       <>
-        {c.clienteNome} <span className="secundario">{c.telefone}</span>
+        {c.clienteNome}
+        <div className="secundario rotinas-telefone">{c.telefone}</div>
       </>
     ),
   },
@@ -133,16 +134,14 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
     {
       titulo: 'Quantidade',
       conteudo: (i) => (
-        <div className="rotinas-quantidade">
-          <CampoNumero
-            rotulo={`Quantidade`}
-            valor={i.quantidade}
-            erro={(i.quantidade ?? 0) > i.peca.disponivel ? `Só há ${i.peca.disponivel} na loja` : null}
-            aoMudar={(quantidade) => {
-              setItens((lista) => lista.map((x) => (x === i ? { ...x, quantidade } : x)));
-            }}
-          />
-        </div>
+        <CampoNumero
+          rotulo={`Quantidade: ${i.peca.descricao}`}
+          valor={i.quantidade}
+          erro={(i.quantidade ?? 0) > i.peca.disponivel ? `Só há ${i.peca.disponivel} na loja` : null}
+          aoMudar={(quantidade) => {
+            setItens((lista) => lista.map((x) => (x === i ? { ...x, quantidade } : x)));
+          }}
+        />
       ),
     },
     {
@@ -188,7 +187,9 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
       </div>
       {itens.length > 0 && (
         <>
-          <Tabela rotulo="Peças escolhidas" linhas={itens} colunas={colunas} chave={(i) => i.peca.variacaoId} />
+          <div className="rotinas-tabela-campos">
+            <Tabela rotulo="Peças escolhidas" linhas={itens} colunas={colunas} chave={(i) => i.peca.variacaoId} />
+          </div>
           <p className="rotinas-total">
             {plural(
               itens.reduce((s, i) => s + (i.quantidade ?? 0), 0),

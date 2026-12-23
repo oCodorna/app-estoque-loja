@@ -242,12 +242,12 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
         </>
       ),
     },
-    { titulo: 'Está com', alinhar: 'direita', conteudo: (i) => i.pendente },
+    { titulo: 'Com o cliente', alinhar: 'direita', conteudo: (i) => i.pendente },
     {
-      titulo: 'Quantas voltaram',
+      titulo: 'Voltaram',
       conteudo: (i) => (
         <CampoNumero
-          rotulo="Voltou"
+          rotulo={`Voltaram: ${i.descricao}`}
           valor={quantidades[i.id]?.voltou ?? null}
           erro={de(i).voltou + de(i).comprou > i.pendente ? `Só levou ${i.pendente}` : null}
           aoMudar={(voltou) => {
@@ -257,10 +257,10 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       ),
     },
     {
-      titulo: 'Quantas comprou',
+      titulo: 'Comprou',
       conteudo: (i) => (
         <CampoNumero
-          rotulo="Comprou"
+          rotulo={`Comprou: ${i.descricao}`}
           valor={quantidades[i.id]?.comprou ?? null}
           aoMudar={(comprou) => {
             mudar(i, { comprou });
@@ -269,7 +269,7 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       ),
     },
     {
-      titulo: 'Continua com o cliente',
+      titulo: 'Vai continuar',
       alinhar: 'direita',
       conteudo: (i) => Math.max(0, i.pendente - de(i).voltou - de(i).comprou),
     },
@@ -277,13 +277,15 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
 
   const gravar = async () => {
     const descontoAlto = subtotal > 0 && ((desconto ?? 0) * 10_000) / subtotal > config['vendas.desconto_maximo_pontos'];
+    const pagamentos = pecasCompradas > 0 ? paraEnviar(linhas, total) : [];
+    const troco = pagamentos.reduce((s, p) => s + Math.max(0, (p.entregueCentavos ?? p.valorCentavos) - p.valorCentavos), 0);
     const partes = [
       pecasVoltaram > 0 && `${plural(pecasVoltaram, 'peça volta', 'peças voltam')} para a loja.`,
       pecasCompradas > 0 && `${plural(pecasCompradas, 'peça vendida', 'peças vendidas')} por ${formatarDinheiro(total)}.`,
+      troco > 0 && `Troco para o cliente: ${formatarDinheiro(troco)}.`,
       continuam > 0 && `${plural(continuam, 'peça continua', 'peças continuam')} com o cliente até ${formatarDia(novoRetorno)}.`,
       descontoAlto && 'Atenção: o desconto está acima do combinado para a loja.',
     ].filter((p) => p !== false);
-    const pagamentos = pecasCompradas > 0 ? paraEnviar(linhas, total) : [];
     if (pecasVoltaram + pecasCompradas > 0) {
       const sim = await confirmar({
         titulo: 'Gravar o acerto?',

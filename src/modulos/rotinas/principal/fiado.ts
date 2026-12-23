@@ -304,7 +304,7 @@ export function htmlRecibo(ctx: Contexto, recebimentoId: number): { html: string
 
 const CSS_CARNE = `
   .via { display: grid; grid-template-columns: 1fr 2fr; gap: 14px; border: 1px solid #111; padding: 10px;
-    margin-bottom: 10px; break-inside: avoid; }
+    margin: 0 2px 10px 0; break-inside: avoid; }
   .via > div + div { border-left: 1px dashed #111; padding-left: 14px; }
   .via strong { font-size: 13pt; }
 `;

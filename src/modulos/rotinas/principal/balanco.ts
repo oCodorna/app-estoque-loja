@@ -297,8 +297,15 @@ export function htmlRelatorio(ctx: Contexto, id: number): string {
   const r = revisarBalanco(ctx, id);
   const concluido = r.status === 'concluido';
   const sinal = (n: number) => (n > 0 ? `+${n}` : String(n));
-  const tabela = (linhas: LinhaRevisao[]) =>
-    tabelaPdf(
+  const tabela = (linhas: LinhaRevisao[], comDiferenca: boolean) => {
+    // Peça deixada como está não tem diferença a mostrar: só o que o programa diz que existe.
+    if (!comDiferenca) {
+      return tabelaPdf(
+        [{ titulo: 'Peça' }, { titulo: 'Código' }, { titulo: 'Sistema', direita: true }, { titulo: 'Contada', direita: true }],
+        linhas.map((l) => [l.descricao, l.codigoBarras, String(l.sistema), l.contada > 0 ? String(l.contada) : '—']),
+      );
+    }
+    return tabelaPdf(
       [
         { titulo: 'Peça' },
         { titulo: 'Código' },
@@ -316,8 +323,9 @@ export function htmlRelatorio(ctx: Contexto, id: number): string {
         formatarDinheiro(l.diferenca * l.custoCentavos),
       ]),
     );
-  const parte = (titulo: string, linhas: LinhaRevisao[], explicacao = '') =>
-    linhas.length === 0 ? '' : `<h2>${titulo} (${linhas.length})</h2>${explicacao && `<p>${explicacao}</p>`}${tabela(linhas)}`;
+  };
+  const parte = (titulo: string, linhas: LinhaRevisao[], comDiferenca: boolean, explicacao = '') =>
+    linhas.length === 0 ? '' : `<h2>${titulo} (${linhas.length})</h2>${explicacao && `<p>${explicacao}</p>`}${tabela(linhas, comDiferenca)}`;
   const situacao = concluido
     ? `Concluído em ${formatarMomento(r.concluidoEm ?? '')}. O estoque foi acertado.`
     : r.status === 'cancelado'
@@ -336,8 +344,8 @@ export function htmlRelatorio(ctx: Contexto, id: number): string {
      )}
      <p>Peças contadas: ${r.pecasContadas}. Tamanhos e cores que bateram: ${r.certas}.
        Peças em condicional não entram na contagem.</p>
-     ${parte('Diferenças', r.diferencas)}
-     ${parte('Contar de novo', r.recontar, 'Tiveram venda ou entrada no meio da contagem. O estoque delas não foi mexido.')}
-     ${parte('Não contadas', r.naoContadas, r.zerouNaoContadas ? 'Consideradas em falta: o estoque foi zerado.' : 'O estoque delas não foi mexido.')}`,
+     ${parte('Diferenças', r.diferencas, true)}
+     ${parte('Contar de novo', r.recontar, false, 'Tiveram venda ou entrada no meio da contagem. O estoque delas não foi mexido.')}
+     ${parte('Não contadas', r.naoContadas, r.zerouNaoContadas, r.zerouNaoContadas ? 'Consideradas em falta: o estoque foi zerado.' : 'O estoque delas não foi mexido.')}`,
   );
 }
