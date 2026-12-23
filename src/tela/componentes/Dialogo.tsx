@@ -10,18 +10,22 @@ import {
 } from 'react';
 import { Botao } from './Botao';
 
-/** Janela por cima da tela. O navegador prende o foco dentro dela e Esc fecha. */
+/** Janela por cima da tela. O navegador prende o foco dentro dela e Esc fecha, a não ser que seja obrigatória. */
 export function Dialogo({
   titulo,
   aoFechar,
   children,
   largo = false,
+  obrigatorio = false,
 }: {
   titulo: string;
-  aoFechar: () => void;
   children: ReactNode;
   largo?: boolean;
-}) {
+} & (
+  | { aoFechar: () => void; obrigatorio?: false }
+  /** Só sai da tela quando quem abriu tirar. */
+  | { aoFechar?: undefined; obrigatorio: true }
+)) {
   const ref = useRef<HTMLDialogElement>(null);
   const idTitulo = useId();
   useEffect(() => {
@@ -44,7 +48,11 @@ export function Dialogo({
       aria-labelledby={idTitulo}
       onCancel={(e) => {
         e.preventDefault();
-        aoFechar();
+        aoFechar?.();
+      }}
+      onClose={() => {
+        // O segundo Esc seguido fecha mesmo com o cancelamento barrado.
+        if (obrigatorio && ref.current?.isConnected && !ref.current.open) ref.current.showModal();
       }}
     >
       <h2 id={idTitulo}>{titulo}</h2>

@@ -52,6 +52,21 @@ export function TelaBackup() {
     });
   };
 
+  const comecarDoZero = async () => {
+    const sim = await confirmar({
+      titulo: 'Começar uma loja nova?',
+      mensagem: 'O programa abre sem nenhum produto, venda ou cliente. As cópias de segurança continuam guardadas.',
+      confirmar: 'Começar loja nova',
+      perigo: true,
+    });
+    if (!sim) return;
+    await fazer('Preparando a loja nova…', async () => {
+      await chamar('configuracoes.backup.comecarDoZero');
+      window.location.hash = '#/';
+      window.location.reload();
+    });
+  };
+
   const colunas: Coluna<CopiaDisponivel>[] = [
     { titulo: 'Data', conteudo: (c) => formatarMomento(c.criadaEm), ordenarPor: (c) => c.criadaEm },
     { titulo: 'Tipo', conteudo: (c) => ROTULO_BACKUP[c.tipo] },
@@ -182,6 +197,17 @@ export function TelaBackup() {
           Restaurar de outro arquivo
         </Botao>
       </div>
+      {situacao.dados?.podeComecarDoZero && (
+        <div className="cartao">
+          <h2>Não quer recuperar os dados?</h2>
+          <p>Só se você apagou os dados de propósito e quer usar o programa como se fosse a primeira vez.</p>
+          <div>
+            <Botao disabled={ocupado !== null} onClick={() => void comecarDoZero()}>
+              Começar uma loja nova, sem dados
+            </Botao>
+          </div>
+        </div>
+      )}
     </Pagina>
   );
 }

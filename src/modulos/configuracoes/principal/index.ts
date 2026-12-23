@@ -16,6 +16,7 @@ export const configuracoes = definirModulo<ContratoConfiguracoes>({
     'configuracoes.backup.situacao': consulta(nada, (ctx) => ({
       versao: ctx.sistema.versao,
       problemaNosDados: ctx.sistema.problemaNosDados(),
+      podeComecarDoZero: ctx.backup.podeComecarDoZero(),
       backup: ctx.backup.situacao(),
     })),
     'configuracoes.backup.copiarAgora': tarefa(nada, (ctx) => ctx.backup.copiar('manual')),
@@ -38,5 +39,11 @@ export const configuracoes = definirModulo<ContratoConfiguracoes>({
       await ctx.backup.restaurar(e.caminho);
       return null;
     }),
+    'configuracoes.backup.comecarDoZero': tarefa(nada, async (ctx) => {
+      await ctx.backup.comecarDoZero();
+      return null;
+    }),
+    'configuracoes.relogio.situacao': consulta(nada, (ctx) => ctx.relogio?.conferir() ?? { problema: null }),
+    'configuracoes.relogio.confirmar': tarefa(nada, async (ctx) => ctx.relogio?.confirmar() ?? { problema: null }),
   },
 });

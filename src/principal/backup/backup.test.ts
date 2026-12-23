@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,7 @@ import { copiasParaApagar, nomeDaCopia } from './arquivos';
 let raiz: string;
 let momento: string;
 let app: Aplicacao;
+const avisos = vi.fn();
 const abrir = () =>
   criarAplicacao({
     pastaDados: join(raiz, 'dados'),
@@ -18,6 +19,7 @@ const abrir = () =>
     versao: '0.0.0',
     plataforma: plataformaFalsa({ escolherPasta: async () => join(raiz, 'pendrive') }),
     agora: () => momento,
+    aoMudarBackup: avisos,
   });
 const copias = (pasta = 'copias') => readdirSync(join(raiz, pasta)).sort();
 
@@ -175,4 +177,144 @@ describe('retenção', () => {
     expect(apagar).toContain('estoque-2025-01-10_090000-diario.db');
     expect(ficou.filter((n) => n.includes('antes-'))).toHaveLength(5);
   });
+});
+
+/** Estraga páginas do meio do arquivo: o banco ainda abre, mas a conferência acusa. Devolve uma cópia boa, de antes. */
+const estragarPorDentro = async () => {
+  criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+  await app.backup.copiar('manual');
+  const boa = (await app.backup.listar())[0]?.caminho ?? '';
+  app.ctx.banco.transacao(() => {
+    for (let i = 0; i < 1500; i++) app.ctx.banco.executar("INSERT INTO clientes (nome, criado_em) VALUES (?, 'x')", [`Cliente ${i} ${'x'.repeat(150)}`]);
+  });
+  app.gerente.fechar();
+  const caminho = join(raiz, 'dados', 'loja.db');
+  const arquivo = openSync(caminho, 'r+');
+  writeSync(arquivo, Buffer.alloc(8192, 0x5a), 0, 8192, Math.floor(statSync(caminho).size / 4096 - 6) * 4096);
+  closeSync(arquivo);
+  momento = '2026-12-23 12:00:00';
+  app = await abrir();
+  expect(app.gerente.problema()).toBeNull(); // abriu sem perceber
+  return boa;
+};
+const saldoDaSaia = () => app.ctx.banco.valor("SELECT disponivel FROM v_variacoes WHERE produto_nome = 'Saia'");
+
+describe('dados danificados que ainda abrem', () => {
+  it('a cópia boa é restaurada e o arquivo ruim fica guardado', async () => {
+    const boa = await estragarPorDentro();
+    expect(await app.executar('configuracoes.backup.restaurar', { caminho: boa })).toEqual({ ok: true, valor: null });
+    expect(saldoDaSaia()).toBe(5);
+    expect(app.ctx.banco.pragma('integrity_check')).toBe('ok');
+    expect(copias().some((n) => n.startsWith('danificado-'))).toBe(true);
+  });
+
+  it('a cópia diária diz que o problema são os dados em uso; restaurar tira o aviso', async () => {
+    const boa = await estragarPorDentro();
+    momento = '2026-12-24 08:00:00';
+    await app.backup.verificarDiaria();
+    expect(app.backup.situacao()).toMatchObject({
+      nivel: 'erro',
+      mensagem: 'Os dados deste computador estão danificados. Restaure a última cópia de segurança.',
+    });
+    expect(copias()).toHaveLength(1); // nenhuma cópia ruim com cara de boa
+    await app.backup.restaurar(boa);
+    expect(app.backup.situacao().mensagem).not.toMatch(/danificados/);
+    await app.backup.verificarDiaria();
+    expect(app.backup.situacao().ultimoSucessoEm).toBe(momento);
+  });
+
+  it('cópia ruim continua recusada, com a frase de escolher outra', async () => {
+    const boa = await estragarPorDentro();
+    await expect(app.backup.restaurar(join(raiz, 'dados', 'loja.db'))).rejects.toThrow(/Escolha outra/);
+    await app.backup.restaurar(boa);
+    expect(saldoDaSaia()).toBe(5);
+  });
+});
+
+describe('dados sumidos', () => {
+  const sumir = async (vazio: boolean) => {
+    app.gerente.fechar();
+    for (const s of ['', '-wal', '-shm']) rmSync(join(raiz, 'dados', `loja.db${s}`), { force: true });
+    if (vazio) writeFileSync(join(raiz, 'dados', 'loja.db'), '');
+    app = await abrir();
+  };
+
+  it.each([['ausente', false], ['com 0 byte', true]])('loja.db %s, havendo cópia: não abre como loja nova, e restaura', async (_n, vazio) => {
+    criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+    await app.backup.copiar('manual');
+    await sumir(vazio);
+    expect(app.gerente.problema()).toMatch(/sumiu ou ficou vazio/);
+    expect(existsSync(join(raiz, 'dados', 'loja.db'))).toBe(vazio); // não criou nada no lugar
+    // Uma escolha ruim não muda a situação.
+    writeFileSync(join(raiz, 'ruim.db'), 'x'.repeat(5000));
+    await expect(app.backup.restaurar(join(raiz, 'ruim.db'))).rejects.toThrow();
+    expect(await app.executar('configuracoes.backup.situacao', undefined)).toMatchObject({ valor: { podeComecarDoZero: true } });
+    await app.backup.restaurar(join(raiz, 'copias', copias()[0] ?? ''));
+    expect(app.gerente.problema()).toBeNull();
+    expect(app.backup.podeComecarDoZero()).toBe(false);
+    expect(saldoDaSaia()).toBe(5);
+  });
+
+  it('só sobrou o registro das cópias (pendrive fora): também não abre como loja nova', async () => {
+    await app.backup.copiar('manual');
+    rmSync(join(raiz, 'copias'), { recursive: true });
+    await sumir(false);
+    expect(app.gerente.problema()).not.toBeNull();
+  });
+
+  it('a pessoa pode começar uma loja nova, e as cópias ficam', async () => {
+    criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+    await app.backup.copiar('manual');
+    expect(await app.executar('configuracoes.backup.comecarDoZero', undefined)).toMatchObject({ ok: false });
+    expect(saldoDaSaia()).toBe(5);
+    await sumir(true);
+    expect(await app.executar('configuracoes.backup.comecarDoZero', undefined)).toEqual({ ok: true, valor: null });
+    expect(app.gerente.problema()).toBeNull();
+    expect(app.ctx.banco.valor('SELECT COUNT(*) FROM produtos')).toBe(0);
+    expect(copias().some((n) => n.endsWith('-manual.db'))).toBe(true);
+    app.gerente.fechar();
+    app = await abrir();
+    expect(app.gerente.problema()).toBeNull();
+  });
+
+  it('primeira instalação, sem nada no computador, abre como loja nova', async () => {
+    app.gerente.fechar();
+    rmSync(raiz, { recursive: true });
+    app = await abrir();
+    expect(app.gerente.problema()).toBeNull();
+    expect(app.relogio.conferir().problema).toBeNull();
+    expect(app.ctx.banco.valor('SELECT COUNT(*) FROM produtos')).toBe(0);
+  });
+});
+
+describe('relógio errado e cópias', () => {
+  it('um dia em 2036 não apaga o histórico; com a data certa a limpeza volta', async () => {
+    mkdirSync(join(raiz, 'copias'), { recursive: true });
+    for (let d = 1; d <= 30; d++) writeFileSync(join(raiz, 'copias', nomeDaCopia(`2026-11-${String(d).padStart(2, '0')} 18:00:00`, 'diario')), 'x');
+    const deNovembro = () => copias().filter((n) => n.includes('2026-11')).length;
+    momento = '2036-12-23 10:00:00';
+    await app.backup.copiar('diario');
+    expect(deNovembro()).toBe(30);
+    momento = '2026-12-23 10:30:00';
+    await app.backup.copiar('manual');
+    expect(deNovembro()).toBeLessThan(30);
+  });
+
+  it('a cópia recém-feita nunca é apagada, mesmo parecendo a mais velha', () => {
+    const nomes = Array.from({ length: 6 }, (_, i) => nomeDaCopia(`2027-01-0${i + 1} 09:00:00`, 'antes-atualizar'));
+    const nova = nomeDaCopia('2026-12-23 09:00:00', 'antes-atualizar');
+    expect(copiasParaApagar([...nomes, nova], '2026-12-23', nova)).not.toContain(nova);
+  });
+});
+
+it('sem conseguir gravar nem o registro das cópias, o aviso de falha chega à tela', async () => {
+  writeFileSync(join(raiz, 'copias'), 'não é pasta');
+  mkdirSync(join(raiz, 'dados', 'backup.json.tmp'));
+  avisos.mockClear();
+  await app.backup.verificarDiaria();
+  expect(avisos).toHaveBeenCalledWith(expect.objectContaining({ nivel: 'erro' }));
+  // Já a escolha de uma pasta não pode parecer que valeu.
+  mkdirSync(join(raiz, 'pendrive'));
+  await expect(app.backup.adicionarPasta(join(raiz, 'pendrive'))).rejects.toThrow();
+  expect(app.backup.situacao().pastasExtras).toEqual([]);
 });

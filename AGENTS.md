@@ -37,6 +37,8 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
 - **Dinheiro que entra ou sai**: `registrarPagamento()` / `estornarPagamentos()`. Exige caixa aberto. Fiado:
   `criarCrediario()`, `baixarParcela()`, `estornarBaixas()`. Conta a pagar: `criarContasPagar()`.
 - **Data**: `ctx.agora()` e `hoje(ctx)`, nunca `new Date()` no serviço. Texto em hora local, ver `compartilhado/datas.ts`.
+- **Relógio errado**: com a data suspeita (`dataSuspeita(ctx)`), o registro recusa toda `gravacao` e `tarefa` fora de `configuracoes.*`.
+  O que nasce do calendário (despesa fixa) confere também no serviço.
 - **SQL**: valor sempre por parâmetro. Só `principal/banco/driver.ts` importa o driver do SQLite.
 - Módulo não importa `electron`: use `ctx.plataforma` (escolher/salvar arquivo, `gerarPdf`). Em HTML de PDF, `escaparHtml`.
 - Pode ter que rodar no Electron 22 (Windows 7/8): sem API nova de Node ou Electron. A versão fica só no `package.json`.
@@ -71,6 +73,7 @@ npm ci
 npm run verificar        # tipos + lint + testes + build. Tem que passar antes de entregar
 npm run janela           # abre o programa de verdade (com tela virtual na VPS), percorre o menu, imagens em .cache/telas
 npm run dados:ficticios  # cria .dados-dev/loja.db com uma loja inventada; "npm run dev" e "npm start" usam essa pasta
+node ferramentas/janela-recuperacao.mjs   # dados corrompidos, vazios e ausentes, e data errada, na janela; precisa do build
 node ferramentas/janela-dia.mjs ficticio   # um dia inteiro de loja na janela (ou "vazio"); precisa do build; imagens em .cache/telas-dia-*
 npx vitest run src/modulos/estoque   # só os testes de uma pasta
 ```

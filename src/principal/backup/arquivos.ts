@@ -16,8 +16,9 @@ export function lerNomeDaCopia(nome: string): { criadaEm: string; tipo: TipoBack
 /**
  * Retenção. Ficam: as 10 mais recentes, a última de cada dia dos últimos 30 dias, a última de cada mês dos
  * últimos 12 meses e as 5 últimas guardadas antes de restaurar ou atualizar. Arquivo que não é nosso nunca entra.
+ * recente é a cópia que acabou de ser feita: fica sempre, mesmo que o relógio tenha voltado e ela pareça a mais velha.
  */
-export function copiasParaApagar(nomes: readonly string[], hoje: string): string[] {
+export function copiasParaApagar(nomes: readonly string[], hoje: string, recente?: string): string[] {
   const copias = nomes
     .flatMap((nome) => {
       const lido = lerNomeDaCopia(nome);
@@ -27,6 +28,7 @@ export function copiasParaApagar(nomes: readonly string[], hoje: string): string
   const protegidas = copias.filter((c) => c.tipo.startsWith('antes-'));
   const comuns = copias.filter((c) => !c.tipo.startsWith('antes-'));
   const manter = new Set([...protegidas.slice(0, 5), ...comuns.slice(0, 10)].map((c) => c.nome));
+  if (recente !== undefined) manter.add(recente);
   const limiteDias = somarDias(hoje, -30);
   const limiteMeses = somarDias(hoje, -365);
   const vistos = new Set<string>();

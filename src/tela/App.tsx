@@ -1,9 +1,11 @@
 import { Component, useState, type ReactNode } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import type { SituacaoBackup } from '../compartilhado/backup';
+import type { SituacaoRelogio } from '../compartilhado/relogio';
 import { TelaBackup } from '../modulos/configuracoes/tela/TelaBackup';
 import { telas } from '../modulos/telas';
-import { AvisoFixo, Botao, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao } from './componentes';
+import { AvisoRelogio } from './AvisoRelogio';
+import { AvisoFixo, Botao, Dialogo, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao } from './componentes';
 import { Menu } from './componentes/Menu';
 import { useConsulta, useEvento } from './ponte';
 
@@ -23,17 +25,17 @@ function Moldura() {
   const inicial = useConsulta('configuracoes.backup.situacao');
   const [recente, setRecente] = useState<SituacaoBackup | null>(null);
   const [fechando, setFechando] = useState(false);
+  const relogioInicial = useConsulta('configuracoes.relogio.situacao');
+  const [relogioRecente, setRelogioRecente] = useState<SituacaoRelogio | null>(null);
+  const relogio = relogioRecente ?? relogioInicial.dados;
   const { pathname } = useLocation();
+  // Ao abrir com data suspeita as telas esperam; com o programa em uso elas ficam montadas, para não perder o digitado.
+  const [aberto, setAberto] = useState(false);
+  if (!aberto && relogio?.problema === null) setAberto(true);
   useEvento('backup:situacao', setRecente);
+  useEvento('relogio:situacao', setRelogioRecente);
   useEvento('programa:fechando', setFechando);
 
-  if (fechando) {
-    return (
-      <div className="tela-cheia" role="alert">
-        <p>Guardando a cópia de segurança antes de fechar…</p>
-      </div>
-    );
-  }
   if (!inicial.dados) return <div className="tela-cheia">{inicial.erro ?? 'Abrindo…'}</div>;
 
   const problema = inicial.dados.problemaNosDados;
@@ -45,9 +47,19 @@ function Moldura() {
       </main>
     );
   }
+  // Por cima, sem tirar as telas: se a pessoa voltar ao programa, o que estava digitado continua lá.
+  const porCima = fechando ? (
+    <Dialogo titulo="Fechando o programa" obrigatorio>
+      <p role="alert">Guardando a cópia de segurança antes de fechar…</p>
+    </Dialogo>
+  ) : (
+    relogio?.problema && <AvisoRelogio problema={relogio.problema} aoResolver={setRelogioRecente} />
+  );
+  if (!aberto) return porCima || <div className="tela-cheia">{relogioInicial.erro ?? 'Abrindo…'}</div>;
   const rotas = telas.flatMap((t) => t.rotas);
   return (
     <div className="moldura">
+      {porCima}
       <a
         className="pular"
         href="#conteudo"
