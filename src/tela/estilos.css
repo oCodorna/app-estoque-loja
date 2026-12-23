@@ -92,7 +92,9 @@ small {
   min-height: 0;
   overflow-y: auto;
   scrollbar-color: var(--sobre-tecido-fraco) transparent;
-  padding: 0 1.1rem 0.5rem 0.75rem;
+  /* A barra de rolar, quando aparece, fica antes do pesponto. */
+  margin-right: 0.6rem;
+  padding: 0 0.5rem 0.5rem 0.75rem;
 }
 .menu ul {
   list-style: none;
@@ -165,7 +167,7 @@ small {
 .menu-gaveta {
   position: fixed;
   left: calc(var(--largura-menu) - 2px);
-  z-index: 15;
+  z-index: 21; /* acima dos avisos, que cobririam os últimos itens */
   width: 16.5rem;
   padding: 0.6rem;
   background: var(--papel);
@@ -832,9 +834,9 @@ option {
   font: 500 0.9375rem/1.4 var(--letra);
   letter-spacing: 0;
   text-align: left;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity var(--rapido);
+  /* Fora da conta até aparecer: escondida, ainda faria a tela rolar para o lado. */
+  display: none;
+  animation: aparece var(--rapido);
   pointer-events: none;
 }
 .dica-esquerda > span {
@@ -843,8 +845,7 @@ option {
   transform: none;
 }
 .dica > button:is(:hover, :focus-visible) + span {
-  opacity: 1;
-  visibility: visible;
+  display: block;
 }
 
 /* Avisos, vazio e diálogo */
@@ -1002,7 +1003,7 @@ summary {
 }
 @media (max-width: 1180px) {
   :root {
-    --largura-menu: 226px;
+    --largura-menu: 236px;
     --margem: 20px;
   }
 }

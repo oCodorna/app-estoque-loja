@@ -5,8 +5,8 @@ const nav = (pagina) => pagina.getByRole('navigation', { name: 'Menu principal' 
 export async function irPeloMenu(pagina, nome) {
   const link = nav(pagina).getByRole('link', { name: nome, exact: true });
   if ((await link.count()) === 0) {
-    for (const grupo of await nav(pagina).locator('button[aria-expanded=false]').all()) {
-      await grupo.click();
+    for (const grupo of await nav(pagina).locator('button[aria-expanded]').all()) {
+      if ((await grupo.getAttribute('aria-expanded')) === 'false') await grupo.click();
       if ((await link.count()) > 0) break;
     }
   }

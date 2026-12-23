@@ -148,6 +148,12 @@
 .relatorios-mes .relatorios-negativo {
   color: var(--erro);
 }
+/* Encostada na borda direita, a explicação abre para a esquerda. */
+:is(.relatorios-mes > div:nth-child(even), .relatorios-numeros > li:last-child) .dica > span {
+  left: auto;
+  right: -0.5rem;
+  transform: none;
+}
 .relatorios-margem {
   display: inline-block;
   width: 5rem;

@@ -18,15 +18,24 @@ copyFileSync(resolve('.dados-dev/loja.db'), join(dados, 'loja.db'));
 const tela = await abrirTelaVirtual('1920x1080');
 const PECA = 'Vestido midi floral';
 let programa;
-try {
-  programa = await _electron.launch({
+const abrir = (gravar) =>
+  _electron.launch({
     executablePath: caminhoElectron,
     // Perfil só desta rodada: rascunho de venda e tema de outra janela não entram na foto.
     args: ['--no-sandbox', `--user-data-dir=${join(dados, 'perfil')}`, '.'],
     env: { ...process.env, DISPLAY: tela.display, LOJA_DADOS_DIR: dados },
     timeout: 60_000,
-    ...(filme ? { recordVideo: { dir: join(dados, 'filme'), size: { width: 1366, height: 768 } } } : {}),
+    ...(gravar ? { recordVideo: { dir: join(dados, 'filme'), size: { width: 1366, height: 768 } } } : {}),
   });
+try {
+  // Abre uma vez só para dar o nome à loja: as fotos e o filme já começam com ele.
+  programa = await abrir(false);
+  const primeira = await programa.firstWindow();
+  await primeira.getByRole('navigation').waitFor();
+  await primeira.evaluate(() => window.loja.chamar('configuracoes.loja.gravar', { 'loja.nome': 'Modas Exemplo' }));
+  await programa.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
+  await programa.close().catch(() => undefined);
+  programa = await abrir(filme);
   const pagina = await programa.firstWindow();
   const erros = [];
   pagina.on('pageerror', (e) => erros.push(String(e)));
@@ -51,7 +60,6 @@ try {
       if (!r.ok) throw new Error(`${n}: ${r.erro.mensagem}`);
       return r.valor;
     }, [nome, entrada]);
-  await chamar('configuracoes.loja.gravar', { 'loja.nome': 'Modas Exemplo' });
   const ir = async (endereco) => {
     await pagina.mouse.move(700, 2);
     await pagina.evaluate((h) => { location.hash = h; }, endereco);

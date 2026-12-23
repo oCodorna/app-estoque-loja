@@ -92,7 +92,7 @@
   gap: 0.35rem;
   align-items: baseline;
   padding: 0.16rem 0;
-  animation: sobe var(--calmo) var(--saida);
+  animation: chega-da-esquerda var(--calmo) var(--saida);
 }
 .vendas-comanda li.secundario {
   display: block;
