@@ -134,6 +134,12 @@ export function TelaContagem() {
         <BuscaPeca
           rotulo="Peça sem etiqueta, ou para digitar a quantidade"
           aoEscolher={(p) => {
+            // Leitura que chegou com a janela da anterior aberta não pode tomar o lugar dela.
+            if (digitando) {
+              apitar();
+              avisos.erro(`Guarde primeiro a contagem de ${digitando.descricao}. Depois passe ${p.descricao} de novo.`);
+              return;
+            }
             setDigitando({
               variacaoId: p.variacaoId,
               descricao: p.descricao,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Telas de verdade ligadas ao serviço de verdade, com banco em memória: o caminho que o lojista faz. */
-import { configure, render, screen, waitFor, within } from '@testing-library/react';
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,6 +68,46 @@ it('todas as telas do menu abrem e nenhuma está em construção', async () => {
     await waitFor(() => { expect(screen.queryByText('Carregando…')).toBeNull(); });
     unmount();
   }
+});
+
+describe('leitura com o computador lento', () => {
+  const demorar = () => {
+    const { chamar } = window.loja;
+    window.loja.chamar = async (nome, entrada) => {
+      await new Promise((r) => setTimeout(r, 300));
+      return chamar(nome, entrada);
+    };
+  };
+
+  it('condicional: leituras seguidas entram todas', async () => {
+    const [a, b] = [criarPeca(ctx, { nome: 'Calça', saldo: 2 }), criarPeca(ctx, { nome: 'Blusa', saldo: 2 })];
+    abrir('/rotinas/condicional/nova');
+    const campo = await screen.findByLabelText('Peças que o cliente vai levar');
+    demorar();
+    await userEvent.type(campo, `${codigo(a)}{Enter}${codigo(b)}{Enter}`);
+    expect(await screen.findByLabelText(/Quantidade: Calça/)).toBeTruthy();
+    expect(await screen.findByLabelText(/Quantidade: Blusa/)).toBeTruthy();
+  });
+
+  it('balanço: contar pelo leitor soma cada leitura, e na busca vale a primeira até ela ser guardada', async () => {
+    const [a, b] = [criarPeca(ctx, { nome: 'Calça', saldo: 2 }), criarPeca(ctx, { nome: 'Blusa', saldo: 2 })];
+    const id = criarBalanco(ctx, {});
+    abrir(`/rotinas/balanco/${id}`);
+    const leitor = await screen.findByLabelText('Passe o leitor em cada peça');
+    demorar();
+    await userEvent.type(leitor, `${codigo(a)}{Enter}${codigo(b)}{Enter}`);
+    await waitFor(() => {
+      expect(ctx.banco.valor('SELECT SUM(quantidade_contada) FROM balanco_itens')).toBe(2);
+    });
+    const busca = await screen.findByLabelText('Peça sem etiqueta, ou para digitar a quantidade');
+    for (const v of [a, b]) {
+      fireEvent.change(busca, { target: { value: codigo(v) } });
+      fireEvent.keyDown(busca, { key: 'Enter' });
+    }
+    const janela = await screen.findByRole('dialog', { name: /Calça/ });
+    expect(await screen.findByText(/Guarde primeiro a contagem de Calça/)).toBeTruthy();
+    expect(janela.isConnected).toBe(true);
+  });
 });
 
 describe('condicional', () => {
