@@ -12,6 +12,7 @@ src/tela/            React: componentes/ comuns, ponte/ (chamar, useConsulta), A
 src/modulos/<nome>/  contrato.ts · principal/ · tela/   ← o trabalho dos módulos é aqui
 dev/                 dados fictícios (nunca importar de src/)
 testes/              ponta-a-ponta (um dia de loja, contas à mão), ligacoes (endereços entre telas)
+empacotamento/       gera o instalador de Windows (ver LEIAME.md de lá)
 testes/apoio.ts      banco em memória, peça, cliente e plataforma falsa para os testes
 ```
 Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `vendas` · C `rotinas` · D `relatorios`.
@@ -82,3 +83,15 @@ npx vitest run src/modulos/estoque   # só os testes de uma pasta
 ```
 Na VPS, `npm run dev` precisa de tela e de `-- --noSandbox`. Ela é compartilhada: não rode várias verificações juntas.
 Teste de tela (`.test.tsx`) começa com `// @vitest-environment jsdom`.
+
+## Instalador de Windows
+```
+flock /tmp/app-estoque-verificar.lock nice -n 10 npm run instalador   # sai em release/Estoque-da-Loja-Instalador-<versão>.exe
+```
+Usa uma cópia limpa do **último commit** (o que não foi commitado fica de fora) e a versão do `package.json`: aumente-a antes de cada
+entrega. Termina conferindo o pacote; se algo reprovar, o comando falha. Teste no Wine e detalhes: `empacotamento/LEIAME.md`.
+Para o lojista: `docs/GUIA-DA-LOJA.md`.
+
+**Não mude depois da primeira entrega**: `name` e `productName` do `package.json` e o `appId` do instalador. O programa novo não
+acharia os dados nem o programa antigo. Pasta dos dados: `%APPDATA%\Estoque da Loja\dados` (banco com as fotos, `backup.json`,
+`erros.log`). As cópias ficam em `Documentos\Backup do Estoque`. Nada pode ser gravado na pasta do programa: a atualização a apaga.
