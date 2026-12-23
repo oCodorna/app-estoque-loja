@@ -13,7 +13,7 @@ export function Simbolo({ tamanho = 48 }: { tamanho?: number }) {
   );
 }
 
-/** Nome da loja na etiqueta presa ao menu. Leva aos dados da loja. */
+/** Nome da loja na etiqueta presa ao menu. Leva ao Início. */
 export function EtiquetaDaLoja({ nome }: { nome: string }) {
   return (
     <Link className="loja-etiqueta" to="/" aria-label={`${nome}, ir para o começo`}>

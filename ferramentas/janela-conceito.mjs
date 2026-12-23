@@ -21,7 +21,8 @@ let programa;
 try {
   programa = await _electron.launch({
     executablePath: caminhoElectron,
-    args: ['--no-sandbox', '.'],
+    // Perfil só desta rodada: rascunho de venda e tema de outra janela não entram na foto.
+    args: ['--no-sandbox', `--user-data-dir=${join(dados, 'perfil')}`, '.'],
     env: { ...process.env, DISPLAY: tela.display, LOJA_DADOS_DIR: dados },
     timeout: 60_000,
     ...(filme ? { recordVideo: { dir: join(dados, 'filme'), size: { width: 1366, height: 768 } } } : {}),
@@ -142,9 +143,14 @@ try {
     for (const t of new Set(f.variacoes.map((v) => v.tamanhoNome))) await campo(t).check();
     for (const c of new Set(f.variacoes.map((v) => v.corNome))) await campo(c).check();
     await campo('Estoque mínimo de cada tamanho e cor').fill('1');
-    await foto('05-novo-produto-grade-claro');
+    await pagina.evaluate(() => {
+      const grade = [...document.querySelectorAll('.estoque-grupo')].find((g) => g.textContent.includes('Tamanhos'));
+      document.activeElement.blur();
+      document.querySelector('#conteudo').scrollTop += grade.getBoundingClientRect().top - 24;
+    });
+    await foto('05-novo-produto-claro');
     await pagina.evaluate(() => { document.querySelector('#conteudo').scrollTop = 0; });
-    await foto('05-novo-produto-alto-claro');
+    await foto('05-novo-produto-topo-claro');
   }
   if (quer('06')) {
     await ir(`#/estoque/consulta/${f.id}`);
@@ -165,7 +171,9 @@ try {
     await foto('extra-menu-aberto');
     await ir('#/estoque/consulta');
     await foto('extra-consulta-lista');
-    await tamanho(1093, 560);
+    // Windows em 125%: a mesma tela com menos espaço.
+    await programa.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]?.webContents.setZoomFactor(1.25); });
+    await pagina.waitForFunction(() => innerWidth < 1100);
     for (const [e, n] of [['#/', 'inicio'], ['#/vendas/nova', 'vender'], ['#/vendas/caixa', 'caixa'], ['#/estoque/produtos', 'produtos']]) {
       await ir(e);
       await foto(`extra-125-${n}`);

@@ -9,15 +9,19 @@
   color: var(--texto-fraco);
 }
 .estoque-filtros > .campo-caixa {
-  grid-column: 1;
+  grid-area: 2 / 1;
   font-size: 0.9375rem;
 }
 .estoque-filtros > .botao {
-  justify-self: start;
-  grid-column: 2 / -1;
+  justify-self: end;
+  grid-area: 2 / 4 / auto / -1;
 }
+/* Fechado, divide a linha com "Mostrar desativados". */
 .estoque-mais-filtros {
-  grid-column: 1 / -1;
+  grid-area: 2 / 2 / auto / 4;
+}
+.estoque-mais-filtros[open] {
+  grid-area: 3 / 1 / auto / -1;
 }
 .estoque-mais-filtros > summary {
   display: inline-flex;
@@ -131,6 +135,18 @@
   .estoque-filtros .estoque-filtro-texto {
     grid-column: 1 / -1;
   }
+  .estoque-filtros > .campo-caixa {
+    grid-area: 3 / 1 / auto / 3;
+  }
+  .estoque-filtros > .botao {
+    grid-area: 3 / 4;
+  }
+  .estoque-mais-filtros {
+    grid-area: 4 / 1 / auto / -1;
+  }
+  .estoque-mais-filtros[open] {
+    grid-area: 4 / 1 / auto / -1;
+  }
   .estoque-cadastro {
     grid-template-columns: 1fr;
   }
@@ -163,6 +179,7 @@
 .estoque-grupo > legend {
   position: absolute;
   top: 1rem;
+  left: 1.25rem;
   font: 700 1.15rem var(--letra-titulo);
   padding: 0;
 }
@@ -329,6 +346,10 @@
 }
 .estoque-historico {
   margin-top: 0.3rem;
+}
+.estoque-historico + .tabela-area :is(th, td:first-child),
+.tabela:has(.estoque-nome) th {
+  white-space: nowrap;
 }
 .estoque-aconteceu {
   display: flex;

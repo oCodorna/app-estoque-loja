@@ -89,6 +89,11 @@ button.rotinas-cartao:hover {
 .rotinas-alerta strong {
   color: var(--erro);
 }
+.rotinas-atraso {
+  display: inline-grid;
+  justify-items: end;
+  gap: 0.1rem;
+}
 .rotinas-atrasado,
 .rotinas-atencao,
 .rotinas-ok {

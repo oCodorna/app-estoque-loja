@@ -51,7 +51,15 @@ const COLUNAS: Coluna<Devedor>[] = [
     alinhar: 'direita',
     ordenarPor: (d) => d.atrasadoCentavos,
     conteudo: (d) =>
-      d.atrasadoCentavos > 0 ? <Prazo diasAtraso={d.diasAtraso}>{formatarDinheiro(d.atrasadoCentavos)}</Prazo> : '—',
+      d.atrasadoCentavos > 0 ? (
+        <span className="rotinas-atraso">
+          <Prazo diasAtraso={d.diasAtraso}>
+            <span>{formatarDinheiro(d.atrasadoCentavos)}</span>
+          </Prazo>
+        </span>
+      ) : (
+        '—'
+      ),
   },
   {
     titulo: 'Deve no total',

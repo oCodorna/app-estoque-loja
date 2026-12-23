@@ -70,6 +70,7 @@ function Colunas({ dados }: { dados: Dados }) {
   const maior = valores.indexOf(Math.max(...valores));
   const media = mediaDe(dados);
   const passo = Math.ceil(dados.pontos.length / 14);
+  // Num cartão estreito, muitas datas se atropelam: some uma sim, outra não (relatorios.css).
   const marcas = [topo, topo / 2, 0];
   const pe = (v: number) => `${((v - fundo) / altura) * 100}%`;
   const ponto = lida === null ? undefined : dados.pontos[lida];
@@ -106,7 +107,7 @@ function Colunas({ dados }: { dados: Dados }) {
         {dados.pontos.map((p, i) => (
           <div
             key={`${i} ${p.rotulo}`}
-            className={['relatorios-faixa', i === lida && 'relatorios-faixa-lida', i === ultima && 'relatorios-faixa-ultima'].filter(Boolean).join(' ')}
+            className={['relatorios-faixa', i === lida && 'relatorios-faixa-lida', i === ultima && 'relatorios-faixa-ultima', valores.length > 9 && passo === 1 && (ultima - i) % 2 === 1 && 'relatorios-faixa-alterna'].filter(Boolean).join(' ')}
             onMouseEnter={() => {
               setLida(i);
             }}

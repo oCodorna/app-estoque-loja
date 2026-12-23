@@ -182,14 +182,13 @@ function Pe({ backup }: { backup: SituacaoBackup }) {
       </button>
       <button
         type="button"
-        className="menu-item menu-tema"
-        aria-label={`Usar tema ${outro}`}
-        title={`Usar tema ${outro}`}
+        className="menu-item"
         onClick={() => {
           aplicarTema(outro);
         }}
       >
         <Icone nome={tema === 'claro' ? 'lua' : 'sol'} />
+        <span>Usar tema {outro}</span>
       </button>
     </div>
   );

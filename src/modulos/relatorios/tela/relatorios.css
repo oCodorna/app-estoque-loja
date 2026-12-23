@@ -56,7 +56,6 @@
   display: grid;
   grid-template-columns: minmax(23rem, 5fr) 7fr;
   gap: 1.1rem 2.2rem;
-  align-items: center;
 }
 .relatorios-hoje {
   position: relative;
@@ -167,7 +166,7 @@
 }
 .relatorios-meio {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(20rem, 2fr);
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
   gap: 1.1rem;
 }
 .relatorios-detalhe header {
@@ -392,9 +391,7 @@
 .relatorios-alerta b + span {
   color: var(--texto-fraco);
   font-size: 0.9375rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: pretty;
 }
 .relatorios-alerta > .icone {
   color: var(--texto-fraco);
@@ -523,8 +520,9 @@
 
 /* Gráficos */
 .relatorios-grafico {
+  container-type: inline-size;
   margin: 0;
-  align-content: start;
+  grid-template-rows: auto 1fr;
 }
 .relatorios-grafico figcaption {
   display: flex;
@@ -580,7 +578,7 @@
   display: grid;
   grid-template-columns: 4.4rem 1fr;
   gap: 0.7rem;
-  height: 210px;
+  min-height: 210px;
   margin: 0.5rem 0 1.5rem;
   border-radius: 4px;
 }
@@ -656,6 +654,11 @@
   font-size: var(--letra-rotulo);
   color: var(--texto-fraco);
   white-space: nowrap;
+}
+@container (max-width: 44rem) {
+  .relatorios-faixa-alterna:not(.relatorios-faixa-lida) .relatorios-data {
+    display: none;
+  }
 }
 .relatorios-dica {
   position: absolute;
