@@ -267,3 +267,21 @@ it('devolução de fiado perdoado: a tela diz que nada volta, e avisa do produto
   expect(await screen.findByText('Não volta: o cliente não tinha pago')).toBeTruthy();
   expect(esperadoNoCaixa(ctx, caixaId).dinheiro ?? 0).toBe(0);
 });
+
+it('devolução com estorno no cartão de crédito não vira crédito na loja', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 1 });
+  const { vendaId } = registrarVenda(ctx, {
+    clienteId: criarCliente(ctx, 'Ana'),
+    itens: [{ variacaoId: saia, quantidade: 1 }],
+    pagamentos: [{ forma: 'credito', valorCentavos: 5000 }],
+  });
+  abrir(`/vendas/trocas/${vendaId}`);
+  await teclado.type(await screen.findByLabelText(/Quantas "Saia/), '1');
+  await teclado.selectOptions(screen.getByLabelText('Motivo'), 'Não gostou');
+  await teclado.selectOptions(screen.getByLabelText(/Como devolver/), 'credito');
+  await teclado.click(screen.getByRole('button', { name: 'Concluir devolução' }));
+  await teclado.click(await screen.findByRole('button', { name: 'Concluir' }));
+  await screen.findByRole('heading', { name: 'Devolução nº 1' });
+  expect(ctx.banco.um('SELECT credito_centavos AS naLoja, reembolsado_centavos AS estornado FROM devolucoes')).toEqual({ naLoja: 0, estornado: 5000 });
+});
