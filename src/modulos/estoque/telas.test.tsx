@@ -369,11 +369,67 @@ it('etiquetas acima do limite saem em partes, uma depois da outra', async () => 
   const parte = screen.getByLabelText('Parte');
   expect(within(parte).getAllByRole('option').map((o) => o.textContent)).toEqual(['Parte 1 de 2: 2.990 etiquetas', 'Parte 2 de 2: 510 etiquetas']);
   await u.click(await botao('Salvar em PDF…'));
+  await u.click(await botao('Fazer as etiquetas'));
   expect(await screen.findByText(/Agora faça a parte 2/)).toBeTruthy();
   expect(parte).toHaveProperty('value', '2');
   await u.click(await botao('Salvar em PDF…'));
   expect(await screen.findByText(/Esta foi a última parte/)).toBeTruthy();
   expect(paginas).toEqual([2990, 510]);
+});
+
+it('leitor na quantidade de etiquetas: o código não vira quantidade, não gera PDF e soma a peça lida', async () => {
+  const blusa = criarPeca(ctx, { nome: 'Blusa' });
+  const calca = criarPeca(ctx, { nome: 'Calça' });
+  const codigo = (v: number) => ctx.banco.valor<string>(CODIGO_SQL, [v]);
+  plataforma.gerarPdf = vi.fn(async () => new Uint8Array([1]));
+  const u = abrir('/estoque/etiquetas');
+  await u.type(await screen.findByLabelText('Acrescentar peça'), `${codigo(blusa)}{Enter}`);
+  const quantidade = await screen.findByLabelText('Etiquetas de Blusa Azul M');
+  await u.clear(quantidade);
+  await u.type(quantidade, '5');
+  await u.click(quantidade);
+  await new Promise((pronto) => setTimeout(pronto, 1100));
+  await u.keyboard(`${codigo(calca)}{Enter}`);
+  expect(await screen.findByLabelText('Etiquetas de Calça Azul M')).toHaveProperty('value', '1');
+  expect(quantidade).toHaveProperty('value', '5');
+  expect(document.activeElement).toBe(screen.getByLabelText('Acrescentar peça'));
+  expect(screen.getByText('6 etiquetas')).toBeTruthy();
+  expect(screen.queryByLabelText('Parte')).toBeNull();
+  await u.type(quantidade, '7891234567895{Enter}');
+  expect(await screen.findByText(/O código 7891234567895 não está cadastrado/)).toBeTruthy();
+  expect(quantidade).toHaveProperty('value', '5');
+  expect(plataforma.gerarPdf).not.toHaveBeenCalled();
+  await u.click(await botao('Limpar a lista'));
+  await u.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Limpar a lista' }));
+  expect(await screen.findByText('Nenhuma peça escolhida.')).toBeTruthy();
+});
+
+it('leitor na quantidade da entrada e do ajuste, e no custo, soma a peça lida', async () => {
+  const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+  const calca = criarPeca(ctx, { nome: 'Calça', saldo: 5 });
+  const codigo = (v: number) => ctx.banco.valor<string>(CODIGO_SQL, [v]);
+  const u = abrir('/estoque/entradas/nova');
+  await u.type(await screen.findByLabelText('Procurar produto'), `${codigo(blusa)}{Enter}`);
+  const chegou = await screen.findByLabelText('Azul, tamanho M');
+  const custo = screen.getByLabelText<HTMLInputElement>('Custo de cada peça');
+  const custoAntes = custo.value;
+  await u.type(chegou, `${codigo(blusa)}{Enter}`);
+  await waitFor(() => {
+    expect(chegou).toHaveProperty('value', '2');
+  });
+  await u.type(custo, `${codigo(blusa)}{Enter}`);
+  await waitFor(() => {
+    expect(chegou).toHaveProperty('value', '3');
+  });
+  expect(custo.value).toBe(custoAntes);
+  cleanup();
+  const u2 = abrir('/estoque/ajustes');
+  await u2.type(await screen.findByLabelText('Procurar a peça'), `${codigo(blusa)}{Enter}`);
+  const quantas = await screen.findByLabelText('Quantidade de Blusa Azul M');
+  await u2.type(quantas, `${codigo(calca)}{Enter}`);
+  expect(await screen.findByLabelText('Quantidade de Calça Azul M')).toHaveProperty('value', '1');
+  expect(quantas).toHaveProperty('value', '1');
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('com a loja inteira, a tela desenha aos poucos e o PDF leva todas', async () => {

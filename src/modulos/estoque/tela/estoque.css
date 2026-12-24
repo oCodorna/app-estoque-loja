@@ -607,7 +607,7 @@
 .estoque-bloco .grade tbody :is(th, .grade-total, .grade-sem) {
   padding-top: 1rem;
 }
-.estoque-bloco .grade td small {
+.estoque-bloco .grade:not(:has(thead th:nth-child(9))) td small {
   white-space: nowrap;
 }
 .estoque-bloco .grade :is(tbody, tfoot) th,
@@ -854,8 +854,16 @@
   margin-block: 0.2em 0.1em;
 }
 .estoque-ultima {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
   min-height: 1.45rem;
   margin-block: -0.6rem;
+}
+.estoque-ultima .botao {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 .com-papel-topo > .estoque-procura {
   margin: 0;
