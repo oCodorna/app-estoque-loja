@@ -2,21 +2,30 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
 import {
+  BolinhasCores,
   Botao,
   Campo,
   CampoCaixa,
+  CampoNumero,
   CampoSelecao,
   CampoTexto,
   CampoTextoLongo,
   Dialogo,
   Formulario,
+  Icone,
+  LinhaDePeca,
+  PrecoEtiqueta,
+  Regua,
+  Situacao,
 } from '../../../tela/componentes';
 import { useErroDoCampo } from '../../../tela/componentes/contexto-formulario';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { BolinhasCores, Icone, Miniatura, PrecoEtiqueta, Regua } from '../../../tela/componentes';
-import { coresDaFicha, tamanhosDaFicha, useApareceu, useFicha } from '../../../tela/fichas';
 import { formatarPontos, lerPontos } from '../calculos';
 import { SITUACOES_ESTOQUE, type FiltroProdutos, type Opcoes, type ProdutoLinha, type SituacaoEstoque } from '../contrato';
+import { entrarNaLista } from './ListaDeProdutos';
+
+/** Tamanho e cor de base, da peça que não tem grade. */
+export const SEM_GRADE = 1;
 
 /** Janela aberta de dentro de um formulário: sai do HTML dele, e o Enter dela não grava o formulário de trás. */
 export function Sobreposto({ children }: { children: ReactNode }) {
@@ -195,6 +204,45 @@ export function CampoPorcentagem({
   );
 }
 
+/** Quantidade com um botão de cada lado, para acertar sem o teclado. */
+export function Contador({
+  rotulo,
+  peca,
+  valor,
+  aoMudar,
+}: {
+  rotulo: string;
+  peca: string;
+  valor: number | null;
+  aoMudar: (quantidade: number | null) => void;
+}) {
+  const atual = valor ?? 0;
+  return (
+    <span className="estoque-contador">
+      <button
+        type="button"
+        aria-label={`Uma a menos: ${peca}`}
+        disabled={atual <= 0}
+        onClick={() => {
+          aoMudar(atual - 1);
+        }}
+      >
+        <Icone nome="menos" tamanho={18} />
+      </button>
+      <CampoNumero rotulo={rotulo} valor={valor} aoMudar={aoMudar} />
+      <button
+        type="button"
+        aria-label={`Uma a mais: ${peca}`}
+        onClick={() => {
+          aoMudar(atual + 1);
+        }}
+      >
+        <Icone nome="mais" tamanho={18} />
+      </button>
+    </span>
+  );
+}
+
 /** Pede o motivo antes de cancelar ou desfazer. */
 export function DialogoMotivo({
   titulo,
@@ -259,6 +307,7 @@ export function FiltrosProduto({
   aoMudar,
   opcoes,
   comGrade = false,
+  semDesativados = false,
   autoFocus,
 }: {
   filtro: FiltroProdutos;
@@ -266,6 +315,8 @@ export function FiltrosProduto({
   opcoes: Opcoes | undefined;
   /** Mostra também tamanho, cor e situação. */
   comGrade?: boolean;
+  /** Para a tela em que produto desativado não entra. */
+  semDesativados?: boolean;
   autoFocus?: boolean;
 }) {
   const id = useId();
@@ -281,6 +332,9 @@ export function FiltrosProduto({
     },
     [],
   );
+  const escondidos = [filtro.colecaoId, filtro.fornecedorId, ...(comGrade ? [filtro.tamanhoId, filtro.corId, filtro.situacao !== 'todas' && filtro.situacao] : [])]
+    .filter(Boolean).length;
+  const [maisFiltros, setMaisFiltros] = useState(escondidos > 0);
   const buscar = (t: string) => {
     clearTimeout(espera.current);
     aoMudar({ ...atual.current, texto: t });
@@ -321,6 +375,10 @@ export function FiltrosProduto({
             }, ESPERA_BUSCA_MS);
           }}
           onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              entrarNaLista();
+            }
             if (e.key !== 'Enter') return;
             e.preventDefault();
             buscar(texto);
@@ -330,37 +388,30 @@ export function FiltrosProduto({
       </div>
       {selecao('Categoria', 'Todas', 'categoriaId', opcoes?.categorias)}
       {selecao('Marca', 'Todas', 'marcaId', opcoes?.marcas)}
-      {selecao('Coleção', 'Todas', 'colecaoId', opcoes?.colecoes)}
-      {selecao('Fornecedor', 'Todos', 'fornecedorId', opcoes?.fornecedores)}
-      {comGrade && (
-        <details className="estoque-mais-filtros" open={Boolean(filtro.tamanhoId || filtro.corId || (filtro.situacao && filtro.situacao !== 'todas')) || undefined}>
-          <summary>
-            <Icone nome="filtros" tamanho={18} /> Tamanho, cor e situação
-          </summary>
-          <div>
-          {selecao('Tamanho', 'Todos', 'tamanhoId', opcoes?.tamanhos)}
-          {selecao('Cor', 'Todas', 'corId', opcoes?.cores)}
-          <CampoSelecao<SituacaoEstoque>
-            rotulo="Situação"
-            valor={filtro.situacao ?? 'todas'}
-            opcoes={(Object.keys(SITUACOES_ESTOQUE) as SituacaoEstoque[]).map((s) => ({ valor: s, rotulo: SITUACOES_ESTOQUE[s] }))}
-            aoMudar={(v) => {
-              aoMudar({ ...filtro, situacao: v ?? 'todas' });
-            }}
-          />
-          </div>
-        </details>
-      )}
-      <CampoCaixa
-        rotulo="Mostrar desativados"
-        marcado={filtro.incluirInativos ?? false}
-        aoMudar={(v) => {
-          aoMudar({ ...filtro, incluirInativos: v });
+      <Botao
+        tipo="discreto"
+        className="estoque-mais-filtros"
+        aria-expanded={maisFiltros}
+        onClick={() => {
+          setMaisFiltros((m) => !m);
         }}
-      />
+      >
+        <Icone nome="filtros" tamanho={18} /> Mais filtros
+        {escondidos > 0 && <span className="estoque-conta">{escondidos}</span>}
+      </Botao>
+      {!semDesativados && (
+        <CampoCaixa
+          rotulo="Mostrar desativados"
+          marcado={filtro.incluirInativos ?? false}
+          aoMudar={(v) => {
+            aoMudar({ ...filtro, incluirInativos: v });
+          }}
+        />
+      )}
       {Object.entries(filtro).some(([k, v]) => v && v !== 'todas' && k !== 'incluirInativos') && (
         <Botao
           tipo="discreto"
+          className="estoque-limpar"
           onClick={() => {
             clearTimeout(espera.current);
             setTexto('');
@@ -370,52 +421,120 @@ export function FiltrosProduto({
           Limpar filtros
         </Botao>
       )}
+      {maisFiltros && (
+        <div className="estoque-filtros-dentro">
+          {selecao('Coleção', 'Todas', 'colecaoId', opcoes?.colecoes)}
+          {selecao('Fornecedor', 'Todos', 'fornecedorId', opcoes?.fornecedores)}
+          {comGrade && (
+            <>
+              {selecao('Tamanho', 'Todos', 'tamanhoId', opcoes?.tamanhos)}
+              {selecao('Cor', 'Todas', 'corId', opcoes?.cores)}
+              <CampoSelecao<SituacaoEstoque>
+                rotulo="Situação"
+                valor={filtro.situacao ?? 'todas'}
+                opcoes={(Object.keys(SITUACOES_ESTOQUE) as SituacaoEstoque[]).map((s) => ({ valor: s, rotulo: SITUACOES_ESTOQUE[s] }))}
+                aoMudar={(v) => {
+                  aoMudar({ ...filtro, situacao: v ?? 'todas' });
+                }}
+              />
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-export function faixaDePreco(p: { precoMinCentavos: number; precoMaxCentavos: number }): string {
-  return p.precoMinCentavos === p.precoMaxCentavos
-    ? formatarDinheiro(p.precoMinCentavos)
-    : `${formatarDinheiro(p.precoMinCentavos)} a ${formatarDinheiro(p.precoMaxCentavos)}`;
-}
-
-/** Primeira coluna das listas de produto: a peça desenhada na cor dela, o nome e a referência. */
-export function NomeDoProduto({ p }: { p: ProdutoLinha }) {
-  const [alvo, visivel] = useApareceu<HTMLSpanElement>();
-  const ficha = useFicha(p.id, visivel);
+/** Primeira coluna das listas de produto. Na janela estreita, categoria e marca descem para a segunda linha. */
+export function NomeDoProduto({ p, completo = false }: { p: ProdutoLinha; completo?: boolean }) {
+  const resto = [p.categoria, p.marca].filter(Boolean).join(' · ');
   return (
-    <span ref={alvo} className="estoque-nome">
-      <Miniatura nome={p.nome} categoria={p.categoria} foto={ficha?.foto} corHex={ficha && coresDaFicha(ficha)[0]?.hex} lado={46} />
-      <span>
-        <b>{p.nome}</b> {!p.ativo && <span className="etiqueta">Desativado</span>}
-        {p.referencia && <span className="secundario">{p.referencia}</span>}
-      </span>
-    </span>
+    <LinhaDePeca
+      nome={p.nome}
+      categoria={p.categoria}
+      foto={p.miniatura}
+      corHex={p.cores[0]?.hex}
+      aoLado={!p.ativo && <Situacao>Desativado</Situacao>}
+      detalhe={
+        <>
+          {p.referencia}
+          {resto && (
+            <span className={completo ? undefined : 'so-na-estreita'}>
+              {p.referencia && ' · '}
+              {resto}
+            </span>
+          )}
+        </>
+      }
+    />
   );
 }
 
-/** Cartela de cores e régua de tamanhos. O espaço fica reservado enquanto a ficha não chega, para a lista não pular. */
+const CORES_A_VISTA = 5;
+/** Cartela de cores e régua de tamanhos. Peça sem grade diz isso, em vez de uma régua de um risco só. */
 export function GradeDoProduto({ p }: { p: ProdutoLinha }) {
-  const [alvo, visivel] = useApareceu<HTMLSpanElement>();
-  const ficha = useFicha(p.id, visivel);
+  const cores = p.cores.filter((c) => c.id !== SEM_GRADE);
+  const semTamanho = p.tamanhos.every((t) => t.id === SEM_GRADE);
+  const sobra = cores.length > CORES_A_VISTA + 1 ? cores.length - CORES_A_VISTA : 0;
   return (
-    <span ref={alvo} className="estoque-grade-linha">
-      {ficha && (
-        <>
-          <BolinhasCores cores={coresDaFicha(ficha)} />
-          <Regua tamanhos={tamanhosDaFicha(ficha)} rotulo={`Peças de ${p.nome} por tamanho`} />
-        </>
+    <span className={p.tamanhos.length > 7 ? 'estoque-grade-linha estoque-grade-longa' : 'estoque-grade-linha'}>
+      <span className="estoque-cores">
+        {cores.length > 0 && <BolinhasCores cores={sobra ? cores.slice(0, CORES_A_VISTA) : cores} />}
+        {sobra > 0 && (
+          <small title={cores.slice(CORES_A_VISTA).map((c) => c.nome).join(', ')}>
+            +{sobra}
+            <span className="so-leitor"> cores: {cores.slice(CORES_A_VISTA).map((c) => c.nome).join(', ')}</span>
+          </small>
+        )}
+      </span>
+      {semTamanho ? (
+        <span className="secundario">Tamanho único</span>
+      ) : (
+        <Regua
+          rotulo={`Peças de ${p.nome} por tamanho`}
+          tamanhos={p.tamanhos.map((t) => {
+            const baixo = t.saldo < t.minimo;
+            return { nome: t.nome, quantidade: t.saldo, baixo, faltaEmCor: !baixo && t.faltaEmAlgumaCor };
+          })}
+        />
       )}
     </span>
   );
 }
 
-export const PrecoDoProduto = ({ p }: { p: ProdutoLinha }) => (
-  <PrecoEtiqueta antigoCentavos={p.emPromocao && p.precoMinCentavos === p.precoMaxCentavos ? p.precoTabelaCentavos : null}>
-    {p.emPromocao && <span className="so-leitor">Promoção: </span>}
-    {faixaDePreco(p)}
-  </PrecoEtiqueta>
+/** Preço em texto forte. A etiqueta de papel fica para a promoção, que é o que precisa saltar na lista. */
+export function PrecoDoProduto({ p }: { p: ProdutoLinha }) {
+  const faixa = p.precoMinCentavos !== p.precoMaxCentavos;
+  const ate = faixa && <small>até {formatarDinheiro(p.precoMaxCentavos)}</small>;
+  if (!p.emPromocao) {
+    return (
+      <span className="estoque-preco">
+        <b>{formatarDinheiro(p.precoMinCentavos)}</b>
+        {ate}
+      </span>
+    );
+  }
+  return (
+    <span className="estoque-preco">
+      <PrecoEtiqueta>
+        <span className="so-leitor">Promoção: </span>
+        {formatarDinheiro(p.precoMinCentavos)}
+      </PrecoEtiqueta>
+      {ate || (
+        <small>
+          <span className="so-leitor">Era </span>
+          <s>{formatarDinheiro(p.precoTabelaCentavos)}</s>
+        </small>
+      )}
+    </span>
+  );
+}
+
+/** "Voltar" do alto da tela: sempre o primeiro, com a seta. */
+export const Voltar = ({ aoVoltar }: { aoVoltar: () => void }) => (
+  <Botao className="estoque-voltar" onClick={aoVoltar}>
+    <Icone nome="igual" tamanho={18} /> Voltar
+  </Botao>
 );
 
 export const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
