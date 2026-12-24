@@ -269,6 +269,7 @@ async function lojaEmUso() {
     }
   }
   await menu('Relatórios');
+  await pagina.locator('#conteudo a[href^="#/relatorios/"]').first().waitFor();
   const relatorios = await pagina.locator('#conteudo a[href^="#/relatorios/"]').evaluateAll((l) => l.map((a) => a.getAttribute('href')));
   for (const endereco of relatorios) {
     await pagina.evaluate((h) => { location.hash = h; }, endereco);
