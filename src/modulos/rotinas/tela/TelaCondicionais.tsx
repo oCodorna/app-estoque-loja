@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { formatarDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
+  AcoesDoFormulario,
   AvisoFixo,
   Botao,
   BuscaCliente,
@@ -12,54 +13,67 @@ import {
   CampoNumero,
   CampoSelecao,
   CampoTexto,
+  ComPapel,
+  EstadoErro,
   EstadoVazio,
   Formulario,
+  Icone,
+  LinhaDePeca,
+  Numeros,
   Pagina,
+  Papel,
+  Situacao,
   Tabela,
+  TotalDoPapel,
   useAvisos,
   type Coluna,
 } from '../../../tela/componentes';
 import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
 import type { CondicionalResumo } from '../contrato';
-import { hojeNaTela, novoPedido, plural, Prazo } from './comuns';
-
-export function SituacaoCondicional({ status }: { status: CondicionalResumo['status'] }) {
-  const [classe, texto] = {
-    aberta: ['rotinas-atencao', 'Com o cliente'],
-    encerrada: ['rotinas-ok', 'Encerrada'],
-    cancelada: ['etiqueta', 'Cancelada'],
-  }[status] as [string, string];
-  return <span className={classe}>{texto}</span>;
-}
+import { hojeNaTela, novoPedido, plural } from './comuns';
+import { semGravarComEnter } from './condicional-fiado';
 
 const COLUNAS: Coluna<CondicionalResumo>[] = [
-  { titulo: 'Nº', ordenarPor: (c) => c.id, conteudo: (c) => c.id },
+  { titulo: 'Nº', ordenarPor: (c) => c.id, conteudo: (c) => <span className="secundario">{c.id}</span> },
   {
     titulo: 'Cliente',
     ordenarPor: (c) => c.clienteNome,
     conteudo: (c) => (
-      <>
-        {c.clienteNome}
-        <div className="secundario rotinas-telefone">{c.telefone}</div>
-      </>
+      <span className="rotinas-pessoa">
+        <b>{c.clienteNome}</b>
+        {c.telefone && <small>{c.telefone}</small>}
+      </span>
     ),
   },
   {
     titulo: 'Devolver até',
     ordenarPor: (c) => c.retornoPrevisto,
-    conteudo: (c) => <Prazo diasAtraso={c.diasAtraso}>{formatarDia(c.retornoPrevisto)}</Prazo>,
+    // "Com o cliente" é o normal e não aparece: só o que foge dele.
+    conteudo: (c) => (
+      <span className="rotinas-prazo">
+        {formatarDia(c.retornoPrevisto)}
+        {c.diasAtraso > 0 && <Situacao nivel="erro">Atrasada {plural(c.diasAtraso, 'dia', 'dias')}</Situacao>}
+        {c.status === 'encerrada' && <Situacao nivel="certo">Encerrada</Situacao>}
+        {c.status === 'cancelada' && <Situacao>Cancelada</Situacao>}
+      </span>
+    ),
   },
-  { titulo: 'Peças com o cliente', alinhar: 'direita', ordenarPor: (c) => c.pecasPendentes, conteudo: (c) => c.pecasPendentes },
+  {
+    titulo: 'Peças com o cliente',
+    alinhar: 'direita',
+    ordenarPor: (c) => c.pecasPendentes,
+    conteudo: (c) => (c.pecasPendentes > 0 ? c.pecasPendentes : <span className="secundario">—</span>),
+  },
   {
     titulo: 'Valor',
     alinhar: 'direita',
     ordenarPor: (c) => c.valorPendenteCentavos,
-    conteudo: (c) => formatarDinheiro(c.valorPendenteCentavos),
+    conteudo: (c) => (c.valorPendenteCentavos > 0 ? <b>{formatarDinheiro(c.valorPendenteCentavos)}</b> : <span className="secundario">—</span>),
   },
-  { titulo: 'Situação', conteudo: (c) => <SituacaoCondicional status={c.status} /> },
 ];
 
 export function TelaCondicionais() {
@@ -68,19 +82,29 @@ export function TelaCondicionais() {
   const [todas, setTodas] = useState(false);
   const [soAtrasadas, setSoAtrasadas] = useState(endereco.get('mostrar') === 'atrasadas');
   const lista = useConsulta('rotinas.condicional.listar', { situacao: todas ? 'todas' : 'abertas' });
-  const atrasadas = lista.dados?.filter((c) => c.diasAtraso > 0).length ?? 0;
+  const abertas = lista.dados?.filter((c) => c.status === 'aberta') ?? [];
+  const atrasadas = abertas.filter((c) => c.diasAtraso > 0).length;
   const nova = (
     <Botao tipo="principal" onClick={() => void navegar('/rotinas/condicional/nova')}>
-      Nova condicional
+      <Icone nome="mais" /> Nova condicional
     </Botao>
   );
   return (
     <Pagina titulo="Condicional" descricao="Peças que o cliente levou para provar em casa." acoes={nova}>
-      {lista.erro && <AvisoFixo nivel="erro">{lista.erro}</AvisoFixo>}
-      {atrasadas > 0 && (
-        <AvisoFixo nivel="atencao">
-          {plural(atrasadas, 'condicional passou', 'condicionais passaram')} do prazo. Ligue para o cliente ou combine outro dia.
-        </AvisoFixo>
+      {lista.erro && <EstadoErro aoTentarDeNovo={lista.recarregar}>{lista.erro}</EstadoErro>}
+      {abertas.length > 0 && (
+        <Numeros
+          itens={[
+            {
+              rotulo: 'Passaram do prazo',
+              valor: atrasadas,
+              alerta: atrasadas > 0,
+              detalhe: atrasadas > 0 ? 'Ligue para o cliente ou combine outro dia' : 'Todas em dia',
+            },
+            { rotulo: 'Peças com clientes', valor: abertas.reduce((s, c) => s + c.pecasPendentes, 0), detalhe: `em ${plural(abertas.length, 'condicional', 'condicionais')}` },
+            { rotulo: 'Valor das peças', valor: formatarDinheiro(abertas.reduce((s, c) => s + c.valorPendenteCentavos, 0)) },
+          ]}
+        />
       )}
       <Tabela
         rotulo="Condicionais"
@@ -135,6 +159,12 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
   });
   const [cadastrando, setCadastrando] = useState(false);
   const { pedido, cliente, observacao, itens } = dados;
+  const leitor = useLeitorNaTela<HTMLDivElement>();
+  // Definido o cliente, por busca ou cadastro, o próximo passo é passar o leitor nas peças.
+  const temCliente = cliente !== null;
+  useEffect(() => {
+    if (temCliente) focarLeitor(leitor);
+  }, [temCliente, leitor]);
   const mudar = (partes: Partial<typeof dados>) => {
     setDados((antes) => ({ ...antes, ...partes }));
   };
@@ -166,9 +196,20 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
     );
   };
   const total = itens.reduce((s, i) => s + (i.quantidade ?? 0) * i.peca.precoCentavos, 0);
+  const pecas = itens.reduce((s, i) => s + (i.quantidade ?? 0), 0);
   const colunas: Coluna<Escolhida>[] = [
-    { titulo: 'Peça', conteudo: (i) => i.peca.descricao },
-    { titulo: 'Preço', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.peca.precoCentavos) },
+    {
+      titulo: 'Peça',
+      conteudo: ({ peca }) => (
+        <LinhaDePeca
+          nome={peca.descricao}
+          detalhe={`${formatarDinheiro(peca.precoCentavos)} cada`}
+          corHex={peca.corHex}
+          foto={peca.miniatura}
+          tamanho={peca.tamanhoNome}
+        />
+      ),
+    },
     {
       titulo: 'Quantidade',
       conteudo: (i) => (
@@ -182,63 +223,141 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
         />
       ),
     },
+    { titulo: 'Valor', alinhar: 'direita', conteudo: (i) => <b>{formatarDinheiro((i.quantidade ?? 0) * i.peca.precoCentavos)}</b> },
     {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (i) => (
         <Botao
           tipo="discreto"
+          className="rotinas-tirar"
           aria-label={`Tirar ${i.peca.descricao}`}
+          title="Tirar"
           onClick={() => {
             setItens((lista) => lista.filter((x) => x !== i));
           }}
         >
-          Tirar
+          <Icone nome="fechar" tamanho={18} />
         </Botao>
       ),
     },
   ];
+  const papel = (
+    <Papel
+      rotulo="Condicional"
+      pe={
+        <>
+          <TotalDoPapel rotulo={plural(pecas, 'peça', 'peças')}>{formatarDinheiro(total)}</TotalDoPapel>
+          <AcoesDoFormulario />
+        </>
+      }
+    >
+      {cliente ? (
+        <div className="rotinas-escolhido">
+          <div>
+            <span className="secundario">Cliente</span>
+            <strong>{cliente.nome}</strong>
+            {cliente.telefone && <span className="secundario">{cliente.telefone}</span>}
+            {cliente.dividaCentavos > 0 && <Situacao nivel="atencao">Deve {formatarDinheiro(cliente.dividaCentavos)} no fiado</Situacao>}
+          </div>
+          <Botao
+            tipo="discreto"
+            onClick={() => {
+              mudar({ cliente: null });
+            }}
+          >
+            Trocar cliente
+          </Botao>
+        </div>
+      ) : (
+        <div className="rotinas-escolher" onKeyDown={semGravarComEnter}>
+          <BuscaCliente
+            aoEscolher={(escolha) => {
+              mudar({ cliente: escolha });
+            }}
+            autoFocus
+          />
+          <Botao
+            tipo="discreto"
+            onClick={() => {
+              setCadastrando(true);
+            }}
+          >
+            <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
+          </Botao>
+        </div>
+      )}
+      <hr className="rotinas-corte" />
+      <CampoData
+        rotulo="Devolver até"
+        nome="retornoPrevisto"
+        valor={retorno}
+        aoMudar={(novo) => {
+          mudar({ retorno: novo });
+        }}
+      />
+      <CampoSelecao
+        rotulo="Vendedor"
+        nome="vendedorId"
+        vazio={vendedores.dados?.length ? 'Escolha…' : 'Sem vendedor'}
+        opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
+        valor={vendedorId}
+        aoMudar={(novo) => {
+          mudar({ vendedorId: novo });
+        }}
+      />
+      <CampoTexto
+        rotulo="Observação"
+        nome="observacao"
+        valor={observacao}
+        aoMudar={(novo) => {
+          mudar({ observacao: novo });
+        }}
+      />
+    </Papel>
+  );
   return (
     <>
-      <div className="cartao">
-        {cliente ? (
-          <div className="rotinas-linha">
-            <span>
-              Cliente: <strong>{cliente.nome}</strong> <span className="secundario">{cliente.telefone}</span>
-            </span>
-            <Botao
-              tipo="discreto"
-              onClick={() => {
-                mudar({ cliente: null });
-              }}
-            >
-              Trocar cliente
-            </Botao>
-            {cliente.dividaCentavos > 0 && (
-              <span className="rotinas-atencao">Deve {formatarDinheiro(cliente.dividaCentavos)} no fiado</span>
-            )}
-          </div>
-        ) : (
-          <>
-            <BuscaCliente
-              aoEscolher={(escolha) => {
-                mudar({ cliente: escolha });
-              }}
-              autoFocus
-            />
-            <div className="rotinas-linha">
-              <Botao
-                onClick={() => {
-                  setCadastrando(true);
-                }}
-              >
-                Cadastrar cliente novo
-              </Botao>
+      <Formulario
+        textoSalvar="Gravar saída"
+        acoesNoPapel
+        aoCancelar={() => {
+          esquecer(GUARDADO);
+          void navegar('/rotinas/condicional');
+        }}
+        aoSalvar={async () => {
+          const id = await chamar('rotinas.condicional.criar', {
+            pedido,
+            // Sem cliente, o serviço responde pedindo para escolher.
+            clienteId: cliente?.id ?? (null as unknown as number),
+            vendedorId,
+            retornoPrevisto: retorno,
+            observacao,
+            itens: itens.map((i) => ({ variacaoId: i.peca.variacaoId, quantidade: i.quantidade ?? 0 })),
+          });
+          esquecer(GUARDADO);
+          avisos.sucesso(`Condicional nº ${id} gravada. Agora gere o comprovante para o cliente assinar.`);
+          void navegar(`/rotinas/condicional/${id}`, { replace: true });
+        }}
+      >
+        <ComPapel
+          papel={papel}
+          topo={
+            <div ref={leitor} className="rotinas-leitor" onKeyDown={semGravarComEnter}>
+              <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
             </div>
-          </>
-        )}
-        <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
-      </div>
+          }
+        >
+          {itens.length > 0 ? (
+            <div className="rotinas-tabela-campos rotinas-saida-pecas" onKeyDown={semGravarComEnter}>
+              <Tabela rotulo="Peças escolhidas" linhas={itens} colunas={colunas} chave={(i) => i.peca.variacaoId} />
+            </div>
+          ) : (
+            <EstadoVazio titulo="Nenhuma peça escolhida.">Passe o leitor na etiqueta ou digite o nome da peça.</EstadoVazio>
+          )}
+        </ComPapel>
+      </Formulario>
+      {/* Fora do formulário da condicional: salvar o cliente não grava a saída. */}
       {cadastrando && (
         <DialogoCliente
           cliente={null}
@@ -251,73 +370,6 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
           }}
         />
       )}
-      {itens.length > 0 && (
-        <>
-          <div className="rotinas-tabela-campos">
-            <Tabela rotulo="Peças escolhidas" linhas={itens} colunas={colunas} chave={(i) => i.peca.variacaoId} />
-          </div>
-          <p className="rotinas-total">
-            {plural(
-              itens.reduce((s, i) => s + (i.quantidade ?? 0), 0),
-              'peça',
-              'peças',
-            )}
-            , {formatarDinheiro(total)}
-          </p>
-        </>
-      )}
-      <div className="cartao">
-        <Formulario
-          textoSalvar="Gravar saída"
-          aoCancelar={() => {
-            esquecer(GUARDADO);
-            void navegar('/rotinas/condicional');
-          }}
-          aoSalvar={async () => {
-            const id = await chamar('rotinas.condicional.criar', {
-              pedido,
-              // Sem cliente, o serviço responde pedindo para escolher.
-              clienteId: cliente?.id ?? (null as unknown as number),
-              vendedorId,
-              retornoPrevisto: retorno,
-              observacao,
-              itens: itens.map((i) => ({ variacaoId: i.peca.variacaoId, quantidade: i.quantidade ?? 0 })),
-            });
-            esquecer(GUARDADO);
-            avisos.sucesso(`Condicional nº ${id} gravada. Agora gere o comprovante para o cliente assinar.`);
-            void navegar(`/rotinas/condicional/${id}`, { replace: true });
-          }}
-        >
-          <div className="campos-lado-a-lado">
-            <CampoData
-              rotulo="Devolver até"
-              nome="retornoPrevisto"
-              valor={retorno}
-              aoMudar={(novo) => {
-                mudar({ retorno: novo });
-              }}
-            />
-            <CampoSelecao
-              rotulo="Vendedor"
-              nome="vendedorId"
-              vazio={vendedores.dados?.length ? 'Escolha…' : 'Sem vendedor'}
-              opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
-              valor={vendedorId}
-              aoMudar={(novo) => {
-                mudar({ vendedorId: novo });
-              }}
-            />
-          </div>
-          <CampoTexto
-            rotulo="Observação"
-            nome="observacao"
-            valor={observacao}
-            aoMudar={(novo) => {
-              mudar({ observacao: novo });
-            }}
-          />
-        </Formulario>
-      </div>
     </>
   );
 }

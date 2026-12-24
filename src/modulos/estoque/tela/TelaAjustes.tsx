@@ -5,15 +5,18 @@ import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { avisoReativados } from '../../../compartilhado/texto';
 import { MOTIVOS_AJUSTE, type MotivoAjuste } from '../../../compartilhado/dominio';
 import {
+  AcoesDoFormulario,
   Botao,
   BuscaPeca,
   CampoData,
-  CampoNumero,
   CampoSelecao,
   CampoTexto,
   EstadoVazio,
   Formulario,
+  Icone,
+  LinhaDePeca,
   Pagina,
+  Situacao,
   Tabela,
   useAvisos,
   useConfirmar,
@@ -23,7 +26,7 @@ import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { MOTIVOS_SO_SAIDA, type AjusteLinha } from '../contrato';
-import { DialogoMotivo, Grupo, pecas } from './comum';
+import { Contador, DialogoMotivo, Grupo, pecas } from './comum';
 
 interface Item {
   peca: Peca;
@@ -60,25 +63,29 @@ export function TelaAjustes() {
       titulo: 'Quantidade',
       alinhar: 'direita',
       ordenarPor: (a) => a.quantidade,
-      conteudo: (a) => (a.quantidade > 0 ? `+${a.quantidade}` : a.quantidade),
+      conteudo: (a) => (
+        <b className={a.desfeito ? 'estoque-desfeito' : a.quantidade > 0 ? 'estoque-entrou' : 'estoque-saiu'}>
+          {a.quantidade > 0 ? `+${a.quantidade}` : a.quantidade}
+        </b>
+      ),
     },
     {
       titulo: 'Motivo',
       ordenarPor: (a) => a.motivo,
       conteudo: (a) => (
-        <>
-          {a.motivo}
-          {a.observacao && <span className="secundario"> · {a.observacao}</span>}
-        </>
+        <span className="estoque-duas-linhas">
+          <span>{a.motivo}</span>
+          {a.observacao && <small className="secundario">{a.observacao}</small>}
+        </span>
       ),
     },
-    { titulo: 'Custo', alinhar: 'direita', ordenarPor: (a) => a.custoTotalCentavos, conteudo: (a) => formatarDinheiro(a.custoTotalCentavos) },
+    { titulo: 'Custo', alinhar: 'direita', soNaLarga: true, ordenarPor: (a) => a.custoTotalCentavos, conteudo: (a) => formatarDinheiro(a.custoTotalCentavos) },
     {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (a) =>
         a.desfeito ? (
-          <span className="etiqueta">Desfeito</span>
+          <Situacao>Desfeito</Situacao>
         ) : (
           <Botao
             tipo="discreto"
@@ -108,25 +115,27 @@ export function TelaAjustes() {
           ajustes.recarregar();
         }}
       />
-      <h2>Ajustes já feitos</h2>
-      <div className="estoque-filtros">
-        <CampoData
-          rotulo="De"
-          valor={periodo.de}
-          aoMudar={(de) => {
-            if (de) setPeriodo((p) => ({ ...p, de }));
-          }}
-        />
-        <CampoData
-          rotulo="Até"
-          valor={periodo.ate}
-          aoMudar={(ate) => {
-            if (ate) setPeriodo((p) => ({ ...p, ate }));
-          }}
-        />
-      </div>
       {ajustes.erro && <p role="alert">{ajustes.erro}</p>}
       <Tabela
+        titulo="Ajustes já feitos"
+        extra={
+          <div className="estoque-periodo">
+            <CampoData
+              rotulo="De"
+              valor={periodo.de}
+              aoMudar={(de) => {
+                if (de) setPeriodo((p) => ({ ...p, de }));
+              }}
+            />
+            <CampoData
+              rotulo="Até"
+              valor={periodo.ate}
+              aoMudar={(ate) => {
+                if (ate) setPeriodo((p) => ({ ...p, ate }));
+              }}
+            />
+          </div>
+        }
         rotulo="Ajustes"
         linhas={ajustes.dados}
         carregando={ajustes.carregando}
@@ -241,55 +250,66 @@ function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoL
     <Formulario
       aoSalvar={salvar}
       textoSalvar="Fazer ajuste"
+      acoesNoPapel
       {...(itens.length > 0 || motivo || observacao ? { aoCancelar: aoLimpar, textoCancelar: 'Limpar' } : {})}
     >
       <Grupo titulo="Novo ajuste" nome="itens">
         <BuscaPeca aoEscolher={acrescentar} rotulo="Procurar a peça" autoFocus />
         {itens.length > 0 && (
-          <div className="tabela-rolagem">
-            <table className="tabela estoque-sem-rotulo" aria-label="Peças do ajuste">
-              <thead>
-                <tr>
-                  <th scope="col">Peça</th>
-                  <th scope="col" className="direita">
-                    Tem na loja
-                  </th>
-                  <th scope="col">Quantas</th>
-                  <th scope="col">Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {itens.map((i) => (
+          <table className="tabela estoque-sem-rotulo estoque-lancamento" aria-label="Peças do ajuste">
+            <thead>
+              <tr>
+                <th scope="col">Peça</th>
+                <th scope="col" className="direita">
+                  Tem na loja
+                </th>
+                <th scope="col" className="estoque-coluna-numero">
+                  Quantas
+                </th>
+                <th scope="col">
+                  <span className="so-leitor">Ações</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {itens.map((i) => {
+                const mudarQuantidade = (quantidade: number | null) => {
+                  setItens((lista) => lista.map((x) => (x.peca.variacaoId === i.peca.variacaoId ? { ...x, quantidade } : x)));
+                };
+                return (
                   <tr key={i.peca.variacaoId}>
-                    <th scope="row">{i.peca.descricao}</th>
+                    <th scope="row">
+                      <LinhaDePeca
+                        nome={i.peca.descricao}
+                        detalhe={i.peca.referencia}
+                        foto={i.peca.miniatura}
+                        corHex={i.peca.corHex}
+                        tamanho={i.peca.tamanhoNome}
+                      />
+                    </th>
                     <td className="direita">{i.peca.disponivel}</td>
                     <td className="estoque-coluna-numero">
-                      <CampoNumero
-                        rotulo={`Quantidade de ${i.peca.descricao}`}
-                        valor={i.quantidade}
-                        aoMudar={(quantidade) => {
-                          setItens((lista) => lista.map((x) => (x === i ? { ...x, quantidade } : x)));
-                        }}
-                      />
+                      <Contador rotulo={`Quantidade de ${i.peca.descricao}`} peca={i.peca.descricao} valor={i.quantidade} aoMudar={mudarQuantidade} />
                     </td>
-                    <td>
+                    <td className="direita">
                       <Botao
                         tipo="discreto"
                         aria-label={`Tirar ${i.peca.descricao} da lista`}
+                        title="Tirar da lista"
                         onClick={() => {
-                          setItens((lista) => lista.filter((x) => x !== i));
+                          setItens((lista) => lista.filter((x) => x.peca.variacaoId !== i.peca.variacaoId));
                         }}
                       >
-                        Tirar da lista
+                        <Icone nome="fechar" tamanho={18} />
                       </Botao>
                     </td>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
         )}
-        <div className="campos-lado-a-lado">
+        <div className="estoque-ajuste-motivo">
           <CampoSelecao<MotivoAjuste>
             rotulo="Motivo"
             nome="motivo"
@@ -326,6 +346,7 @@ function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoL
             }}
             dica="Ex.: mancha na gola"
           />
+          <AcoesDoFormulario />
         </div>
       </Grupo>
     </Formulario>

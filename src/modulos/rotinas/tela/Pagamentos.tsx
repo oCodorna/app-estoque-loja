@@ -1,7 +1,19 @@
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { FORMAS_PAGAMENTO, type FormaPagamento } from '../../../compartilhado/dominio';
-import { Botao, CampoDinheiro, CampoSelecao } from '../../../tela/componentes';
+import { Botao, CampoDinheiro, CampoSelecao, Icone, type NomeIcone } from '../../../tela/componentes';
+import './condicional-fiado.css';
 import { linhaInicial, valoresDasLinhas, type LinhaPagamento } from './pagamentos';
+
+/** Os mesmos da tela Receber, em Vender. */
+const ICONES: Partial<Record<FormaPagamento, NomeIcone>> = {
+  dinheiro: 'dinheiro',
+  pix: 'pix',
+  debito: 'cartao',
+  credito: 'cartao',
+  crediario: 'fiado',
+  transferencia: 'banco',
+  credito_loja: 'credito',
+};
 
 /** Uma ou mais formas de pagamento. A primeira já vem com o total; o que for digitado nas outras sai dela. */
 export function Pagamentos({
@@ -9,7 +21,10 @@ export function Pagamentos({
   formas,
   linhas,
   aoMudar,
+  emBotoes = false,
 }: {
+  /** Onde há largura, as formas ficam à vista. No papel, numa lista. */
+  emBotoes?: boolean;
   totalCentavos: number;
   formas: readonly FormaPagamento[];
   linhas: readonly LinhaPagamento[];
@@ -20,21 +35,40 @@ export function Pagamentos({
   const mudar = (chave: number, partes: Partial<LinhaPagamento>) => {
     aoMudar(linhas.map((l) => (l.chave === chave ? { ...l, ...partes } : l)));
   };
+  const escolher = (chave: number, forma: FormaPagamento) => {
+    mudar(chave, { forma, entregue: null, parcelasCartao: 1 });
+  };
   const opcoes = formas.map((f) => ({ valor: f, rotulo: FORMAS_PAGAMENTO[f].rotulo }));
   return (
-    <div className="rotinas-secao">
+    <div className={emBotoes ? 'rotinas-formas rotinas-formas-largas' : 'rotinas-formas'}>
       {linhas.map((l, i) => {
         const valor = valores[i] ?? 0;
         return (
-          <div key={l.chave} className="rotinas-pagamento" role="group" aria-label={`Pagamento ${i + 1}`}>
-            <CampoSelecao
-              rotulo="Forma de pagamento"
-              opcoes={opcoes}
-              valor={l.forma}
-              aoMudar={(forma) => {
-                if (forma) mudar(l.chave, { forma, entregue: null, parcelasCartao: 1 });
-              }}
-            />
+          <div key={l.chave} className="rotinas-forma" role="group" aria-label={`Pagamento ${i + 1}`}>
+            {emBotoes ? (
+              <div className="rotinas-forma-botoes" role="group" aria-label="Forma de pagamento">
+                {opcoes.map((o) => (
+                  <Botao
+                    key={o.valor}
+                    aria-pressed={o.valor === l.forma}
+                    onClick={() => {
+                      if (o.valor !== l.forma) escolher(l.chave, o.valor);
+                    }}
+                  >
+                    <Icone nome={ICONES[o.valor] ?? 'moedas'} tamanho={18} /> {o.rotulo}
+                  </Botao>
+                ))}
+              </div>
+            ) : (
+              <CampoSelecao
+                rotulo="Forma de pagamento"
+                opcoes={opcoes}
+                valor={l.forma}
+                aoMudar={(forma) => {
+                  if (forma) escolher(l.chave, forma);
+                }}
+              />
+            )}
             <CampoDinheiro
               rotulo="Valor"
               nome={i === 0 ? 'pagamentos' : undefined}
@@ -70,6 +104,7 @@ export function Pagamentos({
             )}
             {linhas.length > 1 && (
               <Botao
+                tipo="discreto"
                 aria-label={`Tirar pagamento ${i + 1}`}
                 onClick={() => {
                   const resto = linhas.filter((x) => x.chave !== l.chave);
@@ -77,7 +112,7 @@ export function Pagamentos({
                   aoMudar(resto.length === 1 ? resto.map((x) => ({ ...x, valor: null })) : resto);
                 }}
               >
-                Tirar
+                <Icone nome="fechar" tamanho={18} /> Tirar
               </Botao>
             )}
           </div>
@@ -85,13 +120,14 @@ export function Pagamentos({
       })}
       <div className="rotinas-linha">
         <Botao
+          tipo="discreto"
           onClick={() => {
             const chave = Math.max(0, ...linhas.map((l) => l.chave)) + 1;
             const usada = new Set(linhas.map((l) => l.forma));
             aoMudar([...linhas, { ...linhaInicial(formas.find((f) => !usada.has(f)) ?? 'dinheiro', chave), valor: 0 }]);
           }}
         >
-          Dividir em mais uma forma
+          <Icone nome="mais" tamanho={18} /> Dividir em mais uma forma
         </Botao>
         {diferenca !== 0 && (
           <strong role="status" className="rotinas-atencao">

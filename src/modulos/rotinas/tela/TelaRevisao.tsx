@@ -63,7 +63,9 @@ export function TelaRevisao() {
   }
   const aberto = r.status === 'em_andamento';
   const contouAlgo = r.modelosContados > 0;
-  const pecasNaoContadas = r.naoContadas.reduce((s, l) => s + Math.abs(l.sistema), 0);
+  // Estoque negativo (loja que vende sem saldo) não é peça que existe: tem contagem e frase próprias.
+  const pecasNaoContadas = r.naoContadas.reduce((s, l) => s + Math.max(0, l.sistema), 0);
+  const negativos = r.naoContadas.filter((l) => l.sistema < 0).length;
 
   const aplicar = () =>
     acao.executar(async () => {
@@ -72,10 +74,14 @@ export function TelaRevisao() {
         r.diferencas.length === 0
           ? 'Nenhuma diferença nas peças contadas.'
           : `Contadas: tira ${plural(r.falta.pecas, 'peça que falta', 'peças que faltam')} e põe ${plural(r.sobra.pecas, 'peça que sobra', 'peças que sobram')}.`,
-        r.naoContadas.length > 0 &&
+        pecasNaoContadas > 0 &&
           (zerar
             ? `${plural(pecasNaoContadas, 'peça não foi contada e sai', 'peças não foram contadas e saem')} do estoque, como perda.`
             : `${plural(pecasNaoContadas, 'peça não foi contada e continua', 'peças não foram contadas e continuam')} no estoque. Se você contou tudo e não achou, volte e escolha “Zerar”.`),
+        negativos > 0 &&
+          (zerar
+            ? `${plural(negativos, 'item está com estoque negativo e vai', 'itens estão com estoque negativo e vão')} para zero.`
+            : `${plural(negativos, 'item está com estoque negativo e continua', 'itens estão com estoque negativo e continuam')} assim. Para acertar, volte a contar e digite quantas peças há na loja.`),
         r.recontar.length > 0 &&
           `${plural(r.recontar.length, 'item marcado', 'itens marcados')} para contar de novo não será acertado.`,
         'Não dá para desfazer.',
@@ -141,7 +147,7 @@ export function TelaRevisao() {
           detalhe={`${formatarDinheiro(r.sobra.custoCentavos)} a custo · ${formatarDinheiro(r.sobra.vendaCentavos)} na venda`}
         />
         <Cartao rotulo="Bateram certinho" valor={String(r.certas)} detalhe="tamanhos e cores" />
-        <Cartao rotulo="Não contadas" valor={plural(pecasNaoContadas, 'peça', 'peças')} detalhe={`${r.naoContadas.length} tamanhos e cores`} />
+        <Cartao rotulo="Não contadas" valor={plural(pecasNaoContadas, 'peça', 'peças')} detalhe={`${r.naoContadas.length} tamanhos e cores${negativos > 0 ? ` · ${negativos} com estoque negativo` : ''}`} />
       </div>
       {r.recontar.length > 0 && (
         <section className="rotinas-secao">
@@ -195,7 +201,7 @@ export function TelaRevisao() {
               </label>
             </fieldset>
           ) : (
-            r.status === 'concluido' && <p>{r.zerouNaoContadas ? 'Foram dadas como perdidas e o estoque foi zerado.' : 'O estoque delas ficou como estava.'}</p>
+            r.status === 'concluido' && <p>{!r.zerouNaoContadas ? 'O estoque delas ficou como estava.' : negativos > 0 ? 'O estoque delas foi zerado.' : 'Foram dadas como perdidas e o estoque foi zerado.'}</p>
           )}
           <Tabela
             rotulo="Não contadas"
