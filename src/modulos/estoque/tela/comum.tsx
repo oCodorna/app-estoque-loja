@@ -22,7 +22,7 @@ import { useErroDoCampo } from '../../../tela/componentes/contexto-formulario';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { formatarPontos, lerPontos } from '../calculos';
 import { SITUACOES_ESTOQUE, type FiltroProdutos, type Opcoes, type ProdutoLinha, type SituacaoEstoque } from '../contrato';
-import { MAXIMO_POR_PECA } from './leitor-na-quantidade';
+import { MAXIMO_POR_PECA } from './ler-peca';
 import { entrarNaLista } from './ListaDeProdutos';
 
 /** Tamanho e cor de base, da peça que não tem grade. */

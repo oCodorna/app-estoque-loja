@@ -23,8 +23,8 @@ import {
   useConfirmar,
   type ValoresGrade,
 } from '../../../tela/componentes';
-import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import type { Peca } from '../../comum/contrato';
 import type { Desconto } from '../calculo';
 import { PREFIXO_CONFIRMAR, type Confirmacao, type FormatoPapel, type SituacaoVenda } from '../contrato';

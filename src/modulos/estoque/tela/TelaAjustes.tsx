@@ -23,12 +23,13 @@ import {
   type Coluna,
 } from '../../../tela/componentes';
 import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
-import { useLeitorNaTela } from '../../../tela/leitor';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { MOTIVOS_SO_SAIDA, type AjusteLinha } from '../contrato';
 import { Contador, DialogoMotivo, Grupo, pecas } from './comum';
-import { useLeitorNaQuantidade, useLerPeca } from './leitor-na-quantidade';
+import { useLerPeca } from './ler-peca';
 
 interface Item {
   peca: Peca;
@@ -209,8 +210,12 @@ function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoL
         : [...lista, { peca, quantidade: 1 }],
     );
   };
-  useLeitorNaQuantidade(useLerPeca(acrescentar));
+  const lerPeca = useLerPeca(acrescentar);
   const busca = useLeitorNaTela<HTMLDivElement>();
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(busca);
+    lerPeca(codigo);
+  });
   useEffect(() => {
     if (!codigo) return;
     let vale = true;

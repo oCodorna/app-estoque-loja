@@ -22,13 +22,14 @@ import {
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
-import { useLeitorNaTela } from '../../../tela/leitor';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { dividirEmPartes } from '../calculos';
 import { MAXIMO_ETIQUETAS, MAXIMO_FILEIRAS_ROLO, type ModeloEtiqueta, type PecaEtiqueta } from '../contrato';
 import { Contador, Grupo, paraEscolher, plural } from './comum';
-import { useLeitorNaQuantidade, useLerPeca } from './leitor-na-quantidade';
+import { useLerPeca } from './ler-peca';
 
 /** Só do computador da loja: a última etiqueta usada já vem escolhida. */
 const CHAVE_MODELO = 'estoque.etiqueta';
@@ -105,8 +106,12 @@ function Etiquetas({
         : [...lista, { peca, quantidade: 1 }],
     );
   };
-  useLeitorNaQuantidade(useLerPeca(acrescentar));
+  const lerPeca = useLerPeca(acrescentar);
   const busca = useLeitorNaTela<HTMLDivElement>();
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(busca);
+    lerPeca(codigo);
+  });
   useEffect(() => {
     if (modeloId !== null) localStorage.setItem(CHAVE_MODELO, String(modeloId));
   }, [modeloId]);

@@ -32,13 +32,14 @@ import {
   useFilaDeLeitura,
   type ValoresGrade,
 } from '../../../tela/componentes';
-import { useLeitorNaTela } from '../../../tela/leitor';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
 import type { EntradaCompleta, EntradaParaSalvar, ParcelaCompra, ProdutoCompleto, ProdutoLinha } from '../contrato';
 import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
-import { MAXIMO_POR_PECA, useLeitorNaQuantidade } from './leitor-na-quantidade';
+import { MAXIMO_POR_PECA } from './ler-peca';
 import { FormularioProduto } from './FormularioProduto';
 
 /** Um produto na entrada: um custo e a grade com o que chegou. */
@@ -219,8 +220,11 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     return null;
   });
 
-  useLeitorNaQuantidade(lerCodigo);
   const busca = useLeitorNaTela<HTMLDivElement>();
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(busca);
+    lerCodigo(codigo);
+  });
 
   const guardar = async () => {
     if (encerrada.current) return;
