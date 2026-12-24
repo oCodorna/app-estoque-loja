@@ -2,7 +2,7 @@
 /** Telas ligadas aos serviços de verdade, com banco em memória. Fica fora de tela/ porque usa o processo principal. */
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
 import { passarTempo } from '../../../testes/relogio-dos-eventos';
@@ -737,4 +737,84 @@ it('entrada: custo ou frete que não é valor não é gravado como zero, ao conc
   await waitFor(() => {
     expect(listarEntradas(ctx)).toMatchObject([{ status: 'rascunho', totalCentavos: 3500 }]);
   });
+});
+
+it('peça, frete ou desconto a mais refaz só os valores das parcelas: as datas acertadas ficam, na entrada nova e na reaberta', async () => {
+  const v = criarPeca(ctx, { nome: 'Calça' });
+  const codigo = ctx.banco.valor<string>(CODIGO_SQL, [v]);
+  const u = abrir(`/estoque/entradas/nova?produto=${produtoDe(v)}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '2');
+  const custo = screen.getByLabelText('Custo de cada peça');
+  await u.clear(custo);
+  await u.type(custo, '20');
+  await u.click(screen.getByLabelText('Criar as contas a pagar desta compra'));
+  await u.clear(screen.getByLabelText('Em quantas vezes'));
+  await u.type(screen.getByLabelText('Em quantas vezes'), '2');
+  for (const [n, dia] of [[1, '2027-02-10'], [2, '2027-04-25']] as const) {
+    await u.clear(screen.getByLabelText(`Vencimento da parcela ${n}`));
+    await u.type(screen.getByLabelText(`Vencimento da parcela ${n}`), dia);
+  }
+  const conferir = (valor: string) => {
+    expect([1, 2].map((n) => screen.getByLabelText<HTMLInputElement>(`Vencimento da parcela ${n}`).value)).toEqual(['2027-02-10', '2027-04-25']);
+    expect([1, 2].map((n) => screen.getByLabelText<HTMLInputElement>(`Valor da parcela ${n}`).value)).toEqual([valor, valor]);
+    expect(screen.queryByLabelText('Vencimento da parcela 3')).toBeNull();
+  };
+  await u.type(screen.getByLabelText('Frete'), '10');
+  conferir('25,00');
+  await u.click(await botao('Guardar para terminar depois'));
+  await screen.findByRole('heading', { name: 'Entrada de mercadoria' });
+  cleanup();
+  const id = listarEntradas(ctx)[0]?.id ?? 0;
+  const u2 = abrir(`/estoque/entradas/${id}`);
+  await screen.findByLabelText('Vencimento da parcela 2');
+  conferir('25,00');
+  await u2.type(screen.getByLabelText('Procurar produto'), `${codigo}{Enter}`);
+  await waitFor(() => {
+    conferir('35,00');
+  });
+  await u2.type(screen.getByLabelText('Desconto da compra'), '4');
+  conferir('33,00');
+  await u2.click(await botao('Concluir entrada'));
+  await u2.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir entrada' }));
+  await u2.click(await botao('Agora não'));
+  expect(lerEntrada(ctx, id).contas.map((c) => [c.vencimento, c.valorCentavos])).toEqual([['2027-02-10', 3300], ['2027-04-25', 3300]]);
+});
+
+it('sair da entrada pelo menu com valor inválido guarda e diz qual campo ficou sem valor', async () => {
+  const produto = produtoDe(criarPeca(ctx, { nome: 'Calça' }));
+  const saida = (caminho: string) =>
+    render(
+      <ProvedorAvisos>
+        <ProvedorConfirmacao>
+          <MemoryRouter initialEntries={[caminho]}>
+            <Link to="/fora">Outra tela</Link>
+            <Routes>
+              <Route path="/fora" element={<p>Fora</p>} />
+              {estoque.rotas.map((r) => (
+                <Route key={r.caminho} path={r.caminho} element={<r.componente />} />
+              ))}
+            </Routes>
+          </MemoryRouter>
+        </ProvedorConfirmacao>
+      </ProvedorAvisos>,
+    );
+  const u = userEvent.setup({ delay: null });
+  saida(`/estoque/entradas/nova?produto=${produto}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '2');
+  await u.type(screen.getByLabelText('Frete'), '25,,00');
+  await u.click(screen.getByRole('link', { name: 'Outra tela' }));
+  expect(
+    await screen.findByText('Guardei a entrada nº 1 para você terminar depois. O frete não foi guardado: o valor digitado não era válido.'),
+  ).toBeTruthy();
+  expect(listarEntradas(ctx)).toMatchObject([{ status: 'rascunho', pecas: 2 }]);
+  cleanup();
+  saida('/estoque/entradas/1');
+  const custo = await screen.findByLabelText('Custo de cada peça');
+  await u.clear(custo);
+  await u.type(custo, '12,500');
+  await u.type(screen.getByLabelText('Desconto da compra'), '1,,0');
+  await u.click(screen.getByRole('link', { name: 'Outra tela' }));
+  const aviso = await screen.findByText(/^Guardei a entrada nº 1/);
+  expect(aviso.textContent).toContain('O custo de cada peça (Calça) não foi guardado: o valor digitado não era válido.');
+  expect(aviso.textContent).toContain('O desconto da compra não foi guardado: o valor digitado não era válido.');
 });

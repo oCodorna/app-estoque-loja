@@ -60,6 +60,14 @@ const MAXIMO_PARCELAS = 60;
 const nomeDoCusto = (produtoId: number) => `custo:${produtoId}`;
 const temPeca = (b: Bloco) => Object.values(b.quantidades).some((q) => q > 0);
 
+/** Nome dos campos com um texto que não é valor, para o aviso de quem saiu da tela sem acertar. */
+function camposSemValor(formulario: Element | null | undefined): string[] {
+  return [...(formulario?.querySelectorAll<HTMLInputElement>('input[data-invalido]') ?? [])].map((campo) => {
+    const produto = campo.closest('[data-produto]')?.querySelector('h2')?.textContent;
+    return `${(campo.labels?.[0]?.textContent ?? '').toLowerCase()}${produto ? ` (${produto})` : ''}`;
+  });
+}
+
 function itensDosBlocos(blocos: Bloco[]) {
   return blocos.flatMap((b) =>
     b.produto.variacoes.flatMap((v) => {
@@ -147,6 +155,8 @@ function Editar({
   const [primeiroVencimento, setPrimeiroVencimento] = useState(() => contas?.primeiroVencimento ?? somarMeses(hoje, 1));
   /** null = divididas pelo programa. */
   const [parcelasEditadas, setParcelasEditadas] = useState<ParcelaCompra[] | null>(contas?.parcelas ?? null);
+  /** Falso depois que o total muda: as datas acima ficam e só os valores são divididos de novo. */
+  const [valoresEditados, setValoresEditados] = useState(true);
   const [cadastrando, setCadastrando] = useState(false);
   const [mexeu, setMexeu] = useState(false);
 
@@ -159,22 +169,24 @@ function Editar({
   const totalPecas = itens.reduce((s, i) => s + i.quantidade * i.custoCentavos, 0);
   const total = totalPecas + cabecalho.freteCentavos - cabecalho.descontoCentavos;
   const numeroParcelas = Math.min(MAXIMO_PARCELAS, Math.max(1, quantasParcelas ?? 1));
+  const parcelas =
+    parcelasEditadas && valoresEditados
+      ? parcelasEditadas
+      : dividirEmParcelas(Math.max(0, total), parcelasEditadas?.length ?? numeroParcelas).map((valorCentavos, i) => ({
+          vencimento: parcelasEditadas?.[i]?.vencimento ?? somarMeses(primeiroVencimento || hoje, i),
+          valorCentavos,
+        }));
   const dados: EntradaParaSalvar = {
     ...cabecalho,
     id: rascunho?.id ?? null,
     itens,
-    contas: comContas ? { vezes: numeroParcelas, primeiroVencimento, parcelas: parcelasEditadas } : null,
+    contas: comContas ? { vezes: numeroParcelas, primeiroVencimento, parcelas: parcelasEditadas && parcelas } : null,
   };
-  const parcelas =
-    parcelasEditadas ??
-    dividirEmParcelas(Math.max(0, total), numeroParcelas).map((valorCentavos, i) => ({
-      vencimento: somarMeses(primeiroVencimento || hoje, i),
-      valorCentavos,
-    }));
   const somaParcelas = parcelas.reduce((s, p) => s + p.valorCentavos, 0);
 
+  const busca = useLeitorNaTela<HTMLDivElement>();
   // Saiu da tela sem concluir nem guardar: guarda sozinho, para ninguém perder meia hora de digitação.
-  const aoSair = useRef<EntradaParaSalvar | null>(null);
+  const aoSair = useRef<{ dados: EntradaParaSalvar; semValor: string[] } | null>(null);
   /** Já está sendo gravada ou apagada: não grava de novo, nem no segundo clique nem ao sair da tela. */
   const encerrada = useRef(false);
   const [ocupado, setOcupado] = useState(false);
@@ -183,15 +195,18 @@ function Editar({
     setOcupado(sim);
   };
   useEffect(() => {
-    aoSair.current = mexeu && dados.itens.length > 0 ? dados : null;
+    aoSair.current = mexeu && dados.itens.length > 0 ? { dados, semValor: camposSemValor(busca.current?.closest('form')) } : null;
   });
   useEffect(
     () => () => {
       const pendente = aoSair.current;
       if (!pendente || encerrada.current) return;
-      chamar('estoque.entradas.guardarRascunho', pendente).then(
+      chamar('estoque.entradas.guardarRascunho', pendente.dados).then(
         (id) => {
-          avisos.sucesso(`Guardei a entrada nº ${id} para você terminar depois.`);
+          const guardei = `Guardei a entrada nº ${id} para você terminar depois.`;
+          // Com campo sem valor, o aviso fica na tela até a pessoa fechar.
+          if (pendente.semValor.length === 0) avisos.sucesso(guardei);
+          else avisos.erro([guardei, ...pendente.semValor.map((c) => `O ${c} não foi guardado: o valor digitado não era válido.`)].join(' '));
         },
         (erro: unknown) => {
           avisos.erro(`A entrada não foi guardada. ${mensagemDoErro(erro)}`);
@@ -203,7 +218,7 @@ function Editar({
 
   const mudarBlocos = (f: (antes: Bloco[]) => Bloco[]) => {
     setMexeu(true);
-    setParcelasEditadas(null);
+    setValoresEditados(false);
     setBlocos(f);
   };
   const mudarBloco = (id: number, parte: Partial<Bloco>) => {
@@ -245,7 +260,6 @@ function Editar({
     return null;
   });
 
-  const busca = useLeitorNaTela<HTMLDivElement>();
   useLeitorNaQuantidade((codigo) => {
     focarLeitor(busca);
     lerCodigo(codigo);
@@ -375,7 +389,7 @@ function Editar({
                   valor={cabecalho.freteCentavos}
                   aoMudar={(v) => {
                     mudar('freteCentavos', v ?? 0);
-                    setParcelasEditadas(null);
+                    setValoresEditados(false);
                   }}
                 />
                 <CampoDinheiro
@@ -384,7 +398,7 @@ function Editar({
                   valor={cabecalho.descontoCentavos}
                   aoMudar={(v) => {
                     mudar('descontoCentavos', v ?? 0);
-                    setParcelasEditadas(null);
+                    setValoresEditados(false);
                   }}
                 />
               </div>
@@ -423,6 +437,7 @@ function Editar({
                       {parcelas.map((p, i) => {
                         const mudarParcela = (parte: Partial<ParcelaCompra>) => {
                           setMexeu(true);
+                          if (parte.valorCentavos !== undefined) setValoresEditados(true);
                           setParcelasEditadas(parcelas.map((x, j) => (j === i ? { ...x, ...parte } : x)));
                         };
                         return (
