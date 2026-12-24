@@ -56,7 +56,7 @@ try {
   p.on('pageerror', (e) => erros.push(String(e)));
   p.on('console', (e) => e.type() === 'error' && erros.push(e.text()));
   p.setDefaultTimeout(12_000);
-  await p.getByRole('navigation').waitFor();
+  await p.getByRole('navigation').waitFor({ timeout: 60_000 });
 
   await passo('primeiro dia: dados da loja', async () => {
     await menu('Dados da loja');

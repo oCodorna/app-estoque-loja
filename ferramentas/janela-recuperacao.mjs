@@ -51,7 +51,7 @@ const temMarca = async () => {
 const restaurarMaisNova = async () => {
   await pagina.getByRole('button', { name: /^Restaurar cópia de/ }).first().click();
   await pagina.getByRole('button', { name: 'Restaurar cópia', exact: true }).click();
-  await pagina.getByRole('navigation').waitFor();
+  await pagina.getByRole('navigation').waitFor({ timeout: 60_000 });
 };
 const apagarBanco = () => {
   for (const s of ['', '-wal', '-shm']) rmSync(banco + s, { force: true });

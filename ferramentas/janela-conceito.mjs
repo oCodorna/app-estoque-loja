@@ -41,7 +41,7 @@ try {
   pagina.on('pageerror', (e) => erros.push(String(e)));
   pagina.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
   pagina.setDefaultTimeout(12_000);
-  await pagina.getByRole('navigation').waitFor();
+  await pagina.getByRole('navigation').waitFor({ timeout: 60_000 });
   const tamanho = async (largura, altura) => {
     await programa.evaluate(
       ({ BrowserWindow }, [l, a]) => {

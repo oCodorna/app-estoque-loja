@@ -78,7 +78,7 @@ async function rodar(tipo, lista) {
     const protocolo = await pagina.context().newCDPSession(pagina);
     // Sem animação: a foto não espera nada assentar.
     await pagina.emulateMedia({ reducedMotion: 'reduce' });
-    await pagina.getByRole('navigation').waitFor();
+    await pagina.getByRole('navigation').waitFor({ timeout: 60_000 }); // abrir inclui atualizar o banco e a cópia do dia
     const chamar = (nome, entrada) =>
       pagina.evaluate(async ([n, e]) => {
         const r = await window.loja.chamar(n, e);

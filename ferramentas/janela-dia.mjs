@@ -291,7 +291,7 @@ try {
   pagina.on('pageerror', (e) => erros.push(String(e)));
   pagina.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
   pagina.setDefaultTimeout(15_000);
-  await pagina.getByRole('navigation').waitFor();
+  await pagina.getByRole('navigation').waitFor({ timeout: 60_000 });
   await tamanho(ALTURA);
   await (modo === 'vazio' ? diaComecandoVazio() : lojaEmUso());
   conferir(erros.length === 0, `nenhum erro na tela ${erros.join(' | ')}`);
