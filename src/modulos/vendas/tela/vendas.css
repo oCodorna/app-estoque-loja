@@ -12,6 +12,11 @@
 .vendas-linha {
   display: block;
 }
+.vendas-diferencas {
+  display: inline-grid;
+  gap: 0.25rem;
+  justify-items: end;
+}
 .vendas-deve {
   color: var(--atencao);
 }

@@ -23,11 +23,12 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { CaixaDetalhe, FormaDoCaixa } from '../contrato';
-import { BotoesImprimir, DialogoAbrirCaixa, rotuloForma, SeletorPeriodo, useEnviar, ValorComSinal, Voltar } from './comum';
+import { BotoesImprimir, DialogoAbrirCaixa, rotuloForma, SeletorPeriodo, useCodigoNoValor, useEnviar, ValorComSinal, Voltar } from './comum';
 import { datasDoPeriodo, periodo, useGuardado } from './guardado';
 
 const diferenca = (centavos: number) =>
   centavos === 0 ? 'Bateu' : `${centavos < 0 ? 'Faltam' : 'Sobram'} ${formatarDinheiro(Math.abs(centavos))}`;
+const faltaOuSobra = (centavos: number) => diferenca(centavos).toLowerCase().replace('r$', 'R$');
 
 /** Depois de fechado, só a forma que não bateu chama a atenção. */
 const DiferencaFechada = ({ centavos }: { centavos: number }) =>
@@ -258,6 +259,7 @@ function DialogoLancar({
   const [descricao, setDescricao] = useState('');
   const avisos = useAvisos();
   const textos = TEXTOS[tipo];
+  const leitura = useCodigoNoValor();
   const fica = naGavetaCentavos + (tipo === 'sangria' ? -1 : 1) * (valor ?? 0);
   return (
     <Dialogo titulo={textos.titulo} aoFechar={aoFechar}>
@@ -271,7 +273,16 @@ function DialogoLancar({
         }}
       >
         <div className="vendas-valor-grande">
-          <CampoDinheiro rotulo="Valor" nome="valorCentavos" valor={valor} aoMudar={setValor} />
+          <CampoDinheiro
+            rotulo="Valor"
+            nome="valorCentavos"
+            valor={valor}
+            aoMudar={(v) => {
+              leitura.limpar();
+              setValor(v);
+            }}
+          />
+          {leitura.aviso}
         </div>
         <p className="vendas-de-por" aria-live="polite">
           <span>{valor ? 'Fica na gaveta' : 'Na gaveta agora'}</span>
@@ -300,7 +311,9 @@ function DialogoFechar({ caixa, aoFechar, aoConcluir }: { caixa: CaixaDetalhe; a
   const [observacao, setObservacao] = useState('');
   const enviar = useEnviar();
   const avisos = useAvisos();
+  const leitura = useCodigoNoValor();
   const definir = (forma: FormaPagamento, valor: number | null) => {
+    leitura.limpar();
     setContado((c) => ({ ...c, [forma]: valor }));
   };
   return (
@@ -346,6 +359,7 @@ function DialogoFechar({ caixa, aoFechar, aoConcluir }: { caixa: CaixaDetalhe; a
             </div>
           );
         })}
+        {leitura.aviso}
         <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} ajuda="Se houve diferença, escreva o que pode ter sido." />
       </Formulario>
       </div>
@@ -384,7 +398,20 @@ export function TelaCaixasAnteriores() {
             titulo: 'Diferença',
             alinhar: 'direita',
             ordenarPor: (c) => c.diferencaCentavos ?? 0,
-            conteudo: (c) => (c.diferencaCentavos === null ? '—' : <DiferencaFechada centavos={c.diferencaCentavos} />),
+            conteudo: (c) =>
+              c.diferencaCentavos === null ? (
+                '—'
+              ) : c.diferencas.length === 0 ? (
+                <DiferencaFechada centavos={0} />
+              ) : (
+                <span className="vendas-diferencas">
+                  {c.diferencas.map((d) => (
+                    <Situacao key={d.forma} nivel={d.centavos < 0 ? 'erro' : 'atencao'}>
+                      {`${rotuloForma(d.forma)}: ${faltaOuSobra(d.centavos)}`}
+                    </Situacao>
+                  ))}
+                </span>
+              ),
           },
         ]}
       />
@@ -413,8 +440,10 @@ export function TelaCaixaDetalhe() {
         <>
           {outroDia && <AvisoFixo nivel="info">Este caixa ficou aberto e foi fechado em outro dia.</AvisoFixo>}
           {c.diferencaCentavos !== null && (
-            <p className={`vendas-veredito ${c.diferencaCentavos === 0 ? 'vendas-entrou' : c.diferencaCentavos < 0 ? 'vendas-saiu' : 'vendas-deve'}`}>
-              {c.diferencaCentavos === 0 ? 'O caixa bateu.' : `O caixa não bateu. ${diferenca(c.diferencaCentavos)}.`}
+            <p className={`vendas-veredito ${c.diferencas.length === 0 ? 'vendas-entrou' : c.diferencas.some((d) => d.centavos < 0) ? 'vendas-saiu' : 'vendas-deve'}`}>
+              {c.diferencas.length === 0
+                ? 'O caixa bateu.'
+                : `O caixa não bateu: ${c.diferencas.map((d) => `${rotuloForma(d.forma)}, ${faltaOuSobra(d.centavos)}.`).join(' ')}`}
             </p>
           )}
           {c.observacao && <p className="vendas-observacao">Observação: {c.observacao}</p>}
