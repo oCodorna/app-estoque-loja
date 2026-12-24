@@ -1,5 +1,5 @@
 /** Peças usadas por mais de uma tela do módulo. */
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { formatarDinheiro, formatarValor, lerDinheiro } from '../../../compartilhado/dinheiro';
 import { FORMAS_PAGAMENTO, type FormaPagamento } from '../../../compartilhado/dominio';
@@ -13,7 +13,12 @@ import {
   chaveGrade,
   Dialogo,
   Formulario,
+  Icone,
+  LinhaDePeca,
+  Miniatura,
   SeletorGrade,
+  Situacao,
+  Trocador,
   useAvisos,
   useConfirmar,
   type ValoresGrade,
@@ -22,7 +27,7 @@ import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import type { Desconto } from '../calculo';
 import { PREFIXO_CONFIRMAR, type Confirmacao, type FormatoPapel, type SituacaoVenda } from '../contrato';
-import type { Periodo } from './guardado';
+import type { ItemRascunho, Periodo } from './guardado';
 
 const PERGUNTAS: Record<Confirmacao, { titulo: string; confirmar: string }> = {
   sem_saldo: { titulo: 'Vender peça sem estoque?', confirmar: 'Vender assim mesmo' },
@@ -72,37 +77,91 @@ export function BotoesImprimir({ documento, rotulo = 'Comprovante' }: { document
   return (
     <>
       <Botao disabled={gerando} onClick={() => void imprimir('cupom')}>
-        {rotulo} (cupom)
+        <Icone nome="impressora" tamanho={18} /> {rotulo} (cupom)
       </Botao>
       <Botao disabled={gerando} onClick={() => void imprimir('a4')}>
-        {rotulo} (A4)
+        <Icone nome="impressora" tamanho={18} /> {rotulo} (A4)
       </Botao>
     </>
   );
 }
 
+/** Volta para a lista de onde a tela veio. Primeiro botão do alto. */
 export function Voltar({ para, children }: { para: string; children: ReactNode }) {
   const navegar = useNavigate();
-  return <Botao onClick={() => void navegar(para)}>{children}</Botao>;
+  return (
+    <Botao onClick={() => void navegar(para)}>
+      <Icone nome="igual" className="vendas-seta-volta" tamanho={18} /> {children}
+    </Botao>
+  );
 }
 
 export const EtiquetaSituacao = ({ situacao }: { situacao: SituacaoVenda }) =>
-  situacao === 'cancelada' ? <span className="etiqueta vendas-etiqueta-cancelada">Cancelada</span> : null;
+  situacao === 'cancelada' ? (
+    <span className="vendas-cancelada">
+      <Situacao>Cancelada</Situacao>
+    </span>
+  ) : null;
+
+/** Entrou em verde com "+", saiu em vermelho com "-". */
+export const ValorComSinal = ({ centavos }: { centavos: number }) => (
+  <b className={centavos < 0 ? 'vendas-saiu' : 'vendas-entrou'}>
+    {centavos > 0 && '+ '}
+    {centavos < 0 && '- '}
+    {formatarDinheiro(Math.abs(centavos))}
+  </b>
+);
 
 export const rotuloForma = (forma: FormaPagamento) => FORMAS_PAGAMENTO[forma].rotulo;
 
-/** Pares "rótulo: valor" de uma tela de detalhe. */
-export function Dados({ itens }: { itens: [string, ReactNode][] }) {
+interface PecaParaMostrar {
+  descricao: string;
+  aparencia?: ItemRascunho['aparencia'];
+}
+export const DesenhoDaPeca = ({ peca: { descricao, aparencia: a } }: { peca: PecaParaMostrar }) => (
+  <Miniatura nome={descricao} foto={a?.miniatura} corHex={a?.corHex} tamanho={a?.tamanhoNome} />
+);
+/** Nome forte; cor, tamanho e o que mais vier na segunda linha. */
+export function NomeDaPeca({ peca: { descricao, aparencia: a }, children }: { peca: PecaParaMostrar; children?: ReactNode }) {
   return (
-    <dl className="vendas-dados">
-      {itens.map(([rotulo, valor]) => (
-        <div key={rotulo}>
-          <dt>{rotulo}</dt>
-          <dd>{valor}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <strong className="vendas-peca-nome">{a?.produtoNome ?? descricao}</strong>
+      <div className="secundario">
+        {a && `${a.corNome} ${a.tamanhoNome} · `}
+        {children}
+      </div>
+    </>
   );
+}
+export function PecaDaLista({ peca: { descricao, aparencia: a }, aoLado, children }: { peca: PecaParaMostrar; aoLado?: ReactNode; children?: ReactNode }) {
+  return (
+    <LinhaDePeca
+      nome={a?.produtoNome ?? descricao}
+      foto={a?.miniatura ?? null}
+      corHex={a?.corHex ?? null}
+      {...(a ? { tamanho: a.tamanhoNome } : {})}
+      aoLado={aoLado}
+      detalhe={
+        <>
+          {a && `${a.corNome} ${a.tamanhoNome}`}
+          {a && children && ' · '}
+          {children}
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * Cor, tamanho e foto das peças de uma venda já feita, numa consulta só. Peça que saiu do cadastro, ou que mudou de nome
+ * depois, fica com a descrição gravada na venda.
+ */
+export function useAparencias(variacaoIds: readonly number[]): <T extends { descricao: string }>(item: T) => T & PecaParaMostrar {
+  const pecas = useConsulta('vendas.pecas.conferir', { variacaoIds: [...new Set(variacaoIds)] }).dados;
+  return (item) => {
+    const p = pecas?.find((o) => o.descricao === item.descricao && (!('variacaoId' in item) || o.variacaoId === item.variacaoId));
+    return p ? { ...item, aparencia: p } : item;
+  };
 }
 
 const PERIODOS = [
@@ -150,11 +209,13 @@ export function SeletorPeriodo({ valor, aoMudar }: { valor: Periodo; aoMudar: (p
 export function CampoPercentual({
   valor,
   aoMudar,
+  autoFocus,
   ...campo
 }: {
   rotulo: string;
   nome?: string;
   ajuda?: string;
+  autoFocus?: boolean;
   valor: number | null;
   aoMudar: (pontos: number | null) => void;
 }) {
@@ -169,6 +230,7 @@ export function CampoPercentual({
             inputMode="decimal"
             autoComplete="off"
             className="numero"
+            autoFocus={autoFocus}
             value={texto ?? (valor === null ? '' : formatarValor(valor).replace(/,00$/, ''))}
             onFocus={(e) => {
               e.target.select();
@@ -204,7 +266,7 @@ export function DialogoDesconto({
   aoFechar: () => void;
   aoSalvar: (desconto: Desconto) => void;
 }) {
-  const [tipo, setTipo] = useState(inicial.valor === 0 ? 'percentual' : inicial.tipo);
+  const [tipo, setTipo] = useState<Desconto['tipo']>(inicial.valor === 0 ? 'percentual' : inicial.tipo);
   const [valor, setValor] = useState<number | null>(inicial.valor || null);
   const [erro, setErro] = useState<string | null>(null);
   const campo = {
@@ -228,24 +290,34 @@ export function DialogoDesconto({
           aoSalvar({ tipo, valor: valor ?? 0 });
         }}
       >
-        {tipo === 'percentual' ? (
-          <CampoPercentual key="p" rotulo="Desconto em %" ajuda="Deixe vazio para tirar o desconto." {...campo} />
-        ) : (
-          <CampoDinheiro key="v" rotulo="Desconto em R$" ajuda="Deixe vazio para tirar o desconto." {...campo} />
-        )}
-        <div className="acoes vendas-esquerda">
-          <Botao
-            onClick={() => {
-              setTipo(tipo === 'percentual' ? 'valor' : 'percentual');
+        <div className="vendas-desconto">
+          {tipo === 'percentual' ? (
+            <CampoPercentual key="p" rotulo="Desconto em %" ajuda="Deixe vazio para tirar o desconto." autoFocus {...campo} />
+          ) : (
+            <CampoDinheiro key="v" rotulo="Desconto em R$" ajuda="Deixe vazio para tirar o desconto." autoFocus {...campo} />
+          )}
+          <Trocador
+            rotulo="Dar o desconto em"
+            valor={tipo}
+            opcoes={[
+              { valor: 'percentual', rotulo: 'Em %' },
+              { valor: 'valor', rotulo: 'Em R$' },
+            ]}
+            aoMudar={(novo) => {
+              if (novo === tipo) return;
+              setTipo(novo);
               setValor(null);
               setErro(null);
             }}
-          >
-            {tipo === 'percentual' ? 'Usar valor em R$' : 'Usar percentual (%)'}
-          </Botao>
+          />
         </div>
-        <p>
-          De {formatarDinheiro(baseCentavos)} por <strong>{formatarDinheiro(Math.max(0, baseCentavos - reais))}</strong>
+        <p className="vendas-de-por" aria-live="polite">
+          <span>
+            De <s>{formatarDinheiro(baseCentavos)}</s> por
+          </span>
+          <strong key={reais} className="numero-vivo">
+            {formatarDinheiro(Math.max(0, baseCentavos - reais))}
+          </strong>
         </p>
         {erro && (
           <p role="alert" className="campo-erro">
@@ -297,16 +369,19 @@ export function BuscaBalcao({
   aoEscolherModelo,
   autoFocus,
   rotulo = 'Peça (F2)',
+  ajuda,
 }: {
   aoEscolherPeca: (peca: Peca) => void;
   aoEscolherModelo: (produtoId: number) => void;
   autoFocus?: boolean;
   rotulo?: string;
+  ajuda?: string;
 }) {
   const lerCodigo = useLeitor(aoEscolherPeca, aoEscolherModelo);
   return (
     <CampoBusca<Opcao>
       rotulo={rotulo}
+      ajuda={ajuda}
       dica="Passe o leitor ou digite o nome"
       autoFocus={autoFocus}
       buscar={async (texto) => agruparPorModelo(await chamar('comum.pecas.buscar', { texto, limite: 200 }))}
@@ -380,6 +455,23 @@ export function DialogoGrade({
   const grade = useConsulta('vendas.pecas.grade', { produtoId });
   const [mudados, setMudados] = useState<ValoresGrade | null>(null);
   const dados = grade.dados;
+  const lugar = useRef<HTMLDivElement>(null);
+  const jaNaVenda = useRef(quantidades);
+  // Quando a grade chega: sem estoque em cinza, e o cursor na peça que já está na venda ou na primeira com estoque.
+  useEffect(() => {
+    if (!dados) return;
+    let comEstoque: HTMLInputElement | undefined;
+    let escolhida: HTMLInputElement | undefined;
+    for (const celula of lugar.current?.querySelectorAll<HTMLInputElement>('[data-celula]') ?? []) {
+      const [cor = 0, tamanho = 0] = (celula.dataset['celula'] ?? '').split('-').map(Number);
+      const peca = dados.pecas.find((p) => p.corId === dados.cores[cor]?.id && p.tamanhoId === dados.tamanhos[tamanho]?.id);
+      if (!peca) continue;
+      celula.closest('td')?.classList.toggle('vendas-sem-estoque', peca.disponivel <= 0);
+      if (peca.disponivel > 0) comEstoque ??= celula;
+      if (jaNaVenda.current.has(peca.variacaoId)) escolhida ??= celula;
+    }
+    (escolhida ?? comEstoque)?.focus();
+  }, [dados]);
   if (!dados) {
     return (
       <Dialogo titulo="Tamanho e cor" aoFechar={aoFechar}>
@@ -410,6 +502,7 @@ export function DialogoGrade({
         }}
       >
         <p>Digite quantas peças de cada tamanho e cor. As setas do teclado andam na grade.</p>
+        <div ref={lugar} className="vendas-grade">
         <SeletorGrade
           rotulo={`Quantidades de ${dados.produtoNome}`}
           cores={dados.cores}
@@ -417,8 +510,12 @@ export function DialogoGrade({
           valores={valores}
           aoMudar={setMudados}
           existe={(cor, tamanho) => porCelula.has(chaveGrade(cor, tamanho))}
-          detalhe={(cor, tamanho) => `tem ${porCelula.get(chaveGrade(cor, tamanho))?.disponivel ?? 0}`}
+          detalhe={(cor, tamanho) => {
+            const tem = porCelula.get(chaveGrade(cor, tamanho))?.disponivel ?? 0;
+            return tem > 0 ? `tem ${tem}` : 'não tem';
+          }}
         />
+        </div>
       </Formulario>
     </Dialogo>
   );
@@ -447,13 +544,30 @@ export function DialogoAbrirCaixa({
           aoAbrir();
         }}
       >
-        <CampoDinheiro
-          rotulo="Dinheiro na gaveta agora (troco)"
-          nome="trocoInicialCentavos"
-          valor={troco}
-          aoMudar={setTroco}
-          ajuda={sugestaoCentavos === null ? 'Conte o dinheiro que já está na gaveta.' : 'É o que foi contado no último fechamento. Confira.'}
-        />
+        <div className="vendas-valor-grande">
+          <CampoDinheiro
+            rotulo="Dinheiro na gaveta agora (troco)"
+            nome="trocoInicialCentavos"
+            valor={troco}
+            aoMudar={setTroco}
+            ajuda={
+              sugestaoCentavos !== null && troco === sugestaoCentavos
+                ? 'É o que foi contado no último fechamento. Confira.'
+                : 'Conte o dinheiro que já está na gaveta.'
+            }
+          />
+        </div>
+        {sugestaoCentavos !== null && troco !== sugestaoCentavos && (
+          <Botao
+            tipo="discreto"
+            className="vendas-sugestao"
+            onClick={() => {
+              setTroco(sugestaoCentavos);
+            }}
+          >
+            Usar {formatarDinheiro(sugestaoCentavos)}, contado no último fechamento
+          </Botao>
+        )}
       </Formulario>
     </Dialogo>
   );

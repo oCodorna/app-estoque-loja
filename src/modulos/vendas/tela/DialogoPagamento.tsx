@@ -227,27 +227,37 @@ export function DialogoPagamento({
         </div>
         <div className="vendas-pagar-corpo">
         <div className="vendas-formas" role="group" aria-label="Formas de pagamento">
-          {FORMAS_VENDA.map((forma, i) => (
-            <Botao
-              key={forma}
-              data-foco={`forma-${forma}`}
-              onClick={() => {
-                adicionar(forma);
-              }}
-            >
-              <Icone nome={ICONES[forma]} />
-              <span>
-                {rotuloForma(forma)}
-                {forma === 'credito_loja' && cliente ? ` (${formatarDinheiro(creditoDisponivel)})` : ''}
-              </span>
-              <kbd>F{i + 1}</kbd>
-            </Botao>
-          ))}
+          {FORMAS_VENDA.map((forma, i) => {
+            const usada = linhas.some((l) => l.forma === forma);
+            return (
+              <Botao
+                key={forma}
+                className={usada ? 'vendas-forma-usada' : ''}
+                data-foco={`forma-${forma}`}
+                onClick={() => {
+                  adicionar(forma);
+                }}
+              >
+                <Icone nome={usada ? 'feito' : ICONES[forma]} />
+                <span>
+                  {rotuloForma(forma)}
+                  {forma === 'credito_loja' && cliente ? ` (${formatarDinheiro(creditoDisponivel)})` : ''}
+                  {usada && <span className="so-leitor">, já usada</span>}
+                </span>
+                <kbd>F{i + 1}</kbd>
+              </Botao>
+            );
+          })}
         </div>
         {cliente ? (
           <p>
             Cliente: <strong>{cliente.nome}</strong>
-            {cliente.dividaCentavos > 0 && ` · já deve ${formatarDinheiro(cliente.dividaCentavos)}`}
+            {cliente.dividaCentavos > 0 && (
+              <>
+                {' · '}
+                <b className="vendas-deve">já deve {formatarDinheiro(cliente.dividaCentavos)}</b>
+              </>
+            )}
           </p>
         ) : (
           aoEscolherCliente && (
