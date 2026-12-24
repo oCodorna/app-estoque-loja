@@ -21,10 +21,10 @@ export const configuracoes = definirModulo<ContratoConfiguracoes>({
     })),
     'configuracoes.backup.copiarAgora': tarefa(nada, (ctx) => ctx.backup.copiar('manual')),
     'configuracoes.backup.adicionarPasta': tarefa(
-      z.object({ pasta: z.string().min(1), mesmoVazia: z.boolean() }).optional(),
+      z.object({ pasta: z.string().min(1), assimMesmo: z.boolean() }).optional(),
       async (ctx, e) => {
         const pasta = e?.pasta ?? (await ctx.plataforma.escolherPasta('Escolha onde guardar as cópias de segurança'));
-        return pasta === null ? null : ctx.backup.adicionarPasta(pasta, e?.mesmoVazia);
+        return pasta === null ? null : ctx.backup.adicionarPasta(pasta, e?.assimMesmo);
       },
     ),
     'configuracoes.backup.removerPasta': tarefa(z.object({ pasta: z.string() }), async (ctx, e) =>

@@ -40,6 +40,8 @@ export async function criarAplicacao(opcoes: {
   aoMudarBackup?: (situacao: SituacaoBackup) => void;
   /** Só para teste: onde procurar o pendrive que mudou de letra. */
   outrosLugares?: (pasta: string) => string[];
+  /** Só para teste: espaço em disco. */
+  espaco?: (pasta: string) => Promise<{ livre: number; total: number }>;
   aoMudarRelogio?: (situacao: SituacaoRelogio) => void;
 }): Promise<Aplicacao> {
   const { pastaDados, agora } = opcoes;
@@ -74,6 +76,7 @@ export async function criarAplicacao(opcoes: {
       relogio.considerar(gerente.atual());
     },
     ...(opcoes.outrosLugares ? { outrosLugares: opcoes.outrosLugares } : {}),
+    ...(opcoes.espaco ? { espaco: opcoes.espaco } : {}),
     ...(opcoes.aoMudarBackup ? { aoMudar: opcoes.aoMudarBackup } : {}),
   });
   await gerente.abrir();

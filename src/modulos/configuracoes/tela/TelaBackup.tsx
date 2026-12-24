@@ -57,7 +57,7 @@ export function TelaBackup() {
     });
   };
 
-  const adicionar = async (entrada?: { pasta: string; mesmoVazia: boolean }) => {
+  const adicionar = async (entrada?: { pasta: string; assimMesmo: boolean }) => {
     const nova = await chamar('configuracoes.backup.adicionarPasta', entrada);
     if (nova?.restaurar) {
       await oferecerRestauracao(nova.restaurar);
@@ -67,16 +67,19 @@ export function TelaBackup() {
     else if (nova) avisos.sucesso('Pasta adicionada e cópia feita.');
     recarregar();
   };
-  /** A loja está vazia e a pasta escolhida já tem cópias: é quase sempre um computador novo. */
+  /** A pasta escolhida já tem cópias, e a loja está vazia ou elas são de outro computador: quase sempre é um computador novo. */
   const oferecerRestauracao = async ({ caminho, pasta, criadaEm }: CopiaDisponivel) => {
     const restaurarAgora = await confirmar({
       titulo: 'Este lugar já tem cópias de uma loja',
       mensagem: (
         <>
           <p>
-            A cópia mais recente com dados é de <strong>{formatarMomento(criadaEm)}</strong>. Aqui ainda não há nada cadastrado.
+            A cópia mais recente com dados é de <strong>{formatarMomento(criadaEm)}</strong>, e não foi feita com os dados que estão abertos agora.
           </p>
-          <p>Se você já usava o programa em outro computador, restaure a cópia para continuar de onde parou.</p>
+          <p>
+            Se você já usava o programa em outro computador, restaure a cópia para continuar de onde parou. O que foi cadastrado aqui
+            sai do programa, mas fica guardado numa cópia.
+          </p>
         </>
       ),
       confirmar: 'Restaurar esta cópia',
@@ -85,16 +88,16 @@ export function TelaBackup() {
     if (restaurarAgora) {
       await chamar('configuracoes.backup.restaurar', { caminho });
       // Se falhar, os dados já voltaram, e o aviso de cópia continua na tela pedindo o pendrive.
-      await chamar('configuracoes.backup.adicionarPasta', { pasta, mesmoVazia: false }).catch(() => undefined);
+      await chamar('configuracoes.backup.adicionarPasta', { pasta, assimMesmo: true }).catch(() => undefined);
       reabrirEm('#/configuracoes/backup');
       return;
     }
     const comecar = await confirmar({
-      titulo: 'Usar este lugar com a loja vazia?',
-      mensagem: 'As cópias da loja nova ficam junto das antigas. Só faça isso se quer começar uma loja nova.',
-      confirmar: 'Usar para a loja nova',
+      titulo: 'Usar este lugar sem restaurar?',
+      mensagem: 'As cópias dos dados que estão abertos agora ficam junto das antigas. Só faça isso se não precisa dos dados de lá.',
+      confirmar: 'Usar assim mesmo',
     });
-    if (comecar) await adicionar({ pasta, mesmoVazia: true });
+    if (comecar) await adicionar({ pasta, assimMesmo: true });
   };
 
   const comecarDoZero = async () => {
@@ -112,7 +115,7 @@ export function TelaBackup() {
   };
 
   const colunas: Coluna<CopiaDisponivel>[] = [
-    { titulo: 'Data', conteudo: (c) => formatarMomento(c.criadaEm), ordenarPor: (c) => c.criadaEm },
+    { titulo: 'Data', conteudo: (c) => formatarMomento(c.criadaEm) + (c.dataErrada ? ' (data errada)' : ''), ordenarPor: (c) => c.criadaEm },
     { titulo: 'Tipo', conteudo: (c) => ROTULO_BACKUP[c.tipo] },
     { titulo: 'Pasta', conteudo: (c) => c.pasta },
     { titulo: 'Tamanho', alinhar: 'direita', conteudo: (c) => formatarTamanho(c.tamanhoBytes) },
@@ -176,7 +179,8 @@ export function TelaBackup() {
                 titulo: 'Última cópia',
                 conteudo: (p) => {
                   const r = backup.ultimosResultados.find((x) => x.pasta === p);
-                  return r ? (r.ok ? 'Certo' : `Falhou: ${r.mensagem}`) : 'Ainda não copiou';
+                  if (!r) return 'Ainda não copiou';
+                  return (r.ok ? 'Certo' : `Falhou: ${r.mensagem}`) + (r.antes ? ` (o Windows mudou o lugar; antes era ${r.antes})` : '');
                 },
               },
               {
@@ -188,6 +192,7 @@ export function TelaBackup() {
                   ) : (
                     <Botao
                       tipo="discreto"
+                      disabled={ocupado !== null}
                       aria-label={`Parar de copiar para ${p}`}
                       onClick={() =>
                         void fazer('Removendo a pasta…', async () => {

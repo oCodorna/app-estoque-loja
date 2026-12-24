@@ -53,3 +53,33 @@ export function copiasParaApagar(nomes: readonly string[], hoje: string, recente
   }
   return copias.filter((c) => !manter.has(c.nome)).map((c) => c.nome);
 }
+
+/**
+ * Disco apertado: o que pode sair, do que faz menos falta para o que faz mais. Nunca entram a mais nova (e a recente),
+ * a última guardada antes de restaurar ou atualizar, nem as de datas espaçadas: a última de cada um dos últimos 7 dias, de
+ * cada uma das últimas 5 semanas e de cada um dos últimos 12 meses. Data no futuro é relógio errado e não conta como nova.
+ */
+export function copiasDispensaveis(nomes: readonly string[], agora: string, recente?: string): string[] {
+  const copias = nomes
+    .flatMap((nome) => {
+      const lido = lerNomeDaCopia(nome);
+      return lido ? [{ nome, ...lido, dia: lido.criadaEm.slice(0, 10), futura: lido.criadaEm > agora }] : [];
+    })
+    .sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1));
+  const passadas = copias.filter((c) => !c.futura);
+  const comuns = passadas.filter((c) => !c.tipo.startsWith('antes-'));
+  const manter = new Set([recente, (passadas[0] ?? copias[0])?.nome, comuns[0]?.nome, passadas.find((c) => c.tipo.startsWith('antes-'))?.nome]);
+  const ultimasDoDia = new Set<string>();
+  const vistos = new Set<string>();
+  const dias = (n: number) => somarDias(agora.slice(0, 10), -n);
+  for (const c of comuns) {
+    const semana = String(Math.floor(Date.parse(c.dia) / 604_800_000));
+    if (!vistos.has(c.dia)) ultimasDoDia.add(c.nome);
+    if (c.dia > dias(7) && !vistos.has(c.dia)) manter.add(c.nome);
+    if (c.dia > dias(35) && !vistos.has(semana)) manter.add(c.nome);
+    if (c.dia > dias(365) && !vistos.has(c.dia.slice(0, 7))) manter.add(c.nome);
+    vistos.add(c.dia).add(semana).add(c.dia.slice(0, 7));
+  }
+  const saem = copias.filter((c) => !manter.has(c.nome)).reverse();
+  return [...saem.filter((c) => !ultimasDoDia.has(c.nome)), ...saem.filter((c) => ultimasDoDia.has(c.nome))].map((c) => c.nome);
+}
