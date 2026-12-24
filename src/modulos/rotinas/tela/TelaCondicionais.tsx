@@ -157,7 +157,7 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
     observacao: '',
     itens: [] as Escolhida[],
   });
-  const [cadastrando, setCadastrando] = useState(false);
+  const [cadastrando, setCadastrando] = useState<string | null>(null);
   const { pedido, cliente, observacao, itens } = dados;
   const leitor = useLeitorNaTela<HTMLDivElement>();
   // Definido o cliente, por busca ou cadastro, o próximo passo é passar o leitor nas peças.
@@ -275,16 +275,9 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
             aoEscolher={(escolha) => {
               mudar({ cliente: escolha });
             }}
+            aoCadastrar={setCadastrando}
             autoFocus
           />
-          <Botao
-            tipo="discreto"
-            onClick={() => {
-              setCadastrando(true);
-            }}
-          >
-            <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
-          </Botao>
         </div>
       )}
       <hr className="rotinas-corte" />
@@ -360,15 +353,16 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
         </ComPapel>
       </Formulario>
       {/* Fora do formulário da condicional: salvar o cliente não grava a saída. */}
-      {cadastrando && (
+      {cadastrando !== null && (
         <DialogoCliente
           cliente={null}
+          nomeInicial={cadastrando}
           aoFechar={() => {
-            setCadastrando(false);
+            setCadastrando(null);
           }}
           aoSalvar={(id, nome) => {
             mudar({ cliente: { id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 } });
-            setCadastrando(false);
+            setCadastrando(null);
           }}
         />
       )}

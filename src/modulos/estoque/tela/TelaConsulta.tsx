@@ -18,7 +18,7 @@ const COLUNAS: ColunaDeProduto[] = [
     ordem: 'condicional',
     maiorPrimeiro: true,
     classe: 'direita so-na-larga',
-    conteudo: (p) => (p.condicional > 0 ? p.condicional : <span className="secundario">–</span>),
+    conteudo: (p) => (p.condicional > 0 ? p.condicional : <span className="secundario">—</span>),
   },
   {
     titulo: 'Na loja',
@@ -90,7 +90,7 @@ const ORIGENS: Partial<Record<LinhaHistorico['origemTipo'], [string, string]>> =
 };
 
 const Variou = ({ n }: { n: number }) =>
-  n === 0 ? <span className="secundario">–</span> : <b className={n < 0 ? 'estoque-saiu' : 'estoque-entrou'}>{comSinal(n)}</b>;
+  n === 0 ? <span className="secundario">—</span> : <b className={n < 0 ? 'estoque-saiu' : 'estoque-entrou'}>{comSinal(n)}</b>;
 
 /** "Entrada nº 3 (Malharia Modelo)" já diz que foi entrada; nos outros casos o tipo vem antes da origem. */
 function OQueAconteceu({ l, abrir }: { l: LinhaHistorico; abrir: (endereco: string) => void }) {
@@ -287,7 +287,7 @@ function GradeSaldo({
                 if (!v) {
                   return (
                     <td key={t.id} className="grade-sem">
-                      –
+                      —
                     </td>
                   );
                 }
