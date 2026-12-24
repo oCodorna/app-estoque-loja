@@ -40,3 +40,29 @@ export function arredondarPreco(centavos: number, modo: Arredondamento): number 
   if (abaixo < final) return final;
   return centavos - abaixo <= abaixo + 100 - centavos ? abaixo : abaixo + 100;
 }
+
+/** Reparte as etiquetas em arquivos de até `maximo`, sempre com a folha (ou a fileira do rolo) cheia no fim de cada um. */
+export function dividirEmPartes(
+  itens: readonly { variacaoId: number; quantidade: number }[],
+  { maximo, porPagina, inicio }: { maximo: number; porPagina: number; inicio: number },
+): { variacaoId: number; quantidade: number }[][] {
+  const cabem = (jaUsadas: number) => Math.floor((maximo + jaUsadas) / porPagina) * porPagina - jaUsadas;
+  const total = itens.reduce((s, i) => s + i.quantidade, 0);
+  let livre = total <= maximo ? maximo : cabem(inicio - 1);
+  let atual: { variacaoId: number; quantidade: number }[] = [];
+  const partes = [atual];
+  for (const { variacaoId, quantidade } of itens) {
+    let falta = quantidade;
+    while (falta > 0) {
+      if (livre === 0) {
+        partes.push((atual = []));
+        livre = cabem(0);
+      }
+      const agora = Math.min(falta, livre);
+      atual.push({ variacaoId, quantidade: agora });
+      falta -= agora;
+      livre -= agora;
+    }
+  }
+  return partes;
+}

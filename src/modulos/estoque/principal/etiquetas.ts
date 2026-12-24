@@ -5,7 +5,7 @@ import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import type { Contexto, ContextoOperacao } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
 import type { Peca } from '../../comum/contrato';
-import { MAXIMO_ETIQUETAS, type ModeloEtiqueta, type PecaEtiqueta, type PedidoEtiquetas } from '../contrato';
+import { MAXIMO_ETIQUETAS, type ModeloEtiqueta, type PecaEtiqueta, type PedidoEtiquetas, type PedidoSugestao } from '../contrato';
 import { medidasDaPagina, montarHtml, type DadosEtiqueta } from './etiquetas-html';
 
 const DOIS_DIAS_MS = 2 * 24 * 60 * 60 * 1000;
@@ -67,7 +67,18 @@ const COLUNAS_PECA = `v.variacao_id AS variacaoId, v.produto_id AS produtoId, v.
   v.cor_nome AS corNome, v.custo_centavos AS custoCentavos, v.preco_centavos AS precoCentavos,
   v.preco_tabela_centavos AS precoTabelaCentavos, v.disponivel, v.condicional`;
 
-export function sugerirEtiquetas(ctx: Contexto, e: { entradaId?: number; produtoId?: number }): PecaEtiqueta[] {
+export function sugerirEtiquetas(ctx: Contexto, e: PedidoSugestao): PecaEtiqueta[] {
+  if (e.todas) {
+    const { categoriaId = null, marcaId = null } = e.todas;
+    return ctx.banco
+      .todos<Peca>(
+        `SELECT ${COLUNAS_PECA} FROM v_variacoes v
+         WHERE v.ativo AND v.disponivel > 0 AND (? IS NULL OR v.categoria_id = ?) AND (? IS NULL OR v.marca_id = ?)
+         ORDER BY v.produto_nome, v.produto_id, v.cor_nome, v.tamanho_ordem`,
+        [categoriaId, categoriaId, marcaId, marcaId],
+      )
+      .map((peca) => ({ peca, quantidade: peca.disponivel }));
+  }
   const linhas = e.entradaId
     ? ctx.banco.todos<Peca & { quantidade: number }>(
         `SELECT ${COLUNAS_PECA}, i.quantidade FROM entrada_itens i JOIN v_variacoes v ON v.variacao_id = i.variacao_id
@@ -99,7 +110,8 @@ export function prepararEtiquetas(ctx: Contexto, p: PedidoEtiquetas) {
     const etiqueta: DadosEtiqueta = {
       codigo: v.codigoBarras,
       produto: v.produtoNome,
-      variacao: [v.corId === 1 ? '' : v.corNome, v.tamanhoId === 1 ? '' : v.tamanhoNome].filter(Boolean).join(' · '),
+      cor: v.corId === 1 ? '' : v.corNome,
+      tamanho: v.tamanhoId === 1 ? '' : v.tamanhoNome,
       precoCentavos: v.precoCentavos,
       precoAntesCentavos: v.precoTabelaCentavos > v.precoCentavos ? v.precoTabelaCentavos : null,
     };

@@ -44,8 +44,8 @@ export interface ContratoEstoque {
   'estoque.etiquetas.modelos': Operacao<undefined, ModeloEtiqueta[]>;
   'estoque.etiquetas.salvarModelo': Operacao<Omit<ModeloEtiqueta, 'id'> & { id?: number | null }, number>;
   'estoque.etiquetas.apagarModelo': Operacao<{ id: number }, null>;
-  /** Peças de uma entrada (na quantidade que chegou) ou de um produto (na quantidade em estoque). */
-  'estoque.etiquetas.sugerir': Operacao<{ entradaId?: number; produtoId?: number }, PecaEtiqueta[]>;
+  /** Peças de uma entrada (na quantidade que chegou), de um produto ou da loja toda (na quantidade em estoque). */
+  'estoque.etiquetas.sugerir': Operacao<PedidoSugestao, PecaEtiqueta[]>;
   /** abrir: mostra o PDF no leitor do computador. salvar: pergunta onde guardar; null = a pessoa cancelou. */
   'estoque.etiquetas.gerar': Operacao<PedidoEtiquetas, { caminho: string; etiquetas: number; folhas: number } | null>;
 
@@ -345,6 +345,12 @@ export interface ModeloEtiqueta {
 export interface PecaEtiqueta {
   peca: Peca;
   quantidade: number;
+}
+export interface PedidoSugestao {
+  entradaId?: number;
+  produtoId?: number;
+  /** Todas as peças com estoque, ou só as da categoria e da marca. */
+  todas?: { categoriaId?: number | null; marcaId?: number | null };
 }
 export interface PedidoEtiquetas {
   modeloId: number;

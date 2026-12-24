@@ -218,7 +218,14 @@ export const estoque = definirModulo<ContratoEstoque>({
       apagarModelo(ctx, e.id);
       return null;
     }),
-    'estoque.etiquetas.sugerir': consulta(z.object({ entradaId: id.optional(), produtoId: id.optional() }), sugerirEtiquetas),
+    'estoque.etiquetas.sugerir': consulta(
+      z.object({
+        entradaId: id.optional(),
+        produtoId: id.optional(),
+        todas: z.object({ categoriaId: idOpcional, marcaId: idOpcional }).optional(),
+      }),
+      sugerirEtiquetas,
+    ),
     'estoque.etiquetas.gerar': tarefa(
       z.object({
         modeloId: id,

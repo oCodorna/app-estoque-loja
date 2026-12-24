@@ -115,9 +115,16 @@ function Conferencia({ planilha, aoTerminar }: { planilha: PlanilhaLida; aoTermi
     setGravando(true);
     try {
       const feito = await chamar('estoque.importacao.aplicar', pedido);
-      avisos.sucesso(`Pronto: ${pecas(feito.pecas)} no estoque.`);
+      const etiquetar =
+        feito.pecas > 0 &&
+        (await confirmar({
+          titulo: `Pronto: ${pecas(feito.pecas)} no estoque.`,
+          mensagem: 'Quer fazer as etiquetas agora? O programa traz todas as peças com estoque, na quantidade que há de cada uma.',
+          confirmar: 'Fazer etiquetas',
+          cancelar: 'Depois',
+        }));
       aoTerminar();
-      void navegar('/estoque/consulta');
+      void navegar(etiquetar ? '/estoque/etiquetas?todas=1' : '/estoque/consulta');
     } catch (erro) {
       avisos.erro(erro);
       previa.recarregar();
