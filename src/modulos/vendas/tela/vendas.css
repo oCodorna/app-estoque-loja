@@ -58,9 +58,6 @@
   gap: 0.1rem;
   justify-items: start;
 }
-.vendas-cliente > .botao {
-  margin-left: -0.6rem;
-}
 .vendas-cliente .campo-busca {
   width: 100%;
 }
@@ -808,8 +805,11 @@
       padding-block: 0.6rem 0.4rem;
       gap: 0.3rem;
     }
-    & .vendas-cliente > .botao {
+    & .campo-busca > .campo-busca-novo {
       margin-block: -0.15rem;
+    }
+    & .campo-busca-novo-lugar {
+      height: 2.2rem;
     }
     & .papel-pe {
       gap: 0.35rem;

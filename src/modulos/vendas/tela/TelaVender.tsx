@@ -38,7 +38,8 @@ import {
 } from './guardado';
 
 type Janela =
-  | { tipo: 'pagamento' | 'desconto' | 'caixa' | 'cliente' }
+  | { tipo: 'pagamento' | 'desconto' | 'caixa' }
+  | { tipo: 'cliente'; nome: string }
   | { tipo: 'grade'; produtoId: number }
   | { tipo: 'desconto_item'; variacaoId: number };
 
@@ -323,23 +324,16 @@ export function TelaVender() {
                   </Botao>
                 </div>
               ) : (
-                <>
-                  <BuscaCliente
-                    rotulo="Cliente (F4), se quiser"
-                    aoEscolher={(cliente) => {
-                      mudarRascunho(() => ({ cliente }));
-                      focarBusca();
-                    }}
-                  />
-                  <Botao
-                    tipo="discreto"
-                    onClick={() => {
-                      setJanela({ tipo: 'cliente' });
-                    }}
-                  >
-                    <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
-                  </Botao>
-                </>
+                <BuscaCliente
+                  rotulo="Cliente (F4), se quiser"
+                  aoCadastrar={(nome) => {
+                    setJanela({ tipo: 'cliente', nome });
+                  }}
+                  aoEscolher={(cliente) => {
+                    mudarRascunho(() => ({ cliente }));
+                    focarBusca();
+                  }}
+                />
               )}
             </div>
             <div className="vendas-anotar">
@@ -444,6 +438,7 @@ export function TelaVender() {
       {janela?.tipo === 'cliente' && (
         <DialogoCliente
           cliente={null}
+          nomeInicial={janela.nome}
           aoFechar={fechar}
           aoSalvar={(id, nome) => {
             mudarRascunho(() => ({ cliente: { id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 } }));

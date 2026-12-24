@@ -554,25 +554,48 @@ option {
   position: relative;
 }
 .campo-busca-lista {
-  position: absolute;
-  z-index: 5;
-  left: 0;
-  right: 0;
+  inset: auto;
+  position-area: bottom center;
+  width: anchor-size(width);
+  max-height: min(22rem, 100% - 0.85rem);
   margin: 0.35rem 0 0;
   padding: 0.35rem;
-  list-style: none;
-  max-height: 22rem;
   overflow-y: auto;
+  color: var(--texto);
   background: var(--papel);
   border: 1px solid var(--linha-forte);
   border-radius: var(--raio-grande);
   box-shadow: var(--sombra-alta);
 }
+.campo-busca-lista ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campo-busca-nada {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+}
+/* "Cadastrar cliente novo": embaixo do campo; com a lista aberta, no pé dela, sempre à vista. */
+.campo-busca > .campo-busca-novo {
+  margin: 0.2rem 0 0 -0.6rem;
+}
+.campo-busca-novo-lugar {
+  height: 2.7rem;
+}
+.campo-busca-lista > .campo-busca-novo {
+  position: sticky;
+  bottom: -0.35rem;
+  width: 100%;
+  justify-content: flex-start;
+  background: var(--papel);
+}
 .campo-busca-lista li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: 0 1rem;
   min-height: 2.75rem;
   padding: 0.4rem 0.7rem;
   border-radius: var(--raio);

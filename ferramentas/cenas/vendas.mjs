@@ -64,6 +64,9 @@ const montarTroca = async (a, nova) => {
 export const cenas = [
   { nome: 'vender-vazia', endereco: '#/vendas/nova' },
   { nome: 'vender-1', endereco: '#/vendas/nova', passos: (a) => lerPecas(a, 1) },
+  { nome: 'vender-cliente-lista', endereco: '#/vendas/nova', passos: async (a) => { await lerPecas(a, 1); const c = a.pagina.getByRole('combobox', { name: 'Cliente (F4), se quiser' }); await c.fill('exemplo'); await a.pagina.getByRole('option').first().waitFor(); } },
+  { nome: 'vender-cliente-nada', endereco: '#/vendas/nova', escuro: true, passos: async (a) => { await lerPecas(a, 1); const c = a.pagina.getByRole('combobox', { name: 'Cliente (F4), se quiser' }); await c.fill('Josefa Pereira'); await a.texto('Nada encontrado.'); } },
+  { nome: 'vender-cliente-novo', endereco: '#/vendas/nova', passos: async (a) => { await lerPecas(a, 1); const c = a.pagina.getByRole('combobox', { name: 'Cliente (F4), se quiser' }); await c.fill('Josefa Pereira'); await a.texto('Nada encontrado.'); await a.botao('Cadastrar cliente novo').click(); await a.dialogo().waitFor(); } },
   { nome: 'vender-4', endereco: '#/vendas/nova', escuro: true, grande: true, passos: (a) => lerPecas(a, 4) },
   { nome: 'vender-15', endereco: '#/vendas/nova', passos: (a) => lerPecas(a, 15) },
   {
