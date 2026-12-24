@@ -78,6 +78,20 @@ it('computador novo: escolher o pendrive com cópias oferece restaurar; cancelar
   expect(app.ctx.banco.valor('SELECT nome FROM produtos')).toBe('Saia');
 });
 
+it('computador novo com a data atrasada: avisa da data junto da oferta', async () => {
+  mkdirSync(join(raiz, 'pendrive'));
+  criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+  await app.backup.adicionarPasta(join(raiz, 'pendrive'));
+  app.gerente.fechar();
+  for (const p of ['dados', 'copias']) rmSync(join(raiz, p), { recursive: true });
+  momento = '2026-11-23 12:00:00';
+  app = await abrir();
+  render(<App />);
+  await clicar('Adicionar pendrive ou pasta');
+  await screen.findByRole('button', { name: 'Restaurar esta cópia' });
+  expect(screen.getByRole('dialog').textContent).toMatch(/data depois de hoje\. Confira a data do computador: ele está marcando 23\/11\/2026/);
+});
+
 it('cópias mais velhas de outra loja: mostra as duas datas e não oferece restaurar', async () => {
   mkdirSync(join(raiz, 'pendrive'));
   criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });

@@ -1,5 +1,5 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { lerData } from '../compartilhado/datas';
+import { lerData, somarDias } from '../compartilhado/datas';
 import type { SituacaoRelogio } from '../compartilhado/relogio';
 import type { Banco } from './banco/driver';
 
@@ -7,7 +7,11 @@ import type { Banco } from './banco/driver';
 const VOLTA_ACEITA_MS = 2 * 60 * 60 * 1000;
 /** Mais que férias coletivas. */
 export const DIAS_SEM_USO_ACEITOS = 45;
-const PULO_ACEITO_MS = DIAS_SEM_USO_ACEITOS * 24 * 60 * 60 * 1000;
+const DIA_MS = 24 * 60 * 60 * 1000;
+const PULO_ACEITO_MS = DIAS_SEM_USO_ACEITOS * DIA_MS;
+/** Pulo maior que este é aceito, mas pode ser o mês trocado: a limpeza das cópias espera a data ser usada uns dias. */
+const DIAS_DE_PULO = 3;
+const DIAS_ATE_LIMPAR = 2;
 /** De quanto em quanto tempo o último uso vai para o disco. */
 const INTERVALO_GRAVACAO_MS = 10 * 60 * 1000;
 
@@ -22,6 +26,8 @@ export interface ServicoRelogio {
   conferir(): SituacaoRelogio;
   /** Falso enquanto a data é suspeita ou não há com o que comparar: nesse caso não se apaga cópia. */
   confiavel(): boolean;
+  /** Confiável e sem ter pulado há pouco: pode apagar cópia vencida. */
+  assentado(): boolean;
   /** Banco aberto. Sem anotação de último uso (computador novo), vale a última gravação do banco. */
   iniciar(banco: Banco): void;
   /** Banco restaurado: a última gravação dele também conta como uso. */
@@ -38,24 +44,25 @@ export function criarServicoRelogio(dep: {
   registrarErro: (onde: string, erro: unknown) => void;
   aoMudar?: (situacao: SituacaoRelogio) => void;
 }): ServicoRelogio {
-  let ultimoUso = ler();
+  let { ultimoUso, limparDesde } = ler();
   let gravado = ultimoUso;
   let avisado = '';
 
-  function ler(): string | null {
+  function ler(): { ultimoUso: string | null; limparDesde: string | null } {
     try {
-      const lido = (JSON.parse(readFileSync(dep.arquivo, 'utf8')) as { ultimoUso?: unknown } | null)?.ultimoUso;
-      return typeof lido === 'string' && FORMATO.test(lido) ? lido : null;
+      const lido = JSON.parse(readFileSync(dep.arquivo, 'utf8')) as { ultimoUso?: unknown; limparDesde?: unknown } | null;
+      const texto = (valor: unknown) => (typeof valor === 'string' && FORMATO.test(valor) ? valor : null);
+      return { ultimoUso: texto(lido?.ultimoUso), limparDesde: texto(lido?.limparDesde) };
     } catch (erro) {
       if ((erro as { code?: string }).code !== 'ENOENT') dep.registrarErro('ler último uso', erro);
-      return null;
+      return { ultimoUso: null, limparDesde: null };
     }
   }
 
   function gravar(): void {
     if (ultimoUso === null || ultimoUso === gravado) return;
     try {
-      writeFileSync(`${dep.arquivo}.tmp`, JSON.stringify({ ultimoUso }));
+      writeFileSync(`${dep.arquivo}.tmp`, JSON.stringify({ ultimoUso, limparDesde }));
       renameSync(`${dep.arquivo}.tmp`, dep.arquivo);
       gravado = ultimoUso;
     } catch (erro) {
@@ -76,6 +83,9 @@ export function criarServicoRelogio(dep: {
     const atual = situacao();
     if (atual.problema === null && ultimoUso !== null) {
       const agora = dep.agora();
+      if (pulou(agora, ultimoUso)) {
+        limparDesde = `${somarDias(agora.slice(0, 10), DIAS_ATE_LIMPAR)} 00:00:00`;
+      }
       if (agora > ultimoUso) ultimoUso = agora;
       if (gravado === null || lerData(ultimoUso).getTime() - lerData(gravado).getTime() >= INTERVALO_GRAVACAO_MS) gravar();
     }
@@ -90,6 +100,10 @@ export function criarServicoRelogio(dep: {
   return {
     conferir,
     confiavel: () => ultimoUso !== null && situacao().problema === null,
+    assentado: () => {
+      const agora = dep.agora();
+      return ultimoUso !== null && situacao().problema === null && !pulou(agora, ultimoUso) && (limparDesde === null || agora >= limparDesde);
+    },
     // Com anotação, o banco não opina: ele pode ter registro de quando a data estava errada, já confirmado pela pessoa.
     iniciar: (banco) => {
       ultimoUso ??= ultimaGravacao(banco) ?? dep.agora();
@@ -102,6 +116,7 @@ export function criarServicoRelogio(dep: {
     },
     confirmar: () => {
       ultimoUso = dep.agora();
+      limparDesde = null;
       gravar();
       return conferir();
     },
@@ -111,6 +126,8 @@ export function criarServicoRelogio(dep: {
     },
   };
 }
+
+const pulou = (agora: string, ultimoUso: string) => lerData(agora).getTime() - lerData(ultimoUso).getTime() > DIAS_DE_PULO * DIA_MS;
 
 /** Data do registro mais novo (pelo número, não pela data) de cada tabela em que o dia a dia da loja grava. */
 function ultimaGravacao(banco: Banco): string | null {

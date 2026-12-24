@@ -28,13 +28,14 @@ export function emOutrasLetras(pasta: string): string[] {
 /**
  * Retenção. Ficam: as 10 mais recentes, a última de cada dia dos últimos 30 dias, a última de cada mês dos
  * últimos 12 meses e as 5 últimas guardadas antes de restaurar ou atualizar. Arquivo que não é nosso nunca entra.
+ * Cópia de data no futuro também não entra nem conta.
  * recente é a cópia que acabou de ser feita: fica sempre, mesmo que o relógio tenha voltado e ela pareça a mais velha.
  */
 export function copiasParaApagar(nomes: readonly string[], hoje: string, recente?: string): string[] {
   const copias = nomes
     .flatMap((nome) => {
       const lido = lerNomeDaCopia(nome);
-      return lido ? [{ nome, ...lido }] : [];
+      return lido && lido.criadaEm.slice(0, 10) <= hoje ? [{ nome, ...lido }] : [];
     })
     .sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1));
   const protegidas = copias.filter((c) => c.tipo.startsWith('antes-'));
@@ -57,18 +58,18 @@ export function copiasParaApagar(nomes: readonly string[], hoje: string, recente
 /**
  * Disco apertado: o que pode sair, do que faz menos falta para o que faz mais. Nunca entram a mais nova (e a recente),
  * a última guardada antes de restaurar ou atualizar, nem as de datas espaçadas: a última de cada um dos últimos 7 dias, de
- * cada uma das últimas 5 semanas e de cada um dos últimos 12 meses. Data no futuro é relógio errado e não conta como nova.
+ * cada uma das últimas 5 semanas e de cada um dos últimos 12 meses. Nem as de data no futuro: se o relógio errado é o daqui, são as
+ * últimas da loja.
  */
 export function copiasDispensaveis(nomes: readonly string[], agora: string, recente?: string): string[] {
   const copias = nomes
     .flatMap((nome) => {
       const lido = lerNomeDaCopia(nome);
-      return lido ? [{ nome, ...lido, dia: lido.criadaEm.slice(0, 10), futura: lido.criadaEm > agora }] : [];
+      return lido && lido.criadaEm <= agora ? [{ nome, ...lido, dia: lido.criadaEm.slice(0, 10) }] : [];
     })
     .sort((a, b) => (a.criadaEm < b.criadaEm ? 1 : -1));
-  const passadas = copias.filter((c) => !c.futura);
-  const comuns = passadas.filter((c) => !c.tipo.startsWith('antes-'));
-  const manter = new Set([recente, (passadas[0] ?? copias[0])?.nome, comuns[0]?.nome, passadas.find((c) => c.tipo.startsWith('antes-'))?.nome]);
+  const comuns = copias.filter((c) => !c.tipo.startsWith('antes-'));
+  const manter = new Set([recente, copias[0]?.nome, comuns[0]?.nome, copias.find((c) => c.tipo.startsWith('antes-'))?.nome]);
   const ultimasDoDia = new Set<string>();
   const vistos = new Set<string>();
   const dias = (n: number) => somarDias(agora.slice(0, 10), -n);
@@ -84,17 +85,22 @@ export function copiasDispensaveis(nomes: readonly string[], agora: string, rece
   return [...saem.filter((c) => !ultimasDoDia.has(c.nome)), ...saem.filter((c) => ultimasDoDia.has(c.nome))].map((c) => c.nome);
 }
 
+/** Cópias de depois de agora: ou foram feitas com a data errada, ou errado é o relógio de agora. */
+export const copiasDoFuturo = (nomes: readonly string[], agora: string) => nomes.filter((n) => (lerNomeDaCopia(n)?.criadaEm ?? '') > agora);
+
 /**
- * Pendrive pequeno: a cópia do dia vale mais que o histórico. A ordem em que saem quando nem sem as dispensáveis há lugar:
- * depois delas, da mais velha para a mais nova (meses, semanas, dias). A mais nova não entra.
+ * Pendrive pequeno: a cópia do dia vale mais que o histórico. A ordem em que saem até ela caber: as dispensáveis e depois as
+ * outras, da mais velha para a mais nova (meses, semanas, dias). Com cópia do futuro ali, "dispensável" não quer dizer nada: só a
+ * idade conta. Nunca entram a mais nova de todas nem a mais nova até agora.
  */
 export function copiasPorFalta(nomes: readonly string[], agora: string): string[] {
-  const dispensaveis = copiasDispensaveis(nomes, agora);
-  const resto = nomes
+  const copias = nomes
     .flatMap((nome) => {
       const lido = lerNomeDaCopia(nome);
-      return lido && !dispensaveis.includes(nome) ? [{ nome, criadaEm: lido.criadaEm }] : [];
+      return lido ? [{ nome, criadaEm: lido.criadaEm }] : [];
     })
     .sort((a, b) => (a.criadaEm < b.criadaEm ? -1 : 1));
-  return [...dispensaveis, ...resto.slice(0, -1).map((c) => c.nome)];
+  const ficam = [copias.at(-1), copias.filter((c) => c.criadaEm <= agora).at(-1)];
+  const dispensaveis = copiasDoFuturo(nomes, agora).length > 0 ? [] : copiasDispensaveis(nomes, agora);
+  return [...dispensaveis, ...copias.filter((c) => !ficam.includes(c) && !dispensaveis.includes(c.nome)).map((c) => c.nome)];
 }
