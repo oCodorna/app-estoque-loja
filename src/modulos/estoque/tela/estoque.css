@@ -723,6 +723,162 @@
   gap: 0 0.6rem;
 }
 
+/* ===== Etiquetas ===== */
+/* Painel de papel sem a barra picotada, que é só de conta a fechar. */
+.estoque-painel {
+  border-radius: var(--raio-grande);
+}
+.estoque-painel::after {
+  display: none;
+}
+.estoque-painel .papel-total strong {
+  font-size: 1.5rem;
+}
+.estoque-painel .campo-caixa {
+  min-height: 2.5rem;
+}
+.estoque-folhas {
+  text-align: right;
+}
+.estoque-exemplo {
+  margin: 0 calc(-1 * 1.25rem);
+  margin-top: -1.1rem;
+  padding: 1.1rem;
+  display: grid;
+  place-items: center;
+  background: var(--cabide);
+  border-radius: var(--raio-grande) var(--raio-grande) 0 0;
+}
+/* A etiqueta é papel branco com tinta preta também no tema escuro. */
+.estoque-exemplo > div {
+  color-scheme: light;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding: 0.35em 0.6em;
+  background: Canvas;
+  color: CanvasText;
+  border-radius: 5px;
+  box-shadow: var(--sombra-papel);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.estoque-exemplo b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.estoque-exemplo span b {
+  font-size: 1.15em;
+}
+.estoque-exemplo small {
+  font-size: 0.85em;
+  letter-spacing: 0.1em;
+}
+.estoque-exemplo svg {
+  flex: 1;
+  min-height: 0;
+  width: 78%;
+  margin-block: 0.2em 0.1em;
+}
+.estoque-ultima {
+  min-height: 1.45rem;
+}
+.com-papel-topo > .estoque-procura {
+  margin: 0;
+  padding: 0;
+}
+.com-papel-topo + .com-papel-trabalho > .estoque-grupo {
+  padding-top: 0;
+}
+.com-papel-topo + .com-papel-trabalho > .estoque-grupo > legend {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.com-papel-trabalho .estoque-lista thead th {
+  top: -4px;
+}
+.estoque-posicoes {
+  display: grid;
+  gap: 3px;
+}
+.estoque-posicoes button {
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: 3px;
+  background: var(--papel);
+  color: inherit;
+  font: 0.8125rem var(--letra);
+  cursor: pointer;
+}
+.estoque-posicoes .estoque-usada {
+  background: var(--desligado);
+  color: var(--texto-fraco);
+}
+.estoque-posicoes .estoque-inicio {
+  background: var(--marca);
+  color: var(--sobre-marca);
+  font-weight: 700;
+}
+.estoque-medidas-botoes {
+  display: grid;
+  gap: 0.5rem;
+}
+.estoque-modelo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: 1.75rem;
+}
+.estoque-desenho {
+  margin: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: var(--raio);
+  background: var(--cabide);
+}
+.estoque-desenho svg {
+  width: 100%;
+  max-height: 20rem;
+}
+.estoque-desenho-folha {
+  fill: var(--papel);
+  stroke: var(--linha-forte);
+  stroke-width: 0.6px;
+}
+.estoque-desenho-etiqueta {
+  fill: var(--marca-clara);
+  stroke: var(--marca);
+  stroke-width: 0.6px;
+}
+
+/* ===== Importar ===== */
+.estoque-importar {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem;
+  padding: 1.5rem 1.75rem 1.75rem;
+}
+.estoque-importar > div {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 0.7rem;
+}
+.estoque-importar > div + div {
+  padding-left: 2.5rem;
+  border-left: 1px solid var(--linha);
+}
+.estoque-novos {
+  display: grid;
+  gap: 0.3rem;
+}
+
 @media (max-width: 1180px) {
   .estoque-filtros .estoque-filtro-texto {
     flex-basis: 100%;
@@ -867,32 +1023,6 @@
 .estoque-entrou {
   color: var(--sucesso);
 }
-.estoque-posicoes {
-  display: grid;
-  gap: 3px;
-  width: max-content;
-}
-.estoque-posicoes button {
-  font: inherit;
-  font-size: 0.8125rem;
-  width: 2.4rem;
-  height: 1.35rem;
-  padding: 0;
-  border: 1px solid var(--borda);
-  border-radius: 3px;
-  background: var(--papel);
-  color: inherit;
-  cursor: pointer;
-}
-.estoque-posicoes .estoque-usada {
-  background: var(--desligado);
-  color: var(--texto-fraco);
-}
-.estoque-posicoes .estoque-inicio {
-  background: var(--marca);
-  color: var(--sobre-marca);
-  font-weight: 700;
-}
 .estoque-erro {
   color: var(--erro);
   font-weight: 600;
@@ -903,10 +1033,4 @@
 .estoque-desfeito {
   color: var(--texto-fraco);
   text-decoration: line-through;
-}
-.estoque-passos {
-  margin: 0;
-  padding-left: 1.4rem;
-  display: grid;
-  gap: 0.4rem;
 }

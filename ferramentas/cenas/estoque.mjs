@@ -170,7 +170,7 @@ export const cenas = [
   },
   { nome: 'etiquetas-loja-toda', endereco: '#/estoque/etiquetas?todas=1' },
   { nome: 'etiquetas-trazer', endereco: '#/estoque/etiquetas', passos: (a) => a.botao('Trazer peças com estoque').click() },
-  { nome: 'etiquetas-medidas', endereco: async (a) => `#/estoque/etiquetas?produto=${await produto(a)}`, passos: (a) => a.botao('Mudar as medidas').click() },
+  { nome: 'etiquetas-medidas', endereco: async (a) => `#/estoque/etiquetas?produto=${await produto(a)}`, passos: async (a) => { await pagina(a).getByText('Medidas', { exact: true }).click(); await a.botao('Mudar as medidas').click(); } },
   { nome: 'fornecedores', endereco: '#/estoque/fornecedores' },
   { nome: 'fornecedor', endereco: '#/estoque/fornecedores', passos: (a) => pagina(a).getByRole('row').nth(1).click() },
   { nome: 'fornecedor-novo', endereco: '#/estoque/fornecedores', passos: (a) => a.botao('Novo fornecedor').click() },
