@@ -309,7 +309,7 @@ function UltimaCopia({ backup, pasta }: { backup: SituacaoBackup; pasta: string 
   return (
     <span className="configuracoes-caminho">
       {r.ok ? <Situacao nivel="certo">Certo</Situacao> : <span className="configuracoes-falhou">Falhou: {r.mensagem}</span>}
-      {r.antes && <small>O Windows mudou o lugar; antes era {r.antes}</small>}
+      {r.antes && <small>(o Windows mudou o lugar; antes era {r.antes})</small>}
     </span>
   );
 }
