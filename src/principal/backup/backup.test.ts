@@ -359,9 +359,9 @@ describe('cópia durante o dia', () => {
     const caixaId = app.ctx.banco.valor<number>('SELECT id FROM caixas');
     expect(await app.executar('vendas.caixa.fechar', { caixaId, contado: { dinheiro: 1000 } })).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(copias()).toContain('estoque-2026-12-23_180000-diario.db'); });
-    await vi.waitFor(() => { expect(app.backup.temGravacaoNova()).toBe(false); });
+    await vi.waitFor(() => { expect(app.backup.copiaPendente()).toBe(false); });
     vender();
-    expect(app.backup.temGravacaoNova()).toBe(true);
+    expect(app.backup.copiaPendente()).toBe(true);
   });
 });
 
@@ -515,7 +515,7 @@ describe('computador novo', () => {
   it('quem quer começar do zero usa a pasta assim mesmo', async () => {
     await pendriveComCopias();
     const pasta = join(raiz, 'pendrive');
-    const r = await app.executar('configuracoes.backup.adicionarPasta', { pasta, mesmoVazia: true });
+    const r = await app.executar('configuracoes.backup.adicionarPasta', { pasta, assimMesmo: true });
     expect(r).toMatchObject({ ok: true, valor: { nivel: 'ok', pastasExtras: [pasta] } });
     expect(copias('pendrive')).toHaveLength(3);
   });

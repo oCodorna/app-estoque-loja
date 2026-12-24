@@ -78,3 +78,11 @@ it('computador novo: escolher o pendrive com cópias oferece restaurar; recusar 
   await waitFor(() => { expect(app.backup.situacao().pastasExtras).toEqual([join(raiz, 'pendrive')]); }, { timeout: 10_000 });
   expect(app.ctx.banco.valor('SELECT nome FROM produtos')).toBe('Saia');
 });
+
+it('cópia com data no futuro aparece marcada', async () => {
+  momento = '2027-01-24 09:00:00';
+  await app.backup.copiar('manual');
+  momento = '2026-12-23 10:00:00';
+  render(<App />);
+  expect(await screen.findByText(/24\/01\/2027.*\(data errada\)/)).toBeTruthy();
+});

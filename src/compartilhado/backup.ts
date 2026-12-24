@@ -13,6 +13,8 @@ export interface ResultadoPasta {
   ok: boolean;
   /** Motivo da falha, em português. */
   mensagem: string | null;
+  /** O Windows mudou a letra: como a pessoa tinha escolhido. */
+  antes?: string;
 }
 
 export interface SituacaoBackup {
@@ -33,6 +35,8 @@ export interface CopiaDisponivel {
   criadaEm: string;
   tipo: TipoBackup;
   tamanhoBytes: number;
+  /** Data no futuro: feita com o relógio do computador errado. Vai para o fim da lista. */
+  dataErrada?: boolean;
 }
 
 /** Arquivo que não deu para ler fica fora das cópias, e a tela diz qual é. */
