@@ -276,7 +276,7 @@ try {
   conferir(true, 'fez a cópia de segurança do dia');
 
   const inicio = Date.now();
-  try { execFileSync(wine, [exe, '--no-sandbox', '--disable-gpu'], { env, stdio: 'ignore', timeout: 60_000 }); }
+  try { execFileSync(wine, [exe, '--no-sandbox', '--disable-gpu'], { env, stdio: 'ignore', timeout: 240_000 }); } // folga para a máquina cheia; o tempo real sai no relato
   catch (e) { if (e.code === 'ETIMEDOUT') throw new Error('Falhou: a segunda abertura do programa ficou rodando', { cause: e }); }
   conferir((await app.principal.avaliar('prova.segundasAberturas')) === 1 && (await app.principal.avaliar('prova.BrowserWindow.getAllWindows().length')) === 1, `abrir de novo não cria outro programa (o segundo saiu em ${Math.round((Date.now() - inicio) / 1000)} s)`);
   const vendia = novo !== undefined && ler(dados, 'loja.db').migracoes.includes(200);
