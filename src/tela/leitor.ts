@@ -4,8 +4,8 @@ import { campoDeNumero, PAUSA_MS } from './leitor-na-quantidade';
 /** Onde a pessoa está escrevendo. Caixa de marcar e bolinha de escolher também são `input`, mas não recebem texto. */
 const ESCREVENDO =
   'input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"]), textarea, [contenteditable="true"]';
-/** Campo que recebe texto livre ou data. O de busca já sabe ler; o de número é de useLeitorNaQuantidade. */
-const TEXTO_LIVRE = 'input:is([type="text"], [type="date"]):not([role="combobox"]), textarea';
+/** Campo que recebe texto livre ou data, e a busca de cliente. A de peça já sabe ler; o de número é de useLeitorNaQuantidade. */
+const TEXTO_LIVRE = 'input:is([type="text"], [type="date"]):not([data-le-codigo]), textarea';
 
 /** Numa lista de escolha, um ou dois números procuram a opção ("3x"); com seis em seguida, é código. */
 const DIGITOS_DE_OPCAO = 2;
@@ -16,6 +16,9 @@ const DIGITOS_DE_CODIGO = 6;
  */
 const CODIGO_NO_TEXTO = /^\d{8,14}$/;
 const LEITOR_MS_POR_DIGITO = 80;
+/** Os números escritos em seguida num texto vieram do leitor, e não da pessoa. `duracaoMs`: do primeiro número ao Enter. */
+export const foiLeitorNoTexto = (digitos: string, duracaoMs: number) =>
+  CODIGO_NO_TEXTO.test(digitos) && duracaoMs <= digitos.length * LEITOR_MS_POR_DIGITO;
 
 type CampoComValor = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -35,7 +38,7 @@ export function focarLeitor(lugar: RefObject<HTMLElement | null>): void {
  * Leitor usado com o cursor fora do campo da peça: a leitura vai para ele, em vez de se perder.
  * - Num botão, ou em lugar nenhum depois de fechar uma janela: o cursor muda no primeiro número.
  * - Numa lista de escolha: a escolha volta a ser a de antes, e o código inteiro vai para o campo.
- * - Num texto livre ou numa data: o campo volta ao que era, e o Enter do leitor não grava o formulário.
+ * - Num texto livre, numa data ou na busca de cliente: o campo volta ao que era, e o Enter do leitor não grava o formulário.
  * Não mexe com quem está digitando nem com janela aberta. Campo de quantidade ou valor: useLeitorNaQuantidade.
  *
  * Uso, uma vez por tela:
@@ -80,8 +83,7 @@ export function useLeitorNaTela<T extends HTMLElement>(): RefObject<T | null> {
       mandar(digitos);
     };
     const noTexto = (texto: HTMLInputElement | HTMLTextAreaElement, e: KeyboardEvent) => {
-      const rapido = e.timeStamp - primeiro <= digitos.length * LEITOR_MS_POR_DIGITO;
-      if (campo === texto && rapido && CODIGO_NO_TEXTO.test(digitos)) {
+      if (campo === texto && foiLeitorNoTexto(digitos, e.timeStamp - primeiro)) {
         e.preventDefault();
         e.stopPropagation();
         escreverNoCampo(texto, antes);

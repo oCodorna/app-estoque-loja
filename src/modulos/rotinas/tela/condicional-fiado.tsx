@@ -1,7 +1,7 @@
 /** Peças só das telas de Condicional e Fiado. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AvisoFixo, Botao, Icone, LinhaDePeca } from '../../../tela/componentes';
-import { escreverNoCampo } from '../../../tela/leitor';
+import { escreverNoCampo, foiLeitorNoTexto } from '../../../tela/leitor';
 import { campoDeNumero, useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
@@ -49,7 +49,7 @@ const SEGUIDOS_MS = 500;
 
 /**
  * Leitura feita com uma janela aberta: o código sai do campo em que caiu, e o Enter dele não grava, não confirma e não aperta
- * o botão com o foco. Diz se houve alguma, para a janela avisar.
+ * o botão com o foco. Diz se houve alguma, para a janela avisar. Num texto, número digitado pela pessoa fica onde está.
  */
 export function useLeituraNaJanela(): boolean {
   const [leu, setLeu] = useState(false);
@@ -59,30 +59,34 @@ export function useLeituraNaJanela(): boolean {
   useEffect(() => {
     let campo: HTMLInputElement | HTMLSelectElement | null = null;
     let antes = '';
-    let digitos = 0;
+    let digitos = '';
+    let primeiro = 0;
     let ultimo = -Infinity;
     const ouvir = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Shift') return;
-      const seguido = digitos > 0 && e.timeStamp - ultimo < SEGUIDOS_MS;
+      const seguido = digitos !== '' && e.timeStamp - ultimo < SEGUIDOS_MS;
       const alvo = e.target;
       // Quantidade e valor são com useLeitorNaQuantidade, aqui em cima.
       if (/^\d$/.test(e.key) && !campoDeNumero(alvo)) {
         if (!seguido) {
           campo = alvo instanceof HTMLInputElement || alvo instanceof HTMLSelectElement ? alvo : null;
           antes = campo?.value ?? '';
-          digitos = 0;
+          digitos = '';
+          primeiro = e.timeStamp;
         }
-        digitos += 1;
+        digitos += e.key;
         ultimo = e.timeStamp;
         return;
       }
-      if (e.key === 'Enter' && seguido && digitos >= DIGITOS_DE_CODIGO) {
+      const leitura =
+        campo instanceof HTMLInputElement ? foiLeitorNoTexto(digitos, e.timeStamp - primeiro) : digitos.length >= DIGITOS_DE_CODIGO;
+      if (e.key === 'Enter' && seguido && leitura) {
         e.preventDefault();
         e.stopPropagation();
         if (campo) escreverNoCampo(campo, antes);
         setLeu(true);
       }
-      digitos = 0;
+      digitos = '';
     };
     // Na captura: chega antes do Enter que grava o formulário ou aperta o botão.
     window.addEventListener('keydown', ouvir, true);

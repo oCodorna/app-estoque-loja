@@ -170,7 +170,7 @@ describe('tela Vender', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it.each(['Vendedor (F6)', 'Observação'])('leitura com o cursor em %s soma a peça e o campo fica como estava', async (rotulo) => {
+  it.each(['Vendedor (F6)', 'Observação', 'Cliente (F4), se quiser'])('leitura com o cursor em %s soma a peça e o campo fica como estava', async (rotulo) => {
     comCaixaAberto(ctx);
     ctx.banco.executar("INSERT INTO vendedores (nome, criado_em) VALUES ('Vera', '2026-01-01 10:00:00'), ('Vando', '2026-01-01 10:00:00')");
     const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
@@ -187,6 +187,21 @@ describe('tela Vender', () => {
     await screen.findByLabelText('Quantidade de Blusa Azul M');
     expect(campo.value).toBe(antes);
     expect(contar('vendas')).toBe(0);
+  });
+
+  it('telefone digitado em Cliente continua achando o cliente', async () => {
+    comCaixaAberto(ctx);
+    const id = criarCliente(ctx, 'Ana Souza');
+    ctx.banco.executar("UPDATE clientes SET telefone = '11987654321' WHERE id = ?", [id]);
+    abrir('/vendas/nova');
+    (await screen.findByLabelText('Cliente (F4), se quiser')).focus();
+    for (const tecla of '11987654321') {
+      passarTempo(150);
+      await teclado.keyboard(tecla);
+    }
+    await teclado.keyboard('{Enter}');
+    expect(await screen.findByText('Ana Souza')).toBeTruthy();
+    expect(busca()).toHaveProperty('value', '');
   });
 
   it('nome com vários tamanhos abre a grade; as quantidades escolhidas entram na venda', async () => {

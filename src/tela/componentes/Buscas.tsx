@@ -13,7 +13,15 @@ interface Props<T> {
 }
 
 /** Peça por nome, referência, cor, tamanho ou leitor de código de barras. */
-export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Peca>) {
+export function BuscaPeca({
+  aoEscolher,
+  aoLerEtiqueta,
+  rotulo = 'Peça',
+  autoFocus,
+}: Props<Peca> & {
+  /** Código de barras lido no campo (8 a 14 números) vem para cá, em vez de escolher a peça. */
+  aoLerEtiqueta?: (codigo: string) => void;
+}) {
   // A resposta pode chegar depois de a tela mudar: vale o que fazer agora, não o da hora da leitura.
   const escolher = useRef(aoEscolher);
   useEffect(() => {
@@ -54,7 +62,10 @@ export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Pec
         </>
       )}
       aoEscolher={aoEscolher}
-      aoLerCodigo={lerCodigo}
+      aoLerCodigo={(codigo) => {
+        if (aoLerEtiqueta && /^\d{8,14}$/.test(codigo)) aoLerEtiqueta(codigo);
+        else lerCodigo(codigo);
+      }}
     />
   );
 }
