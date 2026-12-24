@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ErroOperacao } from '../ponte';
 import {
-  AcoesDoFormulario, BarraPresa, CampoTexto, ComPapel, Dados, Formulario, LinhaDePeca, Numeros, Papel, Passos, Recolhido, Regua, Situacao, Tabela,
+  AcoesDoFormulario, BarraPresa, CampoTexto, ComPapel, Dados, Dialogo, Dica, EstadoErro, Formulario, LinhaDePeca, Miniatura, Numeros, Papel, Passos, Recolhido, Regua, Situacao, Tabela,
   TotalDoPapel, Trocador,
 } from '.';
 
@@ -95,5 +95,60 @@ describe('peças que só mostram', () => {
     render(<><Regua rotulo="Nomes" tamanhos={[{ nome: 'P' }]} /><Regua rotulo="Saldo" tamanhos={[{ nome: 'M', quantidade: 9, faltaEmCor: true }, { nome: 'G', quantidade: 0 }]} /></>);
     expect(screen.getByRole('list', { name: 'Nomes' }).textContent).toBe('P');
     expect(screen.getByRole('list', { name: 'Saldo' }).textContent).toBe('M9Falta em alguma corG0');
+  });
+});
+
+describe('Dica', () => {
+  const texto = () => screen.getByRole('tooltip', { hidden: true });
+  it('está ligada ao botão; clique prende, clique de novo ou Esc fecha', async () => {
+    render(<Dica sobre="Ticket médio">Valor de cada venda</Dica>);
+    const botao = screen.getByRole('button', { name: 'O que é: Ticket médio' });
+    expect(botao.getAttribute('aria-describedby')).toBe(texto().id);
+    const caixa = botao.parentElement;
+    await userEvent.click(botao);
+    expect(caixa?.className).toContain('dica-aberta');
+    await userEvent.click(botao);
+    expect(caixa?.className).toContain('dica-fechada');
+    await userEvent.click(botao);
+    await userEvent.keyboard('{Escape}');
+    expect(caixa?.className).toContain('dica-fechada');
+    await userEvent.click(botao);
+    await userEvent.click(document.body);
+    expect(caixa?.className).toBe('dica');
+  });
+});
+
+describe('Dialogo', () => {
+  it('o foco vai para quem pediu, mesmo que o navegador já o tenha posto no primeiro botão', () => {
+    const antes = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.open = true; this.querySelector('button')?.focus(); };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+    render(<Dialogo titulo="Confira" obrigatorio><button>A data está certa</button><button data-foco>Já acertei</button></Dialogo>);
+    expect(document.activeElement?.textContent).toBe('Já acertei');
+    HTMLDialogElement.prototype.showModal = antes;
+  });
+});
+
+describe('Estados', () => {
+  it('erro oferece tentar de novo', async () => {
+    const deNovo = vi.fn();
+    render(<EstadoErro aoTentarDeNovo={deNovo}>Os dados não responderam.</EstadoErro>);
+    expect(screen.getByRole('alert').textContent).toContain('Os dados não responderam.');
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(deNovo).toHaveBeenCalledOnce();
+  });
+  it('a busca da tabela já está lá enquanto carrega, para a tela não pular', () => {
+    render(<Tabela rotulo="Produtos" linhas={undefined} carregando textoBusca={() => ''} colunas={[]} chave={() => 1} />);
+    expect(screen.getByRole('searchbox', { name: 'Buscar em Produtos' })).toBeTruthy();
+    expect(screen.getByText('Carregando…')).toBeTruthy();
+  });
+});
+
+describe('Desenhos', () => {
+  it('estampa sai do nome da peça; tecido liso não tem', () => {
+    const { container, rerender } = render(<Miniatura nome="Vestido midi floral" corHex="#ffffff" />);
+    expect(container.querySelector('pattern')).not.toBeNull();
+    rerender(<Miniatura nome="Vestido midi" corHex="#ffffff" />);
+    expect(container.querySelector('pattern')).toBeNull();
   });
 });
