@@ -15,9 +15,6 @@
 .cadastros-lista .tabela-filtros input[type='search'] {
   max-width: 20rem;
 }
-.cadastros-lista .tabela-filtros > .campo-caixa {
-  margin-left: auto;
-}
 .cadastros-lista .tabela .botao {
   vertical-align: middle;
 }

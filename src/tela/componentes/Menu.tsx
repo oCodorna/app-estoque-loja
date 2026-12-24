@@ -78,17 +78,37 @@ function Item({ rota, aoEscolher, aoLado }: { rota: RotaTela; aoEscolher?: () =>
   );
 }
 
-/** Verdadeiro enquanto houver item escondido embaixo. */
-function useTemMais(): [RefObject<HTMLDivElement | null>, boolean] {
+/** O que a seta de "há mais itens" cobre no pé da lista, com uma folga. */
+const COBERTO_PELA_SETA = 34;
+
+/** O lugar onde a pessoa está fica à vista e inteiro, mesmo quando é o último da lista e a janela é baixa. */
+function mostrarOndeEstou(lista: HTMLElement) {
+  const daqui = lista.querySelector<HTMLElement>('[aria-current]')?.getBoundingClientRect();
+  if (!daqui) return;
+  const moldura = lista.getBoundingClientRect();
+  const falta = daqui.bottom + COBERTO_PELA_SETA - moldura.bottom;
+  const sobra = daqui.top - moldura.top;
+  // jsdom não tem scrollBy.
+  if (falta > 0 || sobra < 0) lista.scrollBy?.(0, falta > 0 ? falta : sobra);
+}
+
+/** Diz se há item escondido embaixo e se a lista já rolou (algum escondido em cima). */
+function useEscondidos(): [RefObject<HTMLDivElement | null>, boolean, boolean] {
   const lista = useRef<HTMLDivElement>(null);
   const [temMais, setTemMais] = useState(false);
+  const [rolou, setRolou] = useState(false);
   useEffect(() => {
     const el = lista.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const medir = () => {
       setTemMais(el.scrollHeight - el.clientHeight - el.scrollTop > 8);
+      setRolou(el.scrollTop > 4);
     };
-    const olho = new ResizeObserver(medir);
+    // A janela mudou de tamanho: o item escolhido pode ter saído da vista.
+    const olho = new ResizeObserver(() => {
+      mostrarOndeEstou(el);
+      medir();
+    });
     olho.observe(el);
     el.addEventListener('scroll', medir, { passive: true });
     return () => {
@@ -96,7 +116,7 @@ function useTemMais(): [RefObject<HTMLDivElement | null>, boolean] {
       el.removeEventListener('scroll', medir);
     };
   }, []);
-  return [lista, temMais];
+  return [lista, temMais, rolou];
 }
 
 export function Menu({
@@ -126,20 +146,14 @@ export function Menu({
   );
   const [aberto, setAberto] = useState<{ grupo: string; topo: number } | null>(null);
   const { pathname } = useLocation();
-  const [lista, temMais] = useTemMais();
+  const [lista, temMais, rolou] = useEscondidos();
   const { aVista, gavetas } = useMemo(() => separar(telas), [telas]);
   const fechar = () => {
     setAberto(null);
   };
 
-  // O lugar onde a pessoa está fica à vista, mesmo quando é o último da lista e a janela é baixa.
   useEffect(() => {
-    const daqui = lista.current?.querySelector<HTMLElement>('[aria-current]');
-    if (!daqui || !lista.current) return;
-    const falta = daqui.getBoundingClientRect().bottom + 8 - lista.current.getBoundingClientRect().bottom;
-    const sobra = daqui.getBoundingClientRect().top - lista.current.getBoundingClientRect().top;
-    // jsdom não tem scrollBy.
-    if (falta > 0 || sobra < 0) lista.current.scrollBy?.(0, falta > 0 ? falta : sobra);
+    if (lista.current) mostrarOndeEstou(lista.current);
   }, [pathname, lista]);
 
   useEffect(() => {
@@ -207,7 +221,7 @@ export function Menu({
   return (
     <nav className="menu" aria-label="Menu principal">
       <EtiquetaDaLoja nome={loja} />
-      <div className="menu-rolagem" ref={lista}>
+      <div className={rolou ? 'menu-rolagem menu-rolou' : 'menu-rolagem'} ref={lista}>
         <ul>
           {aVista.map((r) => (
             <Item key={r.caminho} rota={r} aoLado={r.caminho === '/' ? lupa : undefined} />
