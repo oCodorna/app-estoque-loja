@@ -26,13 +26,15 @@ import {
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import { acertoDaSobra, precificarTroca, valorDaDevolucao } from '../calculo';
 import { FORMAS_REEMBOLSO, type DevolucaoDetalhe, type FormaReembolso, type VendaDetalhe } from '../contrato';
-import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoGrade, PecaDaLista, rotuloForma, SeletorPeriodo, useAparencias, useEnviar, Voltar } from './comum';
+import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoGrade, PecaDaLista, rotuloForma, SeletorPeriodo, useAparencias, useEnviar, useLeitor, Voltar } from './comum';
 import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
 import { datasDoPeriodo, esquecer, novaChave, periodo, useGuardado, type LinhaPagamento } from './guardado';
+import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 import { COLUNAS_VENDA, ListaDevolucoes, ListaPagamentos } from './TelaVendas';
 
 export function TelaTrocas() {
@@ -205,6 +207,15 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
         : [...a.novas, { peca, quantidade: 1 }],
     }));
   };
+  const abrirGrade = (produtoId: number) => {
+    setJanela({ produtoId });
+  };
+  const lerCodigo = useLeitor(somarNova, abrirGrade);
+  const leitor = useLeitorNaTela<HTMLDivElement>();
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(leitor);
+    lerCodigo(codigo);
+  });
   const gravar = async ({ pagamentos, fiado }: Recebimento) => {
     try {
       const feita = await enviar((confirmacoes) =>
@@ -416,14 +427,14 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
 
         <section className="vendas-parte">
           <h2>2. Peças que o cliente vai levar</h2>
-          <BuscaBalcao
-            rotulo="Peça nova"
-            ajuda="Se for só devolução, pule esta parte."
-            aoEscolherPeca={somarNova}
-            aoEscolherModelo={(produtoId) => {
-              setJanela({ produtoId });
-            }}
-          />
+          <div ref={leitor}>
+            <BuscaBalcao
+              rotulo="Peça nova"
+              ajuda="Se for só devolução, pule esta parte."
+              aoEscolherPeca={somarNova}
+              aoEscolherModelo={abrirGrade}
+            />
+          </div>
           {t.novas.length > 0 && (
             <ul className="vendas-pecas" aria-label="Peças novas">
               {t.novas.map((n, i) => (

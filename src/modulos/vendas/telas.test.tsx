@@ -288,3 +288,80 @@ it('devolução com estorno no cartão de crédito não vira crédito na loja', 
   await screen.findByRole('heading', { name: 'Devolução nº 1' });
   expect(ctx.banco.um('SELECT credito_centavos AS naLoja, reembolsado_centavos AS estornado FROM devolucoes')).toEqual({ naLoja: 0, estornado: 5000 });
 });
+
+it('leitor num botão de Vender ou de Trocar: a leitura vai para o campo da peça', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  const calca = criarPeca(ctx, { nome: 'Calça', preco: 8000, saldo: 5 });
+  const { vendaId } = registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 2 }], pagamentos: [{ forma: 'pix', valorCentavos: 10000 }] });
+  abrir('/vendas/nova');
+  screen.getByRole('button', { name: /Limpar venda/ }).focus();
+  await teclado.keyboard(`${codigo(calca)}{Enter}`);
+  await screen.findByLabelText('Quantidade de Calça Azul M');
+  cleanup();
+  abrir(`/vendas/trocas/${vendaId}`);
+  (await screen.findByRole('button', { name: 'Concluir devolução' })).focus();
+  await teclado.keyboard(`${codigo(calca)}{Enter}`);
+  expect(await screen.findByRole('button', { name: 'Tirar Calça Azul M' })).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('leitor em "Quantas voltaram": soma a peça nova e a quantidade volta ao que era', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  const calca = criarPeca(ctx, { nome: 'Calça', preco: 8000, saldo: 5 });
+  const { vendaId } = registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 3 }], pagamentos: [{ forma: 'pix', valorCentavos: 15000 }] });
+  abrir(`/vendas/trocas/${vendaId}`);
+  const quantas = await screen.findByLabelText('Quantas "Saia Azul M" voltaram');
+  await teclado.type(quantas, `${codigo(calca)}{Enter}`);
+  expect(await screen.findByRole('button', { name: 'Tirar Calça Azul M' })).toBeTruthy();
+  expect(quantas).toHaveProperty('value', '0');
+  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Peça nova' }));
+  await teclado.clear(quantas);
+  await teclado.type(quantas, '2');
+  expect(quantas).toHaveProperty('value', '2');
+});
+
+it('leitor no desconto, na grade e em "Cliente entregou": não vira número e não grava', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  abrir('/vendas/nova');
+  await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+  await screen.findByLabelText('Quantidade de Saia Azul M');
+
+  await teclado.keyboard('{F8}');
+  const emPercentual = await screen.findByLabelText('Desconto em %');
+  await teclado.type(emPercentual, `${codigo(saia)}{Enter}`);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/não entrou no desconto/);
+  expect(emPercentual).toHaveProperty('value', '');
+  await teclado.click(screen.getByRole('button', { name: 'Em R$' }));
+  const emReais = screen.getByLabelText('Desconto em R$');
+  await teclado.type(emReais, `${codigo(saia)}{Enter}`);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/não entrou no desconto/);
+  // Valor digitado depressa continua valendo.
+  await teclado.clear(emReais);
+  await teclado.type(emReais, '2,50{Enter}');
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  expect(screen.getByText(/- R\$\s2,50/)).toBeTruthy();
+
+  await teclado.click(screen.getByRole('button', { name: /Mudar tamanho ou cor/ }));
+  const celula = await screen.findByLabelText('Azul, tamanho M');
+  await teclado.type(celula, `${codigo(saia)}{Enter}`);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/não entrou nas quantidades/);
+  expect(celula).toHaveProperty('value', '1');
+  await teclado.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+  await teclado.keyboard('{F9}');
+  await screen.findByRole('dialog', { name: 'Receber' });
+  await teclado.keyboard('{F1}');
+  await teclado.type(screen.getByLabelText('Cliente entregou'), `${codigo(saia)}{Enter}`);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Para incluir outra peça/);
+  expect(screen.getByLabelText('Cliente entregou')).toHaveProperty('value', '');
+  expect(contar('vendas')).toBe(0);
+  await teclado.type(screen.getByLabelText('Cliente entregou'), '100000{Enter}');
+  await waitFor(() => {
+    expect(contar('vendas')).toBe(1);
+  });
+});
