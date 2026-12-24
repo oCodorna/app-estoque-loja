@@ -312,7 +312,7 @@ small {
   /* Segura os rótulos escondidos (position: absolute): sem isto, a janela inteira rola além do fim. */
   position: relative;
   overflow-y: auto;
-  --folga-do-pe: 2.5rem;
+  --folga-do-pe: calc(2.5rem + var(--altura-dos-avisos, 0px));
   padding: 1.5rem var(--margem) var(--folga-do-pe);
 }
 .conteudo:focus {
@@ -911,6 +911,7 @@ option {
 }
 .com-papel-trabalho {
   display: grid;
+  padding-bottom: var(--altura-dos-avisos, 0px);
   gap: 1rem;
   align-content: start;
 }
@@ -1288,8 +1289,12 @@ option {
   right: -0.5rem;
   transform: none;
 }
-.dica > button:is(:hover, :focus-visible) + span {
+.dica > button:is(:hover, :focus-visible) + span,
+.dica-aberta > button + span {
   display: block;
+}
+.dica-fechada > button:is(:hover, :focus-visible) + span {
+  display: none;
 }
 
 /* Avisos, vazio e diálogo */
@@ -1302,6 +1307,19 @@ option {
   display: grid;
   gap: 0.5rem;
   max-width: 30rem;
+}
+/* Com papel ao lado, o aviso cabe na coluna do trabalho; com algo preso embaixo, sobe para cima dele. */
+:root:has(.com-papel) .avisos {
+  max-width: min(30rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
+}
+:root:has(.barra-presa) .avisos {
+  bottom: 5.75rem;
+}
+@media (max-width: 980px) {
+  :root:has(.com-papel) .avisos {
+    max-width: 30rem;
+    bottom: 10rem;
+  }
 }
 .aviso,
 .aviso-fixo {
@@ -1321,6 +1339,13 @@ option {
 .conteudo > .aviso-fixo {
   margin-bottom: 1rem;
 }
+.aviso > .icone {
+  flex-shrink: 0;
+  margin-right: -0.35rem;
+}
+.aviso > span {
+  flex: 1;
+}
 .aviso-sucesso {
   background: var(--sucesso-claro);
   color: var(--sucesso);
@@ -1339,6 +1364,15 @@ option {
   color: var(--marca-escura);
   border-color: var(--marca-suave);
 }
+/* Erro solto no alto da tela, de quem não usa AvisoFixo. */
+.pagina > p[role='alert'] {
+  padding: 0.7rem 1rem;
+  border: 1px solid;
+  border-radius: var(--raio);
+  background: var(--erro-claro);
+  color: var(--erro);
+  font-weight: 500;
+}
 .aviso-fixo .botao {
   flex-shrink: 0;
 }
@@ -1355,6 +1389,156 @@ option {
 .estado-vazio-titulo {
   font: 700 1.2rem var(--letra-titulo);
   color: var(--texto);
+}
+.menu-com-lupa {
+  display: flex;
+  gap: 2px;
+}
+.menu-com-lupa > a {
+  flex: 1;
+}
+.menu-lupa {
+  width: 2.5rem;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0;
+}
+.dialogo:has(> .procurar) {
+  width: min(38rem, 94vw);
+  margin-top: 9vh;
+}
+.procurar-campo {
+  width: 100%;
+  min-height: 3rem;
+  font-size: 1.1rem;
+}
+/* Altura certa desde o começo: a janela não pula enquanto se digita. */
+.procurar-achados {
+  height: min(24rem, 52vh);
+  overflow-y: auto;
+  margin-top: 0.8rem;
+}
+.procurar-achados > p[role='alert'] {
+  color: var(--erro);
+  font-weight: 600;
+}
+.procurar-grupo {
+  margin: 0.4rem 0 0.15rem;
+  font-size: var(--letra-rotulo);
+  font-weight: 600;
+  color: var(--texto-fraco);
+}
+.procurar-achado {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.procurar-achado > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  align-items: baseline;
+}
+.procurar-achado b {
+  font-weight: 600;
+}
+.procurar-achado small {
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.procurar-achado[aria-selected='true'] {
+  background: var(--marca-clara);
+  color: var(--marca-escura);
+}
+.procurar-teclas {
+  margin-top: 0.8rem;
+}
+.estado-icone,
+.dialogo-icone {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  background: var(--marca-clara);
+  color: var(--marca-escura);
+}
+.estado-icone-erro,
+.dialogo-icone-erro {
+  background: var(--erro-claro);
+  color: var(--erro);
+}
+.dialogo-icone-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.dialogo-icone {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.dialogo-cabeca {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.dialogo-cabeca h2 {
+  margin: 0;
+}
+/* Espera sem hora para acabar: um fio de linha que corre. */
+.esperando {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 14rem;
+  height: 4px;
+  margin-top: 1rem;
+  border-radius: 2px;
+  background: var(--trilho);
+}
+.esperando::after {
+  content: '';
+  position: absolute;
+  inset: 0 60% 0 0;
+  border-radius: inherit;
+  background: var(--costura-no-papel);
+  animation: corre 1.4s ease-in-out infinite alternate;
+}
+@keyframes corre {
+  to {
+    transform: translateX(150%);
+  }
+}
+.dialogo .esperando {
+  max-width: none;
+}
+.abertura-com-problema {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+/* Carregando: só aparece se demorar, e já ocupa o lugar da lista. */
+.carregando,
+.tabela-esperando {
+  animation: aparece var(--calmo) 300ms backwards;
+}
+.tabela-esperando {
+  min-height: 17rem;
+  padding: 0.9rem 1.25rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-grande);
+  background:
+    linear-gradient(var(--linha) 0 0) 0 2.9rem / 100% 1px no-repeat,
+    repeating-linear-gradient(transparent 0 3.5rem, var(--linha) 3.5rem calc(3.5rem + 1px)) 0 2.9rem no-repeat,
+    var(--papel);
 }
 .simbolo {
   color: var(--marca);

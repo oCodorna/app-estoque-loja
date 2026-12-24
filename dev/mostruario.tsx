@@ -18,8 +18,10 @@ import {
   CampoTexto,
   ComPapel,
   Dados,
+  EstadoErro,
   Formulario,
   LinhaDePeca,
+  Miniatura,
   Numeros,
   Pagina,
   Papel,
@@ -224,7 +226,38 @@ function ComTabela() {
   );
 }
 
+const ROUPAS = [
+  'Calça jeans', 'Calça estampada', 'Camiseta listrada', 'Camiseta estampada', 'Camisa xadrez', 'Vestido midi floral', 'Short poá', 'Saia floral',
+  'Regata lisa', 'Moletom', 'Jaqueta', 'Bolsa',
+];
+const TECIDOS = ['#ffffff', '#f5f0e1', '#f2c230', '#c8202f', '#1c2a4a', '#1b1b1b'];
+function Desenhos() {
+  return (
+    <Pagina titulo="Desenhos das roupas" descricao="Cada linha uma cor; a última, sem cor. 40 e 64 px.">
+      {[...TECIDOS, null].map((hex) => (
+        <p key={hex ?? 'sem'} className="pagina-acoes">
+          {ROUPAS.map((nome, i) => (
+            <Miniatura key={nome} nome={nome} corHex={hex} lado={i % 2 ? 40 : 64} />
+          ))}
+        </p>
+      ))}
+    </Pagina>
+  );
+}
+
+function Estados() {
+  return (
+    <Pagina titulo="Estados">
+      <Tabela rotulo="Produtos" titulo="Carregando" linhas={undefined} carregando colunas={COLUNAS} chave={(p) => p.id} textoBusca={(p) => p.nome} />
+      <EstadoErro aoTentarDeNovo={() => undefined}>Os dados da loja não responderam.</EstadoErro>
+      <p role="alert">Erro solto no alto de uma tela.</p>
+    </Pagina>
+  );
+}
+
 const CENAS = {
+  desenhos: { tela: <Desenhos />, em: '/estoque/produtos', nivel: 'ok' },
+  estados: { tela: <Estados />, em: '/estoque/produtos', nivel: 'ok' },
   papel: { tela: <PapelDaVenda />, em: '/vendas/nova', nivel: 'ok' },
   'papel-curto': { tela: <PapelDaVenda quantas={1} />, em: '/', nivel: 'ok' },
   formulario: { tela: <PapelNoFormulario />, em: '/estoque/entradas', nivel: 'atencao' },
@@ -243,7 +276,7 @@ if (raiz) {
     <ProvedorAvisos>
       <MemoryRouter initialEntries={[cena.em]}>
         <div className="moldura">
-          <Menu telas={telas} loja="Modas Exemplo" backup={backup} />
+          <Menu telas={telas} loja="Modas Exemplo" backup={backup} aoProcurar={() => undefined} />
           <main id="conteudo" className="conteudo">
             {cena.tela}
           </main>
