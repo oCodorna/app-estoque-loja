@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -27,9 +28,10 @@ beforeEach(async () => {
   window.loja = { chamar: (nome, entrada) => app.executar(nome, entrada), ouvir: () => () => true };
   window.location.hash = '#/configuracoes/backup';
 });
-afterEach(() => {
+afterEach(async () => {
   app.gerente.fechar();
-  rmSync(raiz, { recursive: true, force: true });
+  // Uma cópia ainda pode estar terminando de gravar no pendrive: sem travar o programa, apaga quando ela acabar.
+  await rm(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   vi.restoreAllMocks();
 });
 const clicar = async (nome: string) => userEvent.click(await screen.findByRole('button', { name: nome }));
