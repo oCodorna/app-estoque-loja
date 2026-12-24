@@ -19,8 +19,9 @@ import { apagarModelo, gerarEtiquetas, listarModelos, salvarModelo, sugerirEtiqu
 import { definirFornecedorAtivo, listarFornecedores, salvarFornecedor } from './fornecedores';
 import { aplicarImportacao, previaImportacao } from './importacao';
 import { migracoesEstoque } from './migracoes';
+import { fazerMiniatura, listarComMiniaturas } from './miniaturas';
 import { gerarModeloPlanilha, lerPlanilha, MAXIMO_LINHAS } from './planilha';
-import { definirProdutoAtivo, lerHistorico, lerProduto, listarOpcoes, listarProdutos, salvarProduto } from './produtos';
+import { definirProdutoAtivo, lerHistorico, lerProduto, listarOpcoes, salvarProduto, totaisDosProdutos } from './produtos';
 import { aplicarRemarcacao, previaRemarcacao } from './remarcacao';
 
 const chaves = <T extends string>(objeto: Record<T, unknown>) => Object.keys(objeto) as [T, ...T[]];
@@ -34,6 +35,19 @@ const codigoBarras = z
 const motivo = textoObrigatorio('Motivo', 300);
 const ativar = z.object({ id, ativo: z.boolean() });
 
+const filtroProdutos = z.object({
+  texto: z.string().max(200).optional(),
+  categoriaId: idOpcional,
+  marcaId: idOpcional,
+  colecaoId: idOpcional,
+  fornecedorId: idOpcional,
+  tamanhoId: idOpcional,
+  corId: idOpcional,
+  situacao: z.enum(chaves<SituacaoEstoque>(SITUACOES_ESTOQUE)).optional(),
+  incluirInativos: z.boolean().optional(),
+  inicio: z.number().int().min(0).optional(),
+  limite: z.number().int().min(1).max(500).optional(),
+});
 const produto = z.object({
   id: idOpcional,
   nome: textoObrigatorio('Nome'),
@@ -113,22 +127,14 @@ export const estoque = definirModulo<ContratoEstoque>({
   operacoes: {
     'estoque.opcoes.listar': consulta(nada, listarOpcoes),
 
-    'estoque.produtos.listar': consulta(
-      z.object({
-        texto: z.string().max(200).optional(),
-        categoriaId: idOpcional,
-        marcaId: idOpcional,
-        colecaoId: idOpcional,
-        fornecedorId: idOpcional,
-        tamanhoId: idOpcional,
-        corId: idOpcional,
-        situacao: z.enum(chaves<SituacaoEstoque>(SITUACOES_ESTOQUE)).optional(),
-        incluirInativos: z.boolean().optional(),
-      }),
-      listarProdutos,
-    ),
+    'estoque.produtos.listar': consulta(filtroProdutos, listarComMiniaturas),
+    'estoque.produtos.totais': consulta(filtroProdutos, totaisDosProdutos),
     'estoque.produtos.ler': consulta(z.object({ id }), (ctx, e) => lerProduto(ctx, e.id)),
-    'estoque.produtos.salvar': gravacao(produto, salvarProduto),
+    'estoque.produtos.salvar': gravacao(produto, (ctx, e) => {
+      const produtoId = salvarProduto(ctx, e);
+      if (e.foto) fazerMiniatura(ctx, produtoId);
+      return produtoId;
+    }),
     'estoque.produtos.definirAtivo': gravacao(ativar, (ctx, e) => {
       definirProdutoAtivo(ctx, e.id, e.ativo);
       return null;

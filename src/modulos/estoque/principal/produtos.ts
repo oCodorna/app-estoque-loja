@@ -12,6 +12,7 @@ import type {
   ProdutoLinha,
   ProdutoParaSalvar,
   SituacaoEstoque,
+  TotaisProdutos,
   VariacaoCompleta,
   VariacaoParaSalvar,
 } from '../contrato';
@@ -64,7 +65,12 @@ function filtroDeTexto(ctx: Contexto, texto: string): { sql: string[]; parametro
   };
 }
 
-export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLinha[] {
+const ORIGEM = `v_variacoes v
+  JOIN variacoes va ON va.id = v.variacao_id
+  JOIN produtos p ON p.id = v.produto_id
+  LEFT JOIN marcas ma ON ma.id = p.marca_id`;
+
+function condicoes(ctx: Contexto, filtro: FiltroProdutos): { onde: string; valores: (string | number)[]; situacao: string } {
   const { sql: onde, parametros } = filtroDeTexto(ctx, filtro.texto ?? '');
   const valores: (string | number)[] = [...parametros];
   onde.push('va.ativo = 1');
@@ -82,26 +88,92 @@ export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLi
     onde.push(`${coluna} = ?`);
     valores.push(valor);
   }
-  return ctx.banco
-    .todos<Omit<ProdutoLinha, 'emPromocao' | 'ativo'> & { emPromocao: number; ativo: number }>(
-      `SELECT p.id, p.nome, p.referencia, ca.nome AS categoria, ma.nome AS marca, co.nome AS colecao, fo.nome AS fornecedor,
-         MIN(v.preco_centavos) AS precoMinCentavos, MAX(v.preco_centavos) AS precoMaxCentavos,
-         p.preco_centavos AS precoTabelaCentavos, p.preco_promocional_centavos IS NOT NULL AS emPromocao,
-         COUNT(*) AS variacoes, SUM(v.disponivel) AS disponivel, SUM(v.condicional) AS condicional,
-         SUM(v.disponivel < v.estoque_minimo) AS abaixoMinimo, p.ativo
-       FROM v_variacoes v
-       JOIN variacoes va ON va.id = v.variacao_id
-       JOIN produtos p ON p.id = v.produto_id
-       LEFT JOIN categorias ca ON ca.id = p.categoria_id
-       LEFT JOIN marcas ma ON ma.id = p.marca_id
-       LEFT JOIN colecoes co ON co.id = p.colecao_id
-       LEFT JOIN fornecedores fo ON fo.id = p.fornecedor_id
-       WHERE ${onde.join(' AND ')}
-       GROUP BY p.id HAVING ${SITUACAO_SQL[filtro.situacao ?? 'todas']}
-       ORDER BY normalizar(p.nome), p.id`,
+  return { onde: onde.join(' AND '), valores, situacao: SITUACAO_SQL[filtro.situacao ?? 'todas'] };
+}
+
+type LinhaGravada = Omit<ProdutoLinha, 'emPromocao' | 'ativo' | 'miniatura' | 'cores' | 'tamanhos'> & { emPromocao: number; ativo: number; pecas: string };
+
+/** Miniatura que falta vem nula: quem a faz é listarComMiniaturas(). */
+export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLinha[] {
+  const { onde, valores, situacao } = condicoes(ctx, filtro);
+  const linhas = ctx.banco.todos<LinhaGravada>(
+    `SELECT p.id, p.nome, p.referencia, ca.nome AS categoria, ma.nome AS marca, co.nome AS colecao, fo.nome AS fornecedor,
+       MIN(v.preco_centavos) AS precoMinCentavos, MAX(v.preco_centavos) AS precoMaxCentavos,
+       p.preco_centavos AS precoTabelaCentavos, p.preco_promocional_centavos IS NOT NULL AS emPromocao,
+       COUNT(*) AS variacoes, SUM(v.disponivel) AS disponivel, SUM(v.condicional) AS condicional,
+       SUM(v.disponivel < v.estoque_minimo) AS abaixoMinimo, p.ativo, json_group_array(v.variacao_id) AS pecas
+     FROM ${ORIGEM}
+     LEFT JOIN categorias ca ON ca.id = p.categoria_id
+     LEFT JOIN colecoes co ON co.id = p.colecao_id
+     LEFT JOIN fornecedores fo ON fo.id = p.fornecedor_id
+     WHERE ${onde}
+     GROUP BY p.id HAVING ${situacao}
+     ORDER BY normalizar(p.nome), p.id LIMIT ? OFFSET ?`,
+    [...valores, filtro.limite ?? -1, filtro.inicio ?? 0],
+  );
+  const ids = linhas.map((l) => l.id);
+  const grades = lerGrades(ctx, linhas.flatMap((l) => JSON.parse(l.pecas) as number[]));
+  // A loja inteira de uma vez daria megabytes de imagem.
+  const miniaturas = lerMiniaturas(ctx, filtro.limite === undefined ? [] : ids);
+  return linhas.map(({ pecas: _pecas, ...p }) => ({
+    ...p,
+    emPromocao: p.emPromocao === 1,
+    ativo: p.ativo === 1,
+    miniatura: miniaturas.get(p.id) ?? null,
+    ...(grades.get(p.id) ?? { cores: [], tamanhos: [] }),
+  }));
+}
+
+/** Cores e tamanhos de cada produto, só com as variações que a lista contou. */
+function lerGrades(ctx: Contexto, variacaoIds: readonly number[]) {
+  const celulas = ctx.banco.todos<{
+    produtoId: number; corId: number; corNome: string; hex: string | null; tamanhoId: number; tamanhoNome: string;
+    saldo: number; minimo: number;
+  }>(
+    `SELECT v.produto_id AS produtoId, v.cor_id AS corId, v.cor_nome AS corNome, c.hex, v.tamanho_id AS tamanhoId,
+       v.tamanho_nome AS tamanhoNome, v.disponivel AS saldo, v.estoque_minimo AS minimo
+     FROM v_variacoes v JOIN cores c ON c.id = v.cor_id
+     WHERE v.variacao_id IN (SELECT value FROM json_each(?))
+     ORDER BY v.tamanho_ordem, v.tamanho_id, v.cor_id`,
+    [JSON.stringify(variacaoIds)],
+  );
+  const grades = new Map<number, Pick<ProdutoLinha, 'cores' | 'tamanhos'>>();
+  for (const v of celulas) {
+    let grade = grades.get(v.produtoId);
+    if (!grade) grades.set(v.produtoId, (grade = { cores: [], tamanhos: [] }));
+    if (!grade.cores.some((c) => c.id === v.corId)) grade.cores.push({ id: v.corId, nome: v.corNome, hex: v.hex });
+    let tamanho = grade.tamanhos.at(-1);
+    if (tamanho?.id !== v.tamanhoId) {
+      tamanho = { id: v.tamanhoId, nome: v.tamanhoNome, saldo: 0, minimo: 0, faltaEmAlgumaCor: false };
+      grade.tamanhos.push(tamanho);
+    }
+    tamanho.saldo += v.saldo;
+    tamanho.minimo += v.minimo;
+    if (v.saldo < v.minimo) tamanho.faltaEmAlgumaCor = true;
+  }
+  for (const g of grades.values()) g.cores.sort((a, b) => a.id - b.id);
+  return grades;
+}
+
+export function totaisDosProdutos(ctx: Contexto, filtro: FiltroProdutos): TotaisProdutos {
+  const { onde, valores, situacao } = condicoes(ctx, filtro);
+  return (
+    ctx.banco.um<TotaisProdutos>(
+      `SELECT COUNT(*) AS produtos, COALESCE(SUM(disponivel), 0) AS disponivel, COALESCE(SUM(condicional), 0) AS condicional
+       FROM (SELECT SUM(v.disponivel) AS disponivel, SUM(v.condicional) AS condicional FROM ${ORIGEM}
+             WHERE ${onde} GROUP BY p.id HAVING ${situacao})`,
       valores,
-    )
-    .map((p) => ({ ...p, emPromocao: p.emPromocao === 1, ativo: p.ativo === 1 }));
+    ) ?? { produtos: 0, disponivel: 0, condicional: 0 }
+  );
+}
+
+export function lerMiniaturas(ctx: Contexto, ids: readonly number[]): Map<number, string> {
+  const linhas = ctx.banco.todos<{ id: number; dados: Uint8Array }>(
+    `SELECT produto_id AS id, dados FROM produto_miniaturas
+     WHERE dados IS NOT NULL AND produto_id IN (SELECT value FROM json_each(?))`,
+    [JSON.stringify(ids)],
+  );
+  return new Map(linhas.map((l) => [l.id, `data:image/jpeg;base64,${Buffer.from(l.dados).toString('base64')}`]));
 }
 
 function lerFoto(ctx: Contexto, produtoId: number): string | null {

@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../../testes/apoio';
+import { abrirBanco } from '../../../principal/banco/driver';
+import { migracoesDoPrograma } from '../../../principal/banco/migracoes';
+import { migrar } from '../../../principal/banco/migrador';
+import type { ContextoOperacao } from '../../../principal/nucleo/contexto';
+import { movimentar } from '../../../principal/nucleo/estoque';
+import { executarOperacao, montarRegistro } from '../../../principal/registro';
+import { modulos } from '../../principal';
+import type { ProdutoLinha, ProdutoParaSalvar } from '../contrato';
+import { fazerMiniatura, listarComMiniaturas } from './miniaturas';
+import { listarProdutos, salvarProduto, totaisDosProdutos } from './produtos';
+
+let ctx: ContextoTeste;
+/** "Reduz" para o primeiro byte da foto: dá para saber de qual foto a miniatura veio. */
+const reduzirImagem = vi.fn((dados: Uint8Array): Uint8Array | null => dados.slice(0, 1));
+const op = () => ({ ...ctx, plataforma: plataformaFalsa({ reduzirImagem }), backup: { emManutencao: () => false } }) as unknown as ContextoOperacao;
+beforeEach(() => {
+  ctx = criarContextoTeste();
+  reduzirImagem.mockClear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const [P, M, G, PRETO, AZUL] = [3, 4, 5, 2, 5];
+const novo = (partes: Partial<ProdutoParaSalvar>): ProdutoParaSalvar => ({
+  nome: 'Camiseta', custoCentavos: 2000, precoCentavos: 5000, estoqueMinimo: 0, variacoes: [{ tamanhoId: 1, corId: 1 }], ...partes,
+});
+const variacao = (produtoId: number, corId: number, tamanhoId: number) =>
+  ctx.banco.valor<number>('SELECT id FROM variacoes WHERE produto_id = ? AND cor_id = ? AND tamanho_id = ?', [produtoId, corId, tamanhoId]);
+const por = (variacaoId: number, quantidade: number) => {
+  movimentar(ctx, { variacaoId, tipo: 'saldo_inicial', quantidade, motivo: 'Saldo inicial', origem: { tipo: 'ajuste', id: null } });
+};
+const foto = (...bytes: number[]) => `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+const primeira = (linhas: ProdutoLinha[]) => {
+  const [linha] = linhas;
+  if (!linha) throw new Error('Lista vazia');
+  return linha;
+};
+
+it('soma as cores de cada tamanho e avisa a falta numa cor só, sem contar condicional nem variação desativada', () => {
+  // Fora de ordem de propósito: vale a ordem do cadastro das cores e a dos tamanhos.
+  const id = salvarProduto(ctx, novo({
+    estoqueMinimo: 2,
+    variacoes: [
+      { corId: AZUL, tamanhoId: G }, { corId: PRETO, tamanhoId: M }, { corId: AZUL, tamanhoId: M, estoqueMinimo: 1 }, { corId: PRETO, tamanhoId: P },
+    ],
+  }));
+  por(variacao(id, PRETO, M), 6);
+  por(variacao(id, PRETO, P), 3);
+  por(variacao(id, AZUL, G), 5);
+  movimentar(ctx, { variacaoId: variacao(id, AZUL, G), tipo: 'condicional_saida', quantidade: 2, motivo: 'Condicional', origem: { tipo: 'condicional', id: 1 } });
+  const linha = primeira(listarProdutos(ctx, {}));
+  expect(linha.cores).toEqual([{ id: PRETO, nome: 'Preto', hex: '#1a1a1a' }, { id: AZUL, nome: 'Azul', hex: '#2458a6' }]);
+  expect(linha.tamanhos).toEqual([
+    { id: P, nome: 'P', saldo: 3, minimo: 2, faltaEmAlgumaCor: false },
+    { id: M, nome: 'M', saldo: 6, minimo: 3, faltaEmAlgumaCor: true },
+    { id: G, nome: 'G', saldo: 3, minimo: 2, faltaEmAlgumaCor: false },
+  ]);
+  expect(linha).toMatchObject({ disponivel: 12, condicional: 2, variacoes: 4, abaixoMinimo: 1, miniatura: null });
+
+  ctx.banco.executar('UPDATE variacoes SET ativo = 0 WHERE id = ?', [variacao(id, AZUL, M)]);
+  expect(primeira(listarProdutos(ctx, {})).tamanhos[1]).toEqual({ id: M, nome: 'M', saldo: 6, minimo: 2, faltaEmAlgumaCor: false });
+  // Com filtro, cores e tamanhos acompanham os totais da linha.
+  const azul = primeira(listarProdutos(ctx, { corId: AZUL }));
+  expect(azul).toMatchObject({ disponivel: 3, cores: [{ nome: 'Azul' }], tamanhos: [{ nome: 'G', saldo: 3 }] });
+});
+
+it('produto sem grade traz o tamanho único e a cor única', () => {
+  por(variacao(salvarProduto(ctx, novo({ estoqueMinimo: 5 })), 1, 1), 4);
+  expect(primeira(listarProdutos(ctx, {}))).toMatchObject({
+    miniatura: null,
+    cores: [{ id: 1, nome: 'Única', hex: null }],
+    tamanhos: [{ id: 1, nome: 'Único', saldo: 4, minimo: 5, faltaEmAlgumaCor: true }],
+  });
+});
+
+it('traz uma página, na mesma ordem da lista inteira, e os totais do filtro todo', () => {
+  for (const nome of ['Saia', 'Blusa', 'Água', 'Calça', 'Vestido']) criarPeca(ctx, { nome, saldo: 2 });
+  const nomes = (l: ProdutoLinha[]) => l.map((p) => p.nome);
+  expect(nomes(listarProdutos(ctx, {}))).toEqual(['Água', 'Blusa', 'Calça', 'Saia', 'Vestido']);
+  expect(nomes(listarProdutos(ctx, { inicio: 2, limite: 2 }))).toEqual(['Calça', 'Saia']);
+  expect(listarProdutos(ctx, { inicio: 9, limite: 2 })).toEqual([]);
+  expect(totaisDosProdutos(ctx, { inicio: 2, limite: 2 })).toEqual({ produtos: 5, disponivel: 10, condicional: 0 });
+  expect(totaisDosProdutos(ctx, { texto: 'nada disso' })).toEqual({ produtos: 0, disponivel: 0, condicional: 0 });
+});
+
+it('pela operação: a miniatura nasce ao gravar, muda com a foto e some com ela; página errada é recusada', async () => {
+  const registro = montarRegistro(modulos);
+  const pedir = async (nome: string, entrada: unknown) => executarOperacao(registro, op(), nome, entrada, () => undefined);
+  const lista = async () => {
+    const r = await pedir('estoque.produtos.listar', { limite: 50 });
+    if (!r.ok) throw new Error(r.erro.mensagem);
+    return primeira(r.valor as ProdutoLinha[]);
+  };
+  const r = await pedir('estoque.produtos.salvar', novo({ foto: foto(7, 7, 7) }));
+  expect(r.ok).toBe(true);
+  const { id } = await lista();
+  expect(reduzirImagem).toHaveBeenCalledTimes(1);
+  expect((await lista()).miniatura).toBe(foto(7));
+  await pedir('estoque.produtos.salvar', novo({ id, foto: foto(9, 9) }));
+  expect((await lista()).miniatura).toBe(foto(9));
+  await pedir('estoque.produtos.salvar', novo({ id, nome: 'Outro nome' }));
+  expect(await lista()).toMatchObject({ nome: 'Outro nome', miniatura: foto(9) });
+  expect(reduzirImagem).toHaveBeenCalledTimes(2);
+  await pedir('estoque.produtos.salvar', novo({ id, foto: null }));
+  expect((await lista()).miniatura).toBeNull();
+  expect(ctx.banco.valor('SELECT COUNT(*) FROM produto_miniaturas')).toBe(0);
+  expect((await pedir('estoque.produtos.listar', { limite: 0 })).ok).toBe(false);
+});
+
+it('foto que não dá para reduzir, ou que ficou grande, não impede de gravar nem é tentada de novo', () => {
+  const id = salvarProduto(ctx, novo({ foto: foto(1) }));
+  reduzirImagem.mockReturnValueOnce(null);
+  expect(primeira(listarComMiniaturas(op(), { limite: 50 })).miniatura).toBeNull();
+  listarComMiniaturas(op(), { limite: 50 });
+  expect(reduzirImagem).toHaveBeenCalledTimes(1);
+  reduzirImagem.mockReturnValueOnce(new Uint8Array(30_000));
+  fazerMiniatura(op(), id);
+  expect(primeira(listarProdutos(ctx, { limite: 50 })).miniatura).toBeNull();
+});
+
+it('atualização com fotos antigas: os dados ficam, a página sai com as que deram tempo e o resto é feito depois', () => {
+  const migracoes = migracoesDoPrograma(modulos);
+  const banco = abrirBanco(':memory:');
+  const antigas = migracoes.filter((m) => m.numero < 500);
+  migrar(banco, antigas, () => '2026-12-23 10:00:00');
+  ctx = { ...ctx, banco };
+  const ids = [11, 12, 13].map((n) => salvarProduto(ctx, novo({ nome: `Peça ${n}`, foto: foto(n, 0, 0) })));
+  expect(migrar(banco, migracoes, () => '2026-12-23 11:00:00')).toEqual([500]);
+  expect(banco.valor('SELECT COUNT(*) FROM produto_fotos')).toBe(3);
+
+  vi.useFakeTimers();
+  // A primeira foto gasta todo o tempo que a lista pode esperar.
+  reduzirImagem.mockImplementationOnce((dados) => {
+    vi.advanceTimersByTime(1000);
+    return dados.slice(0, 1);
+  });
+  expect(listarComMiniaturas(op(), { limite: 2 }).map((l) => l.miniatura)).toEqual([foto(11), null]);
+  vi.runAllTimers();
+  expect(reduzirImagem).toHaveBeenCalledTimes(3);
+  expect(listarComMiniaturas(op(), { limite: 50 }).map((l) => [l.id, l.miniatura])).toEqual(ids.map((id, i) => [id, foto(11 + i)]));
+  expect(vi.getTimerCount()).toBe(0);
+  // Sem página, a lista não carrega imagem.
+  expect(listarComMiniaturas(op(), {}).map((l) => l.miniatura)).toEqual([null, null, null]);
+
+  // Dados fechados no meio (restauração): para sem erro e recomeça na próxima lista.
+  banco.executar('DELETE FROM produto_miniaturas');
+  reduzirImagem.mockImplementationOnce((dados) => {
+    vi.advanceTimersByTime(1000);
+    return dados.slice(0, 1);
+  });
+  listarComMiniaturas(op(), { limite: 1 });
+  const { um } = banco;
+  banco.um = () => {
+    throw new Error('fechado');
+  };
+  vi.runAllTimers();
+  banco.um = um;
+  expect(banco.valor('SELECT COUNT(*) FROM produto_miniaturas')).toBe(1);
+  listarComMiniaturas(op(), { limite: 50 });
+  expect(banco.valor('SELECT COUNT(*) FROM produto_miniaturas')).toBe(3);
+  vi.runAllTimers();
+});

@@ -9,6 +9,8 @@ export interface ContratoEstoque {
   'estoque.opcoes.listar': Operacao<undefined, Opcoes>;
 
   'estoque.produtos.listar': Operacao<FiltroProdutos, ProdutoLinha[]>;
+  /** Para o rodapé e a paginação da lista. */
+  'estoque.produtos.totais': Operacao<FiltroProdutos, TotaisProdutos>;
   'estoque.produtos.ler': Operacao<{ id: number }, ProdutoCompleto>;
   /** Sem id cria. Variação que saiu da lista é desativada, nunca apagada. Devolve o id do produto. */
   'estoque.produtos.salvar': Operacao<ProdutoParaSalvar, number>;
@@ -90,9 +92,24 @@ export interface FiltroProdutos {
   corId?: number | null;
   situacao?: SituacaoEstoque;
   incluirInativos?: boolean;
+  /** Página: pula `inicio` produtos e traz até `limite`. Sem limite, vêm todos, sem miniatura. */
+  inicio?: number;
+  limite?: number;
 }
 
-/** Os totais contam só os tamanhos e cores que passaram no filtro. */
+/** Soma de um tamanho em todas as cores. */
+export interface TamanhoDoProduto {
+  /** 1 = tamanho único. */
+  id: number;
+  nome: string;
+  /** Na loja, sem o que está em condicional. */
+  saldo: number;
+  minimo: number;
+  /** Alguma cor deste tamanho está abaixo do mínimo dela, mesmo que a soma não esteja. */
+  faltaEmAlgumaCor: boolean;
+}
+
+/** Os totais, as cores e os tamanhos contam só o que passou no filtro. Tamanho e cor desativados não entram. */
 export interface ProdutoLinha {
   id: number;
   nome: string;
@@ -112,6 +129,19 @@ export interface ProdutoLinha {
   /** Quantas variações estão abaixo do mínimo. */
   abaixoMinimo: number;
   ativo: boolean;
+  /** "data:image/jpeg;base64,...", até 96 px. null = sem foto, ainda sendo preparada ou lista pedida sem limite. */
+  miniatura: string | null;
+  /** Na ordem do cadastro. id 1 = sem cor. */
+  cores: CorLista[];
+  /** Na ordem dos tamanhos. */
+  tamanhos: TamanhoDoProduto[];
+}
+
+/** Do filtro inteiro, sem contar a página. */
+export interface TotaisProdutos {
+  produtos: number;
+  disponivel: number;
+  condicional: number;
 }
 
 export interface VariacaoCompleta {
