@@ -16,14 +16,30 @@ const COLUNAS = `
   CASE WHEN k.status = 'fechado' THEN COALESCE((SELECT SUM(f.contado_centavos - f.esperado_centavos)
     FROM caixa_conferencias f WHERE f.caixa_id = k.id), 0) END AS diferencaCentavos`;
 
-export const listarCaixas = (ctx: Contexto, de: string, ate: string): CaixaResumo[] =>
-  ctx.banco.todos<CaixaResumo>(
-    `SELECT ${COLUNAS} FROM caixas k WHERE k.aberto_em >= ? AND k.aberto_em < ? ORDER BY k.id DESC`,
-    [de, somarDias(ate, 1)],
+export function listarCaixas(ctx: Contexto, de: string, ate: string): CaixaResumo[] {
+  const periodo = [de, somarDias(ate, 1)];
+  const diferencas = ctx.banco.todos<{ caixaId: number; forma: FormaPagamento; centavos: number }>(
+    `SELECT f.caixa_id AS caixaId, f.forma, f.contado_centavos - f.esperado_centavos AS centavos
+     FROM caixa_conferencias f JOIN caixas k ON k.id = f.caixa_id
+     WHERE k.aberto_em >= ? AND k.aberto_em < ? AND f.contado_centavos <> f.esperado_centavos`,
+    periodo,
   );
+  return ctx.banco
+    .todos<Omit<CaixaResumo, 'diferencas'>>(
+      `SELECT ${COLUNAS} FROM caixas k WHERE k.aberto_em >= ? AND k.aberto_em < ? ORDER BY k.id DESC`,
+      periodo,
+    )
+    .map((c) => ({
+      ...c,
+      diferencas: diferencas
+        .filter((d) => d.caixaId === c.id)
+        .map(({ forma, centavos }) => ({ forma, centavos }))
+        .sort((a, b) => ORDEM.indexOf(a.forma) - ORDEM.indexOf(b.forma)),
+    }));
+}
 
 export function obterCaixa(ctx: Contexto, caixaId: number): CaixaDetalhe {
-  const caixa = ctx.banco.um<CaixaResumo & { observacao: string | null }>(
+  const caixa = ctx.banco.um<Omit<CaixaResumo, 'diferencas'> & { observacao: string | null }>(
     `SELECT ${COLUNAS}, k.observacao FROM caixas k WHERE k.id = ?`,
     [caixaId],
   );
@@ -34,9 +50,13 @@ export function obterCaixa(ctx: Contexto, caixaId: number): CaixaDetalhe {
        WHERE v.caixa_id = ? AND v.status = 'concluida' AND p.forma = ?`,
       [caixaId, forma],
     );
+  const formas = caixa.fechadoEm === null ? formasEmAberto(ctx, caixaId) : formasConferidas(ctx, caixaId);
   return {
     ...caixa,
-    formas: caixa.fechadoEm === null ? formasEmAberto(ctx, caixaId) : formasConferidas(ctx, caixaId),
+    formas,
+    diferencas: formas.flatMap(({ forma, esperadoCentavos, contadoCentavos }) =>
+      contadoCentavos === null || contadoCentavos === esperadoCentavos ? [] : [{ forma, centavos: contadoCentavos - esperadoCentavos }],
+    ),
     porTipo: ctx.banco.todos(
       `SELECT tipo, forma, SUM(valor_centavos) AS valorCentavos, COUNT(*) AS quantidade FROM caixa_lancamentos
        WHERE caixa_id = ? GROUP BY tipo, forma ORDER BY MIN(id)`,
