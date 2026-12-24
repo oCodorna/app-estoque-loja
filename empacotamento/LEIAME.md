@@ -4,9 +4,9 @@ Sem sudo, sem Docker e sem Wine instalado. Alvo: Windows 10/11 de 64 bits.
 **Nada foi executado em um Windows de verdade**: o teste de uso foi no Wine, na VPS.
 
 ## Gerar
-Na raiz do repositório, com tudo commitado e a versão nova no `package.json`:
+Na raiz do repositório, com tudo commitado e a versão nova no `package.json`, um comando pesado por vez na VPS:
 ```sh
-flock -o /tmp/app-estoque-verificar.lock nice -n 10 npm run instalador   # release/Estoque-da-Loja-Instalador-<versão>.exe
+nice -n 10 npm run instalador   # release/Estoque-da-Loja-Instalador-<versão>.exe
 ```
 O `gerar.sh` copia o último commit para `.tmp/copia`, roda `npm ci` e o build ali, empacota e chama o `verificar.js`, que reprova
 o pacote se faltar ou sobrar algo. Os caches ficam em `.tmp/`; pode apagar a pasta, só demora mais na próxima vez.
