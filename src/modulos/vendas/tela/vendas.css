@@ -206,6 +206,9 @@
   color: var(--sucesso);
   animation: sobe var(--calmo) var(--saida);
 }
+.vendas-busca + .vendas-feita {
+  margin-top: 1rem;
+}
 .vendas-feita > div:not(.acoes) {
   flex: 1;
   min-width: 15rem;
