@@ -227,10 +227,15 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
   const mudar = (i: CondicionalItem, partes: Partial<Quantidades[number]>) => {
     setQuantidades((q) => ({ ...q, [i.id]: { voltou: q[i.id]?.voltou ?? null, comprou: q[i.id]?.comprou ?? null, ...partes } }));
   };
-  const todas = (qual: 'voltou' | 'comprou') => {
-    setQuantidades(() =>
+  /** Preenche só o que falta: o que já foi marcado do outro lado fica como está. */
+  const oResto = (qual: 'voltou' | 'comprou') => {
+    const outro = qual === 'voltou' ? 'comprou' : 'voltou';
+    setQuantidades((q) =>
       Object.fromEntries(
-        pendentes.map((i) => [i.id, { voltou: null, comprou: null, [qual]: i.pendente }]),
+        pendentes.map((i) => {
+          const antes = q[i.id] ?? { voltou: null, comprou: null };
+          return [i.id, { ...antes, [qual]: Math.max(0, i.pendente - (antes[outro] ?? 0)) || null }];
+        }),
       ),
     );
   };
@@ -238,6 +243,12 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
     const item = pendentes.find((i) => i.codigoBarras === codigo);
     if (!item) {
       avisos.erro(`A peça de código ${codigo} não está nesta condicional.`);
+      return;
+    }
+    if (de(item).voltou >= item.pendente) {
+      avisos.erro(
+        `Nesta condicional só há ${plural(item.pendente, 'peça', 'peças')} de ${item.descricao} com o cliente. A leitura a mais não foi marcada: veja se a peça é de outra condicional.`,
+      );
       return;
     }
     setQuantidades((q) => {
@@ -304,7 +315,7 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       pecasVoltaram > 0 && `${plural(pecasVoltaram, 'peça volta', 'peças voltam')} para a loja.`,
       pecasCompradas > 0 && `${plural(pecasCompradas, 'peça vendida', 'peças vendidas')} por ${formatarDinheiro(total)}.`,
       troco > 0 && `Troco para o cliente: ${formatarDinheiro(troco)}.`,
-      continuam > 0 && `${plural(continuam, 'peça continua', 'peças continuam')} com o cliente até ${formatarDia(novoRetorno)}.`,
+      continuam > 0 && `${plural(continuam, 'peça continua', 'peças continuam')} com o cliente até ${formatarDia(novoRetorno)} e não ${continuam === 1 ? 'está sendo cobrada' : 'estão sendo cobradas'}. Se o cliente ficou com ${continuam === 1 ? 'ela' : 'elas'}, volte e use “Comprou o resto”.`,
       descontoAlto && 'Atenção: o desconto está acima do combinado para a loja.',
     ].filter((p) => p !== false);
     if (pecasVoltaram + pecasCompradas > 0) {
@@ -362,17 +373,17 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       <div className="rotinas-linha">
         <Botao
           onClick={() => {
-            todas('voltou');
+            oResto('voltou');
           }}
         >
-          Voltou tudo
+          O resto voltou
         </Botao>
         <Botao
           onClick={() => {
-            todas('comprou');
+            oResto('comprou');
           }}
         >
-          Comprou tudo
+          Comprou o resto
         </Botao>
       </div>
       <div className="rotinas-tabela-campos">

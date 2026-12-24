@@ -22,6 +22,7 @@ import {
 import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
+import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
 import type { CondicionalResumo } from '../contrato';
 import { hojeNaTela, novoPedido, plural, Prazo } from './comuns';
 
@@ -132,6 +133,7 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
     observacao: '',
     itens: [] as Escolhida[],
   });
+  const [cadastrando, setCadastrando] = useState(false);
   const { pedido, cliente, observacao, itens } = dados;
   const mudar = (partes: Partial<typeof dados>) => {
     setDados((antes) => ({ ...antes, ...partes }));
@@ -217,15 +219,38 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
             )}
           </div>
         ) : (
-          <BuscaCliente
-            aoEscolher={(escolha) => {
-              mudar({ cliente: escolha });
-            }}
-            autoFocus
-          />
+          <>
+            <BuscaCliente
+              aoEscolher={(escolha) => {
+                mudar({ cliente: escolha });
+              }}
+              autoFocus
+            />
+            <div className="rotinas-linha">
+              <Botao
+                onClick={() => {
+                  setCadastrando(true);
+                }}
+              >
+                Cadastrar cliente novo
+              </Botao>
+            </div>
+          </>
         )}
         <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
       </div>
+      {cadastrando && (
+        <DialogoCliente
+          cliente={null}
+          aoFechar={() => {
+            setCadastrando(false);
+          }}
+          aoSalvar={(id, nome) => {
+            mudar({ cliente: { id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 } });
+            setCadastrando(false);
+          }}
+        />
+      )}
       {itens.length > 0 && (
         <>
           <div className="rotinas-tabela-campos">

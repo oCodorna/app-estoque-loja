@@ -159,6 +159,27 @@ describe('despesas fixas', () => {
     expect(mudar(220000)?.valorCentavos).toBe(150000);
   });
 
+  it.each([['parada e retomada', true], ['sem parar', false]])('conta com pagamento desfeito acompanha a despesa: %s', (_nome, parar) => {
+    const id = fixa({ diaVencimento: 5 });
+    const conta = () => listarContas(ctx, 'abertas').find((c) => c.vencimento.startsWith('2027-01'));
+    const contaId = conta()?.id ?? 0;
+    pagarConta(ctx, { pedido: pedido(), id: contaId, valorCentavos: 180000, forma: 'pix', doCaixa: false });
+    estornarConta(ctx, contaId);
+    const categoriaId = salvarCategoria(ctx, 'Loja');
+    if (parar) definirFixaAtiva(ctx, id, false);
+    salvarFixa(ctx, { pedido: pedido(), id, descricao: 'Aluguel novo', valorCentavos: 200000, diaVencimento: 10, categoriaId });
+    if (parar) definirFixaAtiva(ctx, id, true);
+    expect(conta()).toMatchObject({ id: contaId, descricao: 'Aluguel novo', vencimento: '2027-01-10', valorCentavos: 200000, categoriaId });
+  });
+
+  it('conta paga em parte continua sem acompanhar', () => {
+    const id = fixa({ diaVencimento: 5 });
+    const conta = () => listarContas(ctx, 'abertas').find((c) => c.vencimento.startsWith('2027-01'));
+    pagarConta(ctx, { pedido: pedido(), id: conta()?.id ?? 0, valorCentavos: 1000, forma: 'pix', doCaixa: false });
+    fixa({ id, valorCentavos: 200000, diaVencimento: 5 });
+    expect(conta()?.valorCentavos).toBe(180000);
+  });
+
   it('desativar tira a do mês que vem; reativar traz de volta sem criar os meses parados', () => {
     const id = fixa();
     definirFixaAtiva(ctx, id, false);

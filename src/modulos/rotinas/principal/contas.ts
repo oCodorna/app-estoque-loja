@@ -315,7 +315,7 @@ export function salvarFixa(ctx: Contexto, dados: DadosDespesaFixa): number {
          WHERE despesa_fixa_id = :id
            AND ((status = 'aberta' AND vencimento >= :hoje)
              OR (status = 'cancelada' AND motivo_cancelamento = :parada AND competencia >= :mes))
-           AND NOT EXISTS (SELECT 1 FROM pagamentos p WHERE p.conta_pagar_id = c.id)`,
+           AND COALESCE((SELECT SUM(p.valor_centavos) FROM pagamentos p WHERE p.conta_pagar_id = c.id), 0) = 0`,
         { id: dados.id, hoje: hoje(ctx), parada: MOTIVO_FIXA_DESATIVADA, mes: mesAtual(ctx) },
       )) {
         const vencimentoIntocado = conta.vencimento === vencimentoNoMes(conta.competencia, antes.dia);
