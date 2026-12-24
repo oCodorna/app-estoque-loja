@@ -11,6 +11,16 @@ nice -n 10 npm run instalador   # release/Estoque-da-Loja-Instalador-<versão>.e
 O `gerar.sh` copia o último commit para `.tmp/copia`, roda `npm ci` e o build ali, empacota e chama o `verificar.js`, que reprova
 o pacote se faltar ou sobrar algo. Os caches ficam em `.tmp/`; pode apagar a pasta, só demora mais na próxima vez.
 
+## Tudo num comando só
+```sh
+empacotamento/entregar.sh ensaio       # sai em empacotamento/.tmp/ensaio
+empacotamento/entregar.sh definitivo   # apaga e refaz release/; o que vai para a loja fica em release/entrega
+```
+Gera, confere o pacote (letras, ícone, nada desta máquina), testa no Wine (do zero e por cima de cada
+`.cache/antigo/Estoque-da-Loja-Instalador-<versão>.exe`), faz os PDFs, divide, remonta e compara o SHA-256. Diz o tempo de cada passo
+e para com erro se algo reprovar. Com `ESTOQUE_VEZ=<programa>`, cada passo pesado espera a vez. No fim, olhe as páginas dos PDFs.
+As seções abaixo são os passos, um a um.
+
 ## Guias em PDF
 ```sh
 node empacotamento/gerar-pdfs.mjs   # docs/GUIA-DA-LOJA.md e docs/MANUAL.md viram PDF em release/
