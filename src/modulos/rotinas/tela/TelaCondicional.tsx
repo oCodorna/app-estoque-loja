@@ -20,6 +20,7 @@ import {
   type Coluna,
 } from '../../../tela/componentes';
 import { esquecer, useGuardado } from '../../../tela/guardado';
+import { useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { Condicional, CondicionalItem } from '../contrato';
 import { AvisoCaixaFechado, CampoLeitor, hojeNaTela, novoPedido, plural, Prazo, useAcao } from './comuns';
@@ -200,6 +201,7 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
   const avisos = useAvisos();
   const confirmar = useConfirmar();
   const hoje = hojeNaTela();
+  const leitor = useLeitorNaTela<HTMLDivElement>();
   const pendentes = condicional.itens.filter((i) => i.pendente > 0);
   // Com as quantidades na chave, o que foi digitado antes de outro acerto não volta.
   const guardado = `rotinas.acerto.${condicional.id}.${condicional.itens.map((i) => i.pendente).join()}`;
@@ -251,10 +253,14 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       );
       return;
     }
+    // Todas já marcadas: a peça está na mão de quem lê, então não foi comprada.
+    if (de(item).voltou + de(item).comprou >= item.pendente) {
+      avisos.sucesso(`1 peça de ${item.descricao} passou de “Comprou” para “Voltaram”.`);
+    }
     setQuantidades((q) => {
       const antes = q[item.id] ?? { voltou: null, comprou: null };
       const voltou = Math.min(item.pendente, (antes.voltou ?? 0) + 1);
-      return { ...q, [item.id]: { voltou, comprou: antes.comprou } };
+      return { ...q, [item.id]: { voltou, comprou: Math.min(antes.comprou ?? 0, item.pendente - voltou) || null } };
     });
   };
 
@@ -364,12 +370,14 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
   return (
     <section className="rotinas-secao" aria-label="Acerto">
       <h2>Acerto: o que voltou e o que o cliente comprou</h2>
-      <CampoLeitor
-        rotulo="Passe o leitor nas peças que voltaram"
-        ajuda="Ou digite as quantidades na lista abaixo."
-        aoLer={lerDevolvida}
-        autoFocus
-      />
+      <div ref={leitor}>
+        <CampoLeitor
+          rotulo="Passe o leitor nas peças que voltaram"
+          ajuda="Ou digite as quantidades na lista abaixo."
+          aoLer={lerDevolvida}
+          autoFocus
+        />
+      </div>
       <div className="rotinas-linha">
         <Botao
           onClick={() => {
@@ -384,6 +392,14 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
           }}
         >
           Comprou o resto
+        </Botao>
+        <Botao
+          tipo="discreto"
+          onClick={() => {
+            setQuantidades(() => ({}));
+          }}
+        >
+          Limpar
         </Botao>
       </div>
       <div className="rotinas-tabela-campos">

@@ -3,30 +3,37 @@ import { useNavigate, useParams } from 'react-router';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { rotuloMovimentacao } from '../../../compartilhado/dominio';
-import { Botao, EstadoVazio, Icone, Miniatura, Pagina, PrecoEtiqueta, Tabela, type Coluna } from '../../../tela/componentes';
+import { Botao, EstadoVazio, Icone, Miniatura, Pagina, PrecoEtiqueta, Situacao, Tabela, type Coluna } from '../../../tela/componentes';
 import { useConsulta } from '../../../tela/ponte';
-import type { LinhaHistorico, ProdutoCompleto, ProdutoLinha, VariacaoCompleta } from '../contrato';
-import { FiltrosProduto, GradeDoProduto, NomeDoProduto, pecas, PrecoDoProduto, useFiltro } from './comum';
+import type { LinhaHistorico, ProdutoCompleto, VariacaoCompleta } from '../contrato';
+import { FiltrosProduto, GradeDoProduto, NomeDoProduto, pecas, plural, PrecoDoProduto, useFiltro, Voltar } from './comum';
+import { ListaDeProdutos, useListaDeProdutos, type ColunaDeProduto } from './ListaDeProdutos';
 
-const COLUNAS: Coluna<ProdutoLinha>[] = [
-  {
-    titulo: 'Produto',
-    ordenarPor: (p) => p.nome,
-    conteudo: (p) => <NomeDoProduto p={p} />,
-  },
+const COLUNAS: ColunaDeProduto[] = [
+  { titulo: 'Produto', ordem: 'nome', conteudo: (p) => <NomeDoProduto p={p} completo /> },
   { titulo: 'Cores e tamanhos', conteudo: (p) => <GradeDoProduto p={p} /> },
-  { titulo: 'Preço', alinhar: 'direita', ordenarPor: (p) => p.precoMinCentavos, conteudo: (p) => <PrecoDoProduto p={p} /> },
-  { titulo: 'Na loja', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => <b className="estoque-quantos">{p.disponivel}</b> },
-  { titulo: 'Em condicional', alinhar: 'direita', ordenarPor: (p) => p.condicional, conteudo: (p) => p.condicional || '–' },
+  { titulo: 'Preço', ordem: 'preco', classe: 'direita', conteudo: (p) => <PrecoDoProduto p={p} /> },
   {
-    titulo: 'Aviso',
-    ordenarPor: (p) => -p.abaixoMinimo,
-    conteudo: (p) =>
-      p.abaixoMinimo > 0 && (
-        <span className="estoque-atencao">
-          {p.variacoes === 1 ? 'Abaixo do mínimo' : `${p.abaixoMinimo} de ${p.variacoes} abaixo do mínimo`}
-        </span>
-      ),
+    titulo: 'Em condicional',
+    ordem: 'condicional',
+    maiorPrimeiro: true,
+    classe: 'direita so-na-larga',
+    conteudo: (p) => (p.condicional > 0 ? p.condicional : <span className="secundario">–</span>),
+  },
+  {
+    titulo: 'Na loja',
+    ordem: 'disponivel',
+    maiorPrimeiro: true,
+    classe: 'direita',
+    conteudo: (p) => (
+      <span className="estoque-na-loja">
+        <b className={p.disponivel > 0 ? 'estoque-quantos' : 'estoque-quantos secundario'}>{p.disponivel}</b>
+        {p.condicional > 0 && <small className="so-na-estreita">+{p.condicional} em cond.</small>}
+        {p.abaixoMinimo > 0 && (
+          <small className="estoque-falta">{p.variacoes === 1 ? 'Abaixo do mínimo' : `${p.abaixoMinimo} em falta`}</small>
+        )}
+      </span>
+    ),
   },
 ];
 
@@ -34,28 +41,26 @@ export function TelaConsulta() {
   const navegar = useNavigate();
   const [filtro, setFiltro] = useFiltro('consulta');
   const opcoes = useConsulta('estoque.opcoes.listar');
-  const produtos = useConsulta('estoque.produtos.listar', filtro);
-  const somar = (campo: 'disponivel' | 'condicional') => (produtos.dados ?? []).reduce((s, p) => s + p[campo], 0);
+  const lista = useListaDeProdutos('consulta', filtro);
   return (
-    <Pagina titulo="Consultar estoque" descricao="Escolha um produto para ver os tamanhos, as cores e tudo o que aconteceu com ele.">
+    <Pagina
+      titulo="Consultar estoque"
+      descricao={
+        lista.totais && (
+          <span role="status">
+            {pecas(lista.totais.disponivel)} na loja
+            {lista.totais.condicional > 0 && ` e ${lista.totais.condicional.toLocaleString('pt-BR')} em condicional`}, em{' '}
+            {plural(lista.totais.produtos, 'produto', 'produtos')}
+          </span>
+        )
+      }
+    >
       <FiltrosProduto filtro={filtro} aoMudar={setFiltro} opcoes={opcoes.dados} comGrade autoFocus />
-      {produtos.erro && <p role="alert">{produtos.erro}</p>}
-      {produtos.dados && (
-        <div className="estoque-totais" role="status">
-          <span>
-            Na loja: <b>{pecas(somar('disponivel'))}</b>
-          </span>
-          <span>
-            Em condicional: <b>{pecas(somar('condicional'))}</b>
-          </span>
-        </div>
-      )}
-      <Tabela
+      {lista.erro && <p role="alert">{lista.erro}</p>}
+      <ListaDeProdutos
         rotulo="Estoque"
-        linhas={produtos.dados}
-        carregando={produtos.carregando}
+        lista={lista}
         colunas={COLUNAS}
-        chave={(p) => p.id}
         aoAbrir={(p) => void navegar(`/estoque/consulta/${p.id}`)}
         vazio={<EstadoVazio titulo="Nenhuma peça encontrada.">Confira a escrita ou limpe os filtros.</EstadoVazio>}
       />
@@ -82,37 +87,45 @@ const ORIGENS: Partial<Record<LinhaHistorico['origemTipo'], [string, string]>> =
   balanco: ['/rotinas/balanco/', '/revisao'],
 };
 
-const colunasHistorico = (abrir: (endereco: string) => void): Coluna<LinhaHistorico>[] => [
-  { titulo: 'Quando', conteudo: (l) => formatarMomento(l.criadoEm) },
-  { titulo: 'Peça', conteudo: (l) => l.variacao },
-  {
-    titulo: 'O que aconteceu',
-    conteudo: (l) => (
-      <span className="estoque-aconteceu">
-        <Icone nome={l.deltaDisponivel < 0 ? 'saiu' : 'entrou'} tamanho={16} className={l.deltaDisponivel < 0 ? 'estoque-saiu' : 'estoque-entrou'} />
-        {/* "Venda nº 330" já diz que foi venda. */}
-        <b>{l.origem.startsWith(rotuloMovimentacao(l.tipo)) ? l.origem : rotuloMovimentacao(l.tipo)}</b> {l.estornada && <span className="etiqueta">Desfeito depois</span>}
-        {l.origemId !== null && ORIGENS[l.origemTipo] && (
-          <Botao
-            tipo="discreto"
-            aria-label={`Ver ${l.origem}`}
-            onClick={() => {
-              abrir(`${ORIGENS[l.origemTipo]?.[0] ?? '/'}${l.origemId}${ORIGENS[l.origemTipo]?.[1] ?? ''}`);
-            }}
-          >
-            Ver
-          </Botao>
-        )}
-        <span className="secundario">
-          {!l.origem.startsWith(rotuloMovimentacao(l.tipo)) && l.origem}
-          {!l.origem.startsWith(l.motivo) && ` · ${l.motivo}`}
-          {l.observacao && ` · ${l.observacao}`}
-        </span>
-      </span>
-    ),
-  },
-  { titulo: 'Na loja', alinhar: 'direita', conteudo: (l) => (l.deltaDisponivel === 0 ? '–' : comSinal(l.deltaDisponivel)) },
-  { titulo: 'Condicional', alinhar: 'direita', conteudo: (l) => (l.deltaCondicional === 0 ? '–' : comSinal(l.deltaCondicional)) },
+const Variou = ({ n }: { n: number }) =>
+  n === 0 ? <span className="secundario">–</span> : <b className={n < 0 ? 'estoque-saiu' : 'estoque-entrou'}>{comSinal(n)}</b>;
+
+/** "Entrada nº 3 (Malharia Modelo)" já diz que foi entrada; nos outros casos o tipo vem antes da origem. */
+function OQueAconteceu({ l, abrir }: { l: LinhaHistorico; abrir: (endereco: string) => void }) {
+  const tipo = rotuloMovimentacao(l.tipo);
+  const origemDiz = l.origem.startsWith(tipo);
+  const caminho = l.origemId === null ? undefined : ORIGENS[l.origemTipo];
+  const origem = caminho ? (
+    <button
+      type="button"
+      className="estoque-link"
+      aria-label={`Ver ${l.origem}`}
+      onClick={() => {
+        abrir(`${caminho[0]}${l.origemId}${caminho[1]}`);
+      }}
+    >
+      {l.origem}
+    </button>
+  ) : (
+    !origemDiz && <span>{l.origem}</span>
+  );
+  const resto = [!l.origem.startsWith(l.motivo) && l.motivo !== tipo && l.motivo, l.observacao].filter(Boolean).join(' · ');
+  return (
+    <span className="estoque-aconteceu">
+      {(!origemDiz || !caminho) && <b>{tipo}</b>}
+      {origem}
+      {resto && <span className="secundario">{resto}</span>}
+      {l.estornada && <Situacao>Desfeito depois</Situacao>}
+    </span>
+  );
+}
+
+const colunasHistorico = (abrir: (endereco: string) => void, umaPeca: boolean): Coluna<LinhaHistorico>[] => [
+  { titulo: 'Quando', conteudo: (l) => <span className="secundario">{formatarMomento(l.criadoEm)}</span> },
+  ...(umaPeca ? [] : [{ titulo: 'Peça', conteudo: (l: LinhaHistorico) => l.variacao }]),
+  { titulo: 'O que aconteceu', conteudo: (l) => <OQueAconteceu l={l} abrir={abrir} /> },
+  { titulo: 'Na loja', alinhar: 'direita', conteudo: (l) => <Variou n={l.deltaDisponivel} /> },
+  { titulo: 'Condicional', alinhar: 'direita', conteudo: (l) => <Variou n={l.deltaCondicional} /> },
   { titulo: 'Ficou com', alinhar: 'direita', conteudo: (l) => <b>{l.saldoDepois}</b> },
 ];
 
@@ -123,6 +136,8 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
   const historico = useConsulta('estoque.produtos.historico', { produtoId: produto.id, variacaoId: escolhida?.id ?? null, limite });
   const mostradas = produto.variacoes.filter((v) => v.ativo || v.disponivel !== 0 || v.condicional !== 0);
   const total = (campo: 'disponivel' | 'condicional') => mostradas.reduce((s, v) => s + v[campo], 0);
+  const vendidas = mostradas.filter((v) => v.ativo);
+  const faltam = produto.ativo ? vendidas.filter((v) => v.disponivel < (v.estoqueMinimo ?? produto.estoqueMinimo)).length : 0;
   const linhas = historico.dados?.linhas;
   return (
     <Pagina
@@ -130,30 +145,38 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
       descricao={[produto.referencia && `Referência ${produto.referencia}`, !produto.ativo && 'Desativado'].filter(Boolean).join(' · ')}
       acoes={
         <>
-          <Botao onClick={() => void navegar('/estoque/consulta')}>Voltar</Botao>
-          <Botao onClick={() => void navegar(`/estoque/etiquetas?produto=${produto.id}`)}>Etiquetas</Botao>
-          <Botao onClick={() => void navegar(`/estoque/produtos/${produto.id}`)}>Editar produto</Botao>
+          <Voltar aoVoltar={() => void navegar('/estoque/consulta')} />
+          <Botao onClick={() => void navegar(`/estoque/etiquetas?produto=${produto.id}`)}>
+            <Icone nome="etiqueta" tamanho={18} /> Etiquetas
+          </Botao>
+          <Botao onClick={() => void navegar(`/estoque/produtos/${produto.id}`)}>
+            <Icone nome="lapis" tamanho={18} /> Editar produto
+          </Botao>
         </>
       }
     >
       <div className="cartao estoque-ficha">
-        <aside className="estoque-ficha-peca">
-          <Miniatura nome={produto.nome} foto={produto.foto} corHex={(escolhida ?? mostradas[0])?.corHex} tamanho={escolhida?.tamanhoNome} lado={176} />
-          <PrecoEtiqueta antigoCentavos={produto.precoPromocionalCentavos === null ? null : produto.precoCentavos}>
+        <div className="estoque-ficha-peca">
+          <Miniatura nome={produto.nome} foto={produto.foto} corHex={(escolhida ?? mostradas[0])?.corHex} tamanho={escolhida?.tamanhoNome} lado={168} />
+          <PrecoEtiqueta antigoCentavos={escolhida || produto.precoPromocionalCentavos === null ? null : produto.precoCentavos}>
             <span className="so-leitor">{produto.precoPromocionalCentavos === null ? 'Preço: ' : 'Promoção: '}</span>
-            {formatarDinheiro(produto.precoPromocionalCentavos ?? produto.precoCentavos)}
+            {formatarDinheiro(escolhida?.precoAtualCentavos ?? produto.precoPromocionalCentavos ?? produto.precoCentavos)}
           </PrecoEtiqueta>
-        </aside>
-        <div className="estoque-pilha">
-          <div className="estoque-totais">
+        </div>
+        <div className="estoque-ficha-grade">
+          <p className="estoque-totais">
             <span>
               <b>{total('disponivel')}</b> {total('disponivel') === 1 ? 'peça na loja' : 'peças na loja'}
             </span>
             <span>
               <b>{total('condicional')}</b> em condicional
             </span>
-            <span className="secundario">Clique num número para ver só aquela peça.</span>
-          </div>
+            {faltam > 0 && (
+              <span className="estoque-falta">
+                {vendidas.length === 1 ? 'abaixo do mínimo' : `${faltam} de ${vendidas.length} abaixo do mínimo`}
+              </span>
+            )}
+          </p>
           <GradeSaldo
             variacoes={mostradas}
             minimo={produto.estoqueMinimo}
@@ -163,47 +186,53 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
               setLimite(POR_VEZ);
             }}
           />
+          {/* O lugar é o mesmo com ou sem peça escolhida: a grade e o histórico não pulam. */}
+          <div className="estoque-escolhida" role="status">
+            {escolhida ? (
+              <>
+                <span>
+                  <b>
+                    {escolhida.corNome} {escolhida.tamanhoNome}
+                  </b>
+                  <small>
+                    Código {escolhida.codigoBarras} · custo {formatarDinheiro(escolhida.custoAtualCentavos)}
+                  </small>
+                </span>
+                <span className="acoes">
+                  <Botao
+                    tipo="discreto"
+                    onClick={() => {
+                      setEscolhida(null);
+                    }}
+                  >
+                    Ver todas
+                  </Botao>
+                  {escolhida.ativo && produto.ativo && (
+                    <Botao onClick={() => void navegar(`/estoque/ajustes?codigo=${encodeURIComponent(escolhida.codigoBarras)}`)}>
+                      Ajustar esta peça
+                    </Botao>
+                  )}
+                </span>
+              </>
+            ) : (
+              <span className="secundario">Clique num número para ver só aquela peça.</span>
+            )}
+          </div>
         </div>
       </div>
-      {escolhida && (
-        <div className="cartao estoque-bloco-topo estoque-escolhida" role="status">
-          <span>
-            <b>
-              {escolhida.corNome} {escolhida.tamanhoNome}
-            </b>{' '}
-            · código {escolhida.codigoBarras} · {formatarDinheiro(escolhida.precoAtualCentavos)} · custo{' '}
-            {formatarDinheiro(escolhida.custoAtualCentavos)}
-          </span>
-          <span className="acoes">
-            {escolhida.ativo && produto.ativo && (
-              <Botao onClick={() => void navegar(`/estoque/ajustes?codigo=${encodeURIComponent(escolhida.codigoBarras)}`)}>
-                Ajustar esta peça
-              </Botao>
-            )}
-            <Botao
-              onClick={() => {
-                setEscolhida(null);
-              }}
-            >
-              Ver todas
-            </Botao>
-          </span>
-        </div>
-      )}
-      <h2 className="estoque-historico">
-        Histórico {escolhida ? `de ${escolhida.corNome} ${escolhida.tamanhoNome}` : 'de todos os tamanhos e cores'}
-      </h2>
       {historico.erro && <p role="alert">{historico.erro}</p>}
       <Tabela
         rotulo="Histórico"
+        titulo={`Histórico ${escolhida ? `de ${escolhida.corNome} ${escolhida.tamanhoNome}` : 'de todos os tamanhos e cores'}`}
         linhas={linhas}
         carregando={historico.carregando}
-        colunas={colunasHistorico((endereco) => void navegar(endereco))}
+        colunas={colunasHistorico((endereco) => void navegar(endereco), mostradas.length === 1 || escolhida !== null)}
         chave={(l) => l.id}
         vazio={<EstadoVazio titulo="Nada aconteceu com esta peça ainda." />}
       />
       {linhas && historico.dados && historico.dados.total > linhas.length && (
         <Botao
+          className="estoque-mostrar-mais"
           onClick={() => {
             setLimite((n) => n + POR_VEZ);
           }}

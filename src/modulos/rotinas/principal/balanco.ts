@@ -342,6 +342,11 @@ export function htmlRelatorio(ctx: Contexto, id: number): string {
     : r.status === 'cancelado'
       ? 'Balanço cancelado. O estoque não foi alterado.'
       : 'Contagem em andamento. O estoque ainda não foi acertado.';
+  const explicacaoNaoContadas = !r.zerouNaoContadas
+    ? 'O estoque delas não foi mexido.'
+    : r.naoContadas.some((l) => l.sistema < 0)
+      ? 'O estoque delas foi zerado.'
+      : 'Consideradas em falta: o estoque foi zerado.';
   return documentoPdf(
     ctx,
     `Balanço nº ${id}: ${r.descricao}`,
@@ -357,6 +362,6 @@ export function htmlRelatorio(ctx: Contexto, id: number): string {
        Peças em condicional não entram na contagem.</p>
      ${parte('Diferenças', r.diferencas, true)}
      ${parte('Contar de novo', r.recontar, false, 'O estoque delas mudou durante o balanço (venda, troca, entrada ou condicional). Não foi acertado.')}
-     ${parte('Não contadas', r.naoContadas, r.zerouNaoContadas, r.zerouNaoContadas ? 'Consideradas em falta: o estoque foi zerado.' : 'O estoque delas não foi mexido.')}`,
+     ${parte('Não contadas', r.naoContadas, r.zerouNaoContadas, explicacaoNaoContadas)}`,
   );
 }

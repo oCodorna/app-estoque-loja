@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, type ContextoTeste } from '../../../../testes/apoio';
+import { gravarConfig } from '../../../principal/nucleo/configuracoes';
 import { conferirSaldos, movimentar, obterSaldo } from '../../../principal/nucleo/estoque';
 import { registrarVenda } from '../../../principal/nucleo/vendas';
 import {
@@ -206,6 +207,17 @@ describe('revisão e aplicação', () => {
     expect(conferirSaldos(ctx)).toEqual([]);
     expect(revisarBalanco(ctx, id)).toMatchObject({ falta: { pecas: 2, custoCentavos: 4000 }, naoContadas: [{ variacaoId: saia }], zerouNaoContadas: false });
     expect(listarBalancos(ctx)).toMatchObject([{ status: 'concluido', pecasContadas: 3 }]);
+  });
+
+  it('zerar com estoque negativo: o relatório não chama de falta', () => {
+    gravarConfig(ctx, { 'estoque.permitir_negativo': true });
+    vender(saia, 5);
+    cancelarBalanco(ctx, id); // a venda tem de vir antes do balanço
+    id = criarBalanco(ctx, {});
+    contar(blusa, 5);
+    aplicar('zerar');
+    expect(disponivel(saia)).toBe(0);
+    expect(htmlRelatorio(ctx, id)).toMatch(/<p>O estoque delas foi zerado\.<\/p>/);
   });
 
   it('zerar o não contado, e o resultado não muda depois', () => {

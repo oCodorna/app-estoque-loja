@@ -1,38 +1,42 @@
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { Botao, EstadoVazio, Icone, Pagina, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
+import { Botao, EstadoVazio, Icone, Pagina, useAvisos, useConfirmar } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
-import type { ProdutoCompleto, ProdutoLinha } from '../contrato';
-import { FiltrosProduto, GradeDoProduto, NomeDoProduto, plural, PrecoDoProduto, useFiltro } from './comum';
+import type { ProdutoCompleto } from '../contrato';
+import { FiltrosProduto, GradeDoProduto, NomeDoProduto, pecas, plural, PrecoDoProduto, useFiltro } from './comum';
 import { FormularioProduto } from './FormularioProduto';
+import { ListaDeProdutos, useListaDeProdutos, type ColunaDeProduto } from './ListaDeProdutos';
 
-const COLUNAS: Coluna<ProdutoLinha>[] = [
-  {
-    titulo: 'Produto',
-    ordenarPor: (p) => p.nome,
-    conteudo: (p) => <NomeDoProduto p={p} />,
-  },
-  { titulo: 'Categoria', ordenarPor: (p) => p.categoria ?? '', conteudo: (p) => p.categoria ?? '–' },
-  { titulo: 'Marca', ordenarPor: (p) => p.marca ?? '', conteudo: (p) => p.marca ?? '–' },
+const COLUNAS: ColunaDeProduto[] = [
+  { titulo: 'Produto', ordem: 'nome', conteudo: (p) => <NomeDoProduto p={p} /> },
+  { titulo: 'Categoria', ordem: 'categoria', classe: 'so-na-larga', conteudo: (p) => p.categoria ?? '–' },
+  { titulo: 'Marca', ordem: 'marca', classe: 'so-na-larga', conteudo: (p) => p.marca ?? '–' },
   { titulo: 'Cores e tamanhos', conteudo: (p) => <GradeDoProduto p={p} /> },
+  { titulo: 'Preço', ordem: 'preco', classe: 'direita', conteudo: (p) => <PrecoDoProduto p={p} /> },
   {
-    titulo: 'Preço',
-    alinhar: 'direita',
-    ordenarPor: (p) => p.precoMinCentavos,
-    conteudo: (p) => <PrecoDoProduto p={p} />,
+    titulo: 'Em estoque',
+    ordem: 'disponivel',
+    maiorPrimeiro: true,
+    classe: 'direita',
+    conteudo: (p) => <b className={p.disponivel > 0 ? 'estoque-quantos' : 'estoque-quantos secundario'}>{p.disponivel}</b>,
   },
-  { titulo: 'Em estoque', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => <b className="estoque-quantos">{p.disponivel}</b> },
 ];
 
 export function TelaProdutos() {
   const navegar = useNavigate();
   const [filtro, setFiltro] = useFiltro('produtos');
   const opcoes = useConsulta('estoque.opcoes.listar');
-  const produtos = useConsulta('estoque.produtos.listar', filtro);
+  const lista = useListaDeProdutos('produtos', filtro);
   const semFiltro = Object.values(filtro).every((v) => !v);
   return (
     <Pagina
       titulo="Produtos"
-      descricao={produtos.dados && plural(produtos.dados.length, 'produto', 'produtos')}
+      descricao={
+        lista.totais && (
+          <span role="status">
+            {plural(lista.totais.produtos, 'produto', 'produtos')}, {pecas(lista.totais.disponivel)} em estoque
+          </span>
+        )
+      }
       acoes={
         <Botao tipo="principal" onClick={() => void navegar('/estoque/produtos/novo')}>
           <Icone nome="mais" /> Novo produto
@@ -40,13 +44,11 @@ export function TelaProdutos() {
       }
     >
       <FiltrosProduto filtro={filtro} aoMudar={setFiltro} opcoes={opcoes.dados} autoFocus />
-      {produtos.erro && <p role="alert">{produtos.erro}</p>}
-      <Tabela
+      {lista.erro && <p role="alert">{lista.erro}</p>}
+      <ListaDeProdutos
         rotulo="Produtos"
-        linhas={produtos.dados}
-        carregando={produtos.carregando}
+        lista={lista}
         colunas={COLUNAS}
-        chave={(p) => p.id}
         aoAbrir={(p) => void navegar(`/estoque/produtos/${p.id}`)}
         vazio={
           semFiltro ? (
@@ -125,13 +127,20 @@ function EditarProduto({ produto, copia }: { produto: ProdutoCompleto | null; co
     <Pagina
       titulo={editando ? produto.nome : copia ? 'Duplicar produto' : 'Novo produto'}
       {...(copia ? { descricao: 'Mude o que for diferente e salve. O produto original não muda.' } : {})}
+      {...(editando && !produto.ativo ? { descricao: 'Desativado: não aparece na venda nem nas buscas.' } : {})}
       acoes={
         editando && (
           <>
-            <Botao onClick={() => void navegar(`/estoque/consulta/${produto.id}`)}>Estoque e histórico</Botao>
-            <Botao onClick={() => void navegar(`/estoque/etiquetas?produto=${produto.id}`)}>Etiquetas</Botao>
+            <Botao onClick={() => void navegar(`/estoque/consulta/${produto.id}`)}>
+              <Icone nome="caixas" tamanho={18} /> Estoque e histórico
+            </Botao>
+            <Botao onClick={() => void navegar(`/estoque/etiquetas?produto=${produto.id}`)}>
+              <Icone nome="etiqueta" tamanho={18} /> Etiquetas
+            </Botao>
             <Botao onClick={() => void navegar(`/estoque/produtos/novo?copiar=${produto.id}`)}>Duplicar</Botao>
-            <Botao onClick={() => void mudarAtivo(produto)}>{produto.ativo ? 'Desativar' : 'Reativar'}</Botao>
+            <Botao tipo="discreto" onClick={() => void mudarAtivo(produto)}>
+              {produto.ativo ? 'Desativar' : 'Reativar'}
+            </Botao>
           </>
         )
       }
