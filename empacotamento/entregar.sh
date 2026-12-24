@@ -49,7 +49,10 @@ sem_wine() { # processos cujo WINEPREFIX fica nesta pasta
   return $achou
 }
 
-passo gerar vez "$aqui/gerar.sh" || exit 1
+# Os PDFs não dependem do pacote: saem enquanto ele é gerado.
+passo pdfs nice -n 10 node empacotamento/gerar-pdfs.mjs & pdfs=$!
+passo gerar vez "$aqui/gerar.sh"; gerou=$?
+wait "$pdfs" && [ $gerou -eq 0 ] || { echo "REPROVADO em $((SECONDS - inicio)) s. Não entregue."; exit 1; }
 
 filhos=()
 passo wine-do-zero vez node empacotamento/testar-wine.mjs "$exe" & filhos+=($!)
@@ -58,8 +61,8 @@ for a in "${antigos[@]}"; do
   passo "wine-atualiza-$v" vez node empacotamento/testar-wine.mjs "$a" "$exe" "atualiza-$v" & filhos+=($!)
 done
 {
-  passo pdfs vez node empacotamento/gerar-pdfs.mjs && passo entrega node empacotamento/entrega.mjs \
-    && passo partes partes && passo juntar vez node empacotamento/testar-juntar.mjs
+  passo entrega node empacotamento/entrega.mjs && passo partes partes \
+    && passo juntar vez node empacotamento/testar-juntar.mjs
 } & filhos+=($!)
 falhas=0
 for f in "${filhos[@]}"; do wait "$f" || falhas=1; done
