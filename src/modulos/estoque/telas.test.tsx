@@ -818,3 +818,23 @@ it('sair da entrada pelo menu com valor inválido guarda e diz qual campo ficou 
   expect(aviso.textContent).toContain('O custo de cada peça (Calça) não foi guardado: o valor digitado não era válido.');
   expect(aviso.textContent).toContain('O desconto da compra não foi guardado: o valor digitado não era válido.');
 });
+
+it('produto: preço digitado errado sai quando o lucro calcula o preço, e lucro errado sai quando o preço muda', async () => {
+  const u = abrir('/estoque/produtos/novo');
+  await u.type(await screen.findByLabelText('Nome'), 'Saia');
+  await u.type(screen.getByLabelText('Custo'), '50');
+  const preco = screen.getByLabelText('Preço de venda');
+  const lucro = screen.getByLabelText('Lucro sobre o custo');
+  await u.type(preco, '99,,90');
+  await u.type(lucro, '100');
+  expect(preco).toHaveProperty('value', '100,00');
+  await u.clear(lucro);
+  await u.type(lucro, '1,,0');
+  await u.clear(preco);
+  await u.type(preco, '75');
+  expect(lucro).toHaveProperty('value', '50');
+  await u.click(await botao('Salvar produto'));
+  await waitFor(() => {
+    expect(listarProdutos(ctx, {})).toMatchObject([{ nome: 'Saia', precoTabelaCentavos: 7500 }]);
+  });
+});

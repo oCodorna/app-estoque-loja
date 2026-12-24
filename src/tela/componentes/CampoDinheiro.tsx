@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatarValor, lerDinheiro } from '../../compartilhado/dinheiro';
 import { Campo } from './Campos';
+import { useTextoDigitado } from './texto-digitado';
 
 /**
  * Valor em reais. A pessoa digita "20", "19,9" ou "1.234,50" e a tela recebe centavos inteiros.
@@ -24,7 +25,7 @@ export function CampoDinheiro({
   desativado?: boolean;
 }) {
   // Enquanto digita, vale o texto; fora do campo, vale o número formatado.
-  const [texto, setTexto] = useState<string | null>(null);
+  const [texto, setTexto] = useTextoDigitado(valor);
   const [saiu, setSaiu] = useState(false);
   const lido = texto === null ? null : lerDinheiro(texto);
   const invalido = texto !== null && texto.trim() !== '' && (lido === null || lido < 0) ? 'Digite um valor como 19,90.' : null;

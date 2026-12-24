@@ -22,6 +22,7 @@ import {
   useAvisos,
   useConfirmar,
   type ValoresGrade,
+  useTextoDigitado,
 } from '../../../tela/componentes';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import { escreverNoCampo } from '../../../tela/leitor';
@@ -227,7 +228,7 @@ export function CampoPercentual({
   valor: number | null;
   aoMudar: (pontos: number | null) => void;
 }) {
-  const [texto, setTexto] = useState<string | null>(null);
+  const [texto, setTexto] = useTextoDigitado(valor);
   const [saiu, setSaiu] = useState(false);
   const invalido = texto !== null && texto.trim() !== '' && lerPercentual(texto) === null ? 'Digite um número de 0 a 100, como 7,5.' : null;
   return (

@@ -17,6 +17,7 @@ import {
   PrecoEtiqueta,
   Regua,
   Situacao,
+  useTextoDigitado,
 } from '../../../tela/componentes';
 import { useErroDoCampo } from '../../../tela/componentes/contexto-formulario';
 import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
@@ -176,7 +177,7 @@ export function CampoPorcentagem({
   aoMudar: (pontos: number | null) => void;
   desativado?: boolean;
 }) {
-  const [texto, setTexto] = useState<string | null>(null);
+  const [texto, setTexto] = useTextoDigitado(valor);
   const invalido = texto !== null && texto.trim() !== '' && lerPontos(texto) === null ? 'Digite um número como 100 ou 33,5.' : null;
   return (
     <Campo {...campo} invalido={invalido} erro={invalido}>

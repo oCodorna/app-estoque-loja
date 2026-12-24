@@ -30,3 +30,4 @@ export { ComPapel, Papel, TotalDoPapel } from './Papel';
 export { BolinhasCores, Miniatura, PrecoEtiqueta, Regua, type TamanhoNaRegua } from './Peca';
 export { SeletorGrade, chaveGrade, type ValoresGrade } from './SeletorGrade';
 export { Tabela, type Coluna } from './Tabela';
+export { useTextoDigitado } from './texto-digitado';
