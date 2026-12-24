@@ -211,7 +211,7 @@ export function TelaCliente() {
           </Botao>
         )}
       </Recolhido>
-      <Trocador rotulo="O que mostrar" valor={mostrar} aoMudar={setAssunto} opcoes={assuntos} />
+      {assuntos.length > 1 ? <Trocador rotulo="O que mostrar" valor={mostrar} aoMudar={setAssunto} opcoes={assuntos} /> : <h2>Compras</h2>}
       {mostrar === 'parcelas' && (
         <Tabela
           rotulo="Parcelas em aberto"

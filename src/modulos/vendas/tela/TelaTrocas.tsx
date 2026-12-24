@@ -604,7 +604,9 @@ export function TelaTrocaFeita() {
 
 function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCancelar: () => void }) {
   const [cancelando, setCancelando] = useState(false);
-  const novas = useAparencias(d.vendaNova?.itens.map((i) => i.variacaoId) ?? []);
+  // O que voltou não traz a variação: ela está na venda original. Sem resposta, fica o desenho sem cor.
+  const original = useConsulta('vendas.feitas.obter', { vendaId: d.vendaId ?? d.vendaNovaId ?? 0 }).dados;
+  const comAparencia = useAparencias([...(original?.itens ?? []), ...(d.vendaNova?.itens ?? [])].map((i) => i.variacaoId));
   const nome = d.vendaNova ? 'Troca' : 'Devolução';
   const destinos: [string, string][] = [
     ['Usado nas peças novas', d.abatidoVendaCentavos],
@@ -660,7 +662,7 @@ function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCance
         <section className="vendas-parte">
           <h2>Peças que voltaram</h2>
           <ul className="vendas-pecas" aria-label="Peças que voltaram">
-            {d.itens.map((i, n) => (
+            {d.itens.map(comAparencia).map((i, n) => (
               <li key={n}>
                 <PecaDaLista peca={i} aoLado={i.comDefeito && <Situacao nivel="atencao">Com defeito</Situacao>}>
                   {i.quantidade === 1 ? '1 peça' : `${i.quantidade} peças`}
@@ -676,7 +678,7 @@ function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCance
               Peças novas (<Link to={`/vendas/feitas/${d.vendaNova.id}`}>venda nº {d.vendaNova.id}</Link>)
             </h2>
             <ul className="vendas-pecas" aria-label="Peças novas">
-              {d.vendaNova.itens.map(novas).map((i) => (
+              {d.vendaNova.itens.map(comAparencia).map((i) => (
                 <li key={i.id}>
                   <PecaDaLista peca={i}>{i.quantidade === 1 ? '1 peça' : `${i.quantidade} peças`}</PecaDaLista>
                   <b>{formatarDinheiro(i.pagoCentavos)}</b>
