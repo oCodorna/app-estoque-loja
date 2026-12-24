@@ -28,13 +28,13 @@ import {
 } from '../../../tela/componentes';
 import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import { acertoDaSobra, precificarTroca, valorDaDevolucao } from '../calculo';
 import { FORMAS_REEMBOLSO, type DevolucaoDetalhe, type FormaReembolso, type VendaDetalhe } from '../contrato';
 import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoGrade, PecaDaLista, rotuloForma, SeletorPeriodo, useAparencias, useEnviar, useLeitor, Voltar } from './comum';
 import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
 import { datasDoPeriodo, esquecer, novaChave, periodo, useGuardado, type LinhaPagamento } from './guardado';
-import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 import { COLUNAS_VENDA, ListaDevolucoes, ListaPagamentos } from './TelaVendas';
 
 export function TelaTrocas() {

@@ -154,17 +154,29 @@ describe('desligar e fechar', () => {
 
   it('caixa e X em seguida, pendrive lento: os 90 segundos não contam as duas cópias', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    disco.esperar = async (destino) => { if (dirname(destino) === em('E')) await new Promise((ok) => setTimeout(ok, 60_000)); };
+    // Um minuto por cópia no pendrive. O relógio de mentira só anda enquanto ele segura uma: o resto é disco de verdade, sem hora
+    // para acabar, e num computador ocupado o limite venceria antes dele.
+    let noPendrive = false;
+    let segundos = 0;
+    disco.esperar = async (destino) => {
+      if (dirname(destino) !== em('E')) return;
+      noPendrive = true;
+      await new Promise((ok) => setTimeout(ok, 60_000));
+      noPendrive = false;
+    };
     await fecharCaixa();
     vender();
     const e = encerrar();
     const fechar = e.fechar();
-    for (let i = 0; i < 40 && !e.sair.mock.calls.length; i++) {
-      await vi.advanceTimersByTimeAsync(5_000);
-      const fim = performance.now() + 60; // o disco é de verdade e precisa de tempo de verdade
-      while (performance.now() < fim) await new Promise((ok) => setImmediate(ok));
+    while (!e.sair.mock.calls.length) {
+      if (noPendrive) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        segundos += 5;
+      }
+      await new Promise((ok) => setImmediate(ok));
     }
     await fechar;
+    expect(segundos).toBe(120); // as duas cópias foram mesmo feitas, e juntas passam dos 90
     expect(e.perguntar).not.toHaveBeenCalled();
     expect(e.sair).toHaveBeenCalled();
   });
