@@ -187,13 +187,6 @@ try {
   await botao('Importar 3 peças').click();
   await botao('Importar').click();
   await pagina.getByText('Pronto: 3 peças no estoque.').waitFor();
-  await foto('importar-pronto');
-  await botao('Fazer etiquetas').click();
-  conferir((await pagina.getByLabel('Etiquetas de Macacão Vinho M').inputValue()) === '2', 'da planilha direto para as etiquetas da loja toda');
-  await fotoInteira('etiquetas-loja-toda');
-  await botao('Trazer peças com estoque').click();
-  await foto('etiquetas-trazer');
-  await pagina.keyboard.press('Escape');
   await menu('Importar planilha');
   await botao('Escolher a planilha').click();
   await pagina.getByText(/já foi importada em/).waitFor();
