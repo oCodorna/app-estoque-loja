@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CampoData, CampoNumero, CampoSelecao, CampoTexto } from '../../../tela/componentes';
+import { Botao, CampoData, CampoNumero, CampoSelecao, CampoTexto, Icone } from '../../../tela/componentes';
 import { useConsulta } from '../../../tela/ponte';
 import { PERIODOS, ROTULO_FILTRO, definicao, usaPeriodo, type Filtros, type IdRelatorio, type TipoPeriodo } from '../contrato';
 
@@ -43,30 +43,51 @@ export function BarraFiltros({
   const [busca, setBusca] = useDigitado(filtros.busca ?? '', (v) => { mudar({ busca: v || undefined }); });
   const [dias, setDias] = useDigitado<number | null>(filtros.dias ?? def.dias?.padrao ?? null, (v) => { mudar({ dias: v || undefined }); });
   const [cobrir, setCobrir] = useDigitado<number | null>(filtros.cobrir ?? def.cobrir?.padrao ?? null, (v) => { mudar({ cobrir: v || undefined }); });
+  const porLista = def.listas ?? [];
+  const usados = porLista.filter((campo) => filtros[campo] !== undefined).length;
+  // Chegou já filtrado (pelo Início ou por "voltar"): o filtro que está valendo tem de estar à vista.
+  const idMais = useId();
+  const [aberto, setAberto] = useState(usados > 0);
+  const camposDeLista = porLista.map((campo) => (
+    <CampoSelecao
+      key={campo}
+      rotulo={ROTULO_FILTRO[campo]}
+      vazio={campo === 'fornecedorId' || campo === 'vendedorId' ? 'Todos' : 'Todas'}
+      valor={filtros[campo] ?? null}
+      opcoes={(listas.dados?.[campo] ?? []).map((o) => ({ valor: o.id, rotulo: o.nome }))}
+      aoMudar={(v) => { mudar({ [campo]: v ?? undefined }); }}
+    />
+  ));
+  // Um só não vale um botão para esconder.
+  const recolhe = porLista.length > 1;
   return (
-    <div className="cartao relatorios-filtros" role="group" aria-label="Filtros">
+    <div className="relatorios-filtros" role="group" aria-label="Filtros">
       {usaPeriodo(id, filtros) && <EscolhaPeriodo filtros={filtros} mudar={mudar} />}
-      <div className="campos-lado-a-lado">
-        {def.situacao && (
-          <CampoSelecao rotulo="Mostrar" valor={filtros.situacao ?? null} opcoes={def.situacao} aoMudar={(v) => { mudar({ situacao: v ?? undefined }); }} />
-        )}
-        {def.agrupar && (
-          <CampoSelecao rotulo="Separar por" valor={filtros.agrupar ?? null} opcoes={def.agrupar} aoMudar={(v) => { mudar({ agrupar: v ?? undefined }); }} />
-        )}
-        {def.dias && <CampoNumero rotulo={def.dias.rotulo} valor={dias} aoMudar={setDias} {...(def.dias.padrao === undefined ? { ajuda: 'Vazio usa o dos Dados da loja.' } : {})} />}
-        {def.cobrir && <CampoNumero rotulo={def.cobrir.rotulo} valor={cobrir} aoMudar={setCobrir} />}
-        {def.busca && <CampoTexto rotulo="Buscar" dica={def.busca} valor={busca} aoMudar={setBusca} />}
-        {def.listas?.map((campo) => (
-          <CampoSelecao
-            key={campo}
-            rotulo={ROTULO_FILTRO[campo]}
-            vazio={campo === 'fornecedorId' || campo === 'vendedorId' ? 'Todos' : 'Todas'}
-            valor={filtros[campo] ?? null}
-            opcoes={(listas.dados?.[campo] ?? []).map((o) => ({ valor: o.id, rotulo: o.nome }))}
-            aoMudar={(v) => { mudar({ [campo]: v ?? undefined }); }}
-          />
-        ))}
-      </div>
+      {def.situacao && (
+        <CampoSelecao rotulo="Mostrar" valor={filtros.situacao ?? null} opcoes={def.situacao} aoMudar={(v) => { mudar({ situacao: v ?? undefined }); }} />
+      )}
+      {def.agrupar && (
+        <CampoSelecao rotulo="Separar por" valor={filtros.agrupar ?? null} opcoes={def.agrupar} aoMudar={(v) => { mudar({ agrupar: v ?? undefined }); }} />
+      )}
+      {def.dias && <CampoNumero rotulo={def.dias.rotulo} valor={dias} aoMudar={setDias} {...(def.dias.padrao === undefined ? { ajuda: 'Vazio usa o dos Dados da loja.' } : {})} />}
+      {def.cobrir && <CampoNumero rotulo={def.cobrir.rotulo} valor={cobrir} aoMudar={setCobrir} />}
+      {def.busca && (
+        <div className="relatorios-filtro-busca">
+          <CampoTexto rotulo="Buscar" dica={def.busca} valor={busca} aoMudar={setBusca} />
+        </div>
+      )}
+      {recolhe ? (
+        <>
+          <Botao tipo="discreto" aria-expanded={aberto} aria-controls={idMais} onClick={() => { setAberto(!aberto); }}>
+            <Icone nome="filtros" tamanho={18} /> Mais filtros{usados > 0 && ` (${usados})`}
+          </Botao>
+          <div className="relatorios-mais-filtros" id={idMais} hidden={!aberto}>
+            {camposDeLista}
+          </div>
+        </>
+      ) : (
+        camposDeLista
+      )}
     </div>
   );
 }

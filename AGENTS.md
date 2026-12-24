@@ -82,12 +82,12 @@ node ferramentas/janela-recuperacao.mjs   # dados corrompidos, vazios e ausentes
 node ferramentas/janela-dia.mjs ficticio   # um dia inteiro de loja na janela (ou "vazio"); precisa do build; imagens em .cache/telas-dia-*
 npx vitest run src/modulos/estoque   # só os testes de uma pasta
 ```
-Na VPS, `npm run dev` precisa de tela e de `-- --noSandbox`. Ela é compartilhada: não rode várias verificações juntas.
+Na VPS, `npm run dev` precisa de tela e de `-- --noSandbox`. Ela é compartilhada: um comando pesado por vez (build, janela, instalador).
 Teste de tela (`.test.tsx`) começa com `// @vitest-environment jsdom`.
 
 ## Instalador de Windows
 ```
-flock /tmp/app-estoque-verificar.lock nice -n 10 npm run instalador   # sai em release/Estoque-da-Loja-Instalador-<versão>.exe
+nice -n 10 npm run instalador   # sai em release/Estoque-da-Loja-Instalador-<versão>.exe
 ```
 Usa uma cópia limpa do **último commit** (o que não foi commitado fica de fora) e a versão do `package.json`: aumente-a antes de cada
 entrega. Termina conferindo o pacote; se algo reprovar, o comando falha. Teste no Wine e detalhes: `empacotamento/LEIAME.md`.

@@ -77,7 +77,7 @@ export function AvisoCaixaFechado() {
   if (caixa.dados !== null) return null;
   return (
     <AvisoFixo nivel="atencao">
-      O caixa está fechado. Para receber dinheiro, abra antes o caixa do dia, no menu Vendas, Caixa do dia.
+      O caixa está fechado. Para receber dinheiro, abra antes o caixa do dia, no menu, em Caixa do dia.
     </AvisoFixo>
   );
 }

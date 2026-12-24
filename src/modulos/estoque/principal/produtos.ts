@@ -112,7 +112,7 @@ function ordenacao({ ordem = 'nome', sentido = 'crescente' }: FiltroProdutos): s
   return `${coluna} IS NULL, ${coluna} ${sentido === 'decrescente' ? 'DESC' : 'ASC'}, normalizar(p.nome), p.id`;
 }
 
-type LinhaGravada = Omit<ProdutoLinha, 'emPromocao' | 'ativo' | 'miniatura' | 'cores' | 'tamanhos'> & { emPromocao: number; ativo: number; pecas: string };
+type LinhaGravada = Omit<ProdutoLinha, 'emPromocao' | 'ativo' | 'miniatura' | 'miniaturaPendente' | 'cores' | 'tamanhos'> & { emPromocao: number; ativo: number; pecas: string };
 
 /** Miniatura que falta vem nula: quem a faz é listarComMiniaturas(). */
 export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLinha[] {
@@ -141,6 +141,7 @@ export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLi
     emPromocao: p.emPromocao === 1,
     ativo: p.ativo === 1,
     miniatura: miniaturas.get(p.id) ?? null,
+    miniaturaPendente: false,
     ...(grades.get(p.id) ?? { cores: [], tamanhos: [] }),
   }));
 }
@@ -148,7 +149,7 @@ export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLi
 /**
  * A lista com as miniaturas. As fotos gravadas antes de existir miniatura (atualização do programa, cópia antiga
  * restaurada) são reduzidas aqui: primeiro as desta página, até o limite de espera; as outras em segundo plano. O que não
- * deu tempo vem nulo e aparece na próxima leitura.
+ * deu tempo vem nulo, com `miniaturaPendente`, e aparece na próxima leitura.
  */
 export function listarComMiniaturas(ctx: Imagens, filtro: FiltroProdutos): ProdutoLinha[] {
   const linhas = listarProdutos(ctx, filtro);
@@ -166,7 +167,8 @@ export function listarComMiniaturas(ctx: Imagens, filtro: FiltroProdutos): Produ
   });
   fazerDepois(ctx, faltam);
   const novas = lerMiniaturas(ctx, feitas);
-  return linhas.map((l) => ({ ...l, miniatura: l.miniatura ?? novas.get(l.id) ?? null }));
+  const pendentes = new Set(faltam.slice(feitas.length));
+  return linhas.map((l) => ({ ...l, miniatura: l.miniatura ?? novas.get(l.id) ?? null, miniaturaPendente: pendentes.has(l.id) }));
 }
 
 /** Cores e tamanhos de cada produto, só com as variações que a lista contou. */

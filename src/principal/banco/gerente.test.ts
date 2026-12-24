@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { modulos } from '../../modulos/principal';
 import { abrirBanco } from './driver';
-import { criarGerenteBanco, type GerenteBanco } from './gerente';
+import { criarGerenteBanco, guardarDanificado, type GerenteBanco } from './gerente';
 import { migracoesDoPrograma } from './migracoes';
 import { migrar } from './migrador';
 
@@ -94,4 +94,42 @@ it('um ".anterior" velho e preso não toma o lugar dos dados em uso', () => {
   preso.em = (acao, caminho) => acao === 'apagar' && caminho.endsWith('.anterior');
   expect(() => { gerente.trocarPor(novo); }).toThrow();
   expect(marca()).toBe('loja antiga');
+});
+
+it('ao abrir, ".anterior" preso: diz para tentar daqui a um minuto, anota o erro e não abre loja vazia', async () => {
+  gerente.fechar();
+  renameSync(join(raiz, 'loja.db'), join(raiz, 'loja.db.anterior'));
+  preso.em = (acao, caminho) => acao === 'renomear' && caminho.endsWith('.anterior');
+  gerente = criarGerente();
+  await gerente.abrir();
+  expect(gerente.problema()).toMatch(/abra de novo daqui a um minuto/);
+  expect(gerente.dadosAusentes()).toBe(false);
+  expect(erros).toHaveBeenCalled();
+  expect(existsSync(join(raiz, 'loja.db'))).toBe(false);
+  // Restaurar daqui guarda antes os dados que estão no ".anterior".
+  guardarDanificado(join(raiz, 'loja.db'), join(raiz, 'copias'), 'x');
+  expect(existsSync(join(raiz, 'copias', 'danificado-x.db'))).toBe(true);
+  preso.em = () => false;
+  gerente = criarGerente();
+  await gerente.abrir();
+  expect(marca()).toBe('loja antiga');
+});
+
+it('cópia que não abre nem se deixa apagar: ao reabrir valem os dados de antes, como a mensagem disse', async () => {
+  const ruim = join(raiz, 'ruim.db');
+  const b = abrirBanco(ruim);
+  b.script("CREATE TABLE migracoes (x INTEGER)"); // migrar falha
+  b.fechar();
+  let colocado = false;
+  preso.em = (acao, caminho) => {
+    if (acao === 'renomear' && caminho === ruim) colocado = true;
+    return colocado && acao === 'apagar' && caminho.endsWith('loja.db');
+  };
+  expect(() => { gerente.trocarPor(ruim); }).toThrow(/abra de novo/);
+  preso.em = () => false;
+  expect(existsSync(join(raiz, 'loja.db'))).toBe(true);
+  gerente = criarGerente();
+  await gerente.abrir();
+  expect(marca()).toBe('loja antiga');
+  expect(readdirSync(raiz).filter((n) => /anterior|desfazer/.test(n))).toEqual([]);
 });

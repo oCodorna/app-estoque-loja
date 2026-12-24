@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import {
+  AcoesDoFormulario,
+  BarraPresa,
   Botao,
   Campo,
   CampoDinheiro,
@@ -10,6 +12,7 @@ import {
   Icone,
   Miniatura,
   PrecoEtiqueta,
+  Recolhido,
   Regua,
   SeletorGrade,
   chaveGrade,
@@ -17,14 +20,12 @@ import {
   type ValoresGrade,
 } from '../../../tela/componentes';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { chamar, ErroOperacao } from '../../../tela/ponte';
+import { chamar } from '../../../tela/ponte';
 import { formatarPontosInteiros, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
 import type { Opcoes, ProdutoCompleto, VariacaoParaSalvar } from '../contrato';
-import { CampoPorcentagem, DialogoNome, Grupo, paraEscolher, SelecaoComNovo } from './comum';
+import { CampoPorcentagem, DialogoNome, Grupo, paraEscolher, SelecaoComNovo, SEM_GRADE } from './comum';
 import { reduzirFoto } from './foto';
 
-/** Peça sem tamanho ou sem cor usa o "Único" e a "Única" da base. */
-const SEM_GRADE = 1;
 interface Detalhe {
   codigoBarras: string;
   precoCentavos: number | null;
@@ -92,7 +93,8 @@ export function FormularioProduto({
   /** undefined = não mexeu. */
   const [foto, setFoto] = useState<string | null | undefined>(copia ? produto?.foto : undefined);
   const [grade, setGrade] = useState(() => gradeInicial(produto, copia));
-  const [detalhesAbertos, setDetalhesAbertos] = useState(false);
+  /** Aberta desde o começo só se o produto já tinha peça desmarcada; depois, quem abre e fecha é a pessoa. */
+  const [faltavaPeca] = useState(grade.fora.size > 0);
   const [criando, setCriando] = useState<'tamanho' | 'cor' | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
 
@@ -134,7 +136,7 @@ export function FormularioProduto({
     return lista
       .filter((i) => (i.id === SEM_GRADE ? grade[qual].includes(i.id) : i.ativo || grade[qual].includes(i.id)))
       .map((i) => (
-        <label key={i.id} className="estoque-opcao">
+        <label key={i.id} className={qual === 'cores' ? 'estoque-opcao estoque-opcao-cor' : 'estoque-opcao'}>
           <input
             type="checkbox"
             checked={grade[qual].includes(i.id)}
@@ -142,7 +144,7 @@ export function FormularioProduto({
               alternar(qual, i.id, e.target.checked);
             }}
           />
-          {i.hex && <span className="amostra-cor" style={{ background: i.hex }} aria-hidden="true" />}
+          {qual === 'cores' && <span className="amostra-cor" style={{ background: i.hex ?? 'var(--peca-neutra)' }} aria-hidden="true" />}
           {i.nome}
         </label>
       ));
@@ -157,34 +159,28 @@ export function FormularioProduto({
       tamanhoId: tamanho.id,
       ...(grade.detalhes[chave] ?? SEM_DETALHE),
     }));
-    try {
-      const id = await chamar('estoque.produtos.salvar', {
-        ...campos,
-        id: editando ? produto.id : null,
-        custoCentavos: custo ?? 0,
-        precoCentavos: preco ?? 0,
-        precoPromocionalCentavos: promocional,
-        ...(foto === undefined ? {} : { foto }),
-        variacoes,
-      });
-      aoSalvar(id, campos.nome.trim());
-    } catch (erro) {
-      // O campo do erro está na parte recolhida: abre para a pessoa ver.
-      if (erro instanceof ErroOperacao && erro.campo?.startsWith('codigo:')) setDetalhesAbertos(true);
-      throw erro;
-    }
+    const id = await chamar('estoque.produtos.salvar', {
+      ...campos,
+      id: editando ? produto.id : null,
+      custoCentavos: custo ?? 0,
+      precoCentavos: preco ?? 0,
+      precoPromocionalCentavos: promocional,
+      ...(foto === undefined ? {} : { foto }),
+      variacoes,
+    });
+    aoSalvar(id, campos.nome.trim());
   };
 
   const categoria = opcoes.categorias.find((c) => c.id === campos.categoriaId)?.nome ?? null;
   return (
     <div className="estoque-cadastro">
-    <Formulario aoSalvar={salvar} aoCancelar={aoCancelar} textoSalvar="Salvar produto">
+    <Formulario aoSalvar={salvar} aoCancelar={aoCancelar} textoSalvar="Salvar produto" acoesNoPapel>
       <Grupo titulo="Produto">
-        <div className="campos-lado-a-lado">
+ <div className="estoque-nome-e-referencia">
           <CampoTexto rotulo="Nome" {...texto('nome')} dica="Ex.: Camiseta básica" autoFocus />
-          <CampoTexto rotulo="Referência (se tiver)" {...texto('referencia')} ajuda="Código do modelo, da etiqueta do fornecedor." />
+          <CampoTexto rotulo="Referência (se tiver)" {...texto('referencia')} dica="Código do modelo" />
         </div>
-        <div className="campos-lado-a-lado estoque-dois-por-linha">
+        <div className="estoque-quatro">
           <SelecaoComNovo
             rotulo="Categoria"
             nome="categoriaId"
@@ -241,11 +237,11 @@ export function FormularioProduto({
       </Grupo>
 
       <Grupo titulo="Preço">
-        <div className="campos-lado-a-lado">
+        <div className="estoque-quatro">
           <CampoDinheiro
             rotulo="Custo"
             nome="custoCentavos"
-            ajuda="Quanto você paga por uma peça."
+            ajuda="Pago por peça."
             valor={custo}
             aoMudar={(v) => {
               setCusto(v);
@@ -260,7 +256,7 @@ export function FormularioProduto({
               setLucroFixo(v);
               if (v !== null && custo) setPreco(precoPeloLucro(custo, v));
             }}
-            ajuda="Digite aqui para o programa calcular o preço."
+            ajuda="Digite e o preço sai pronto."
           />
           <CampoDinheiro
             rotulo="Preço de venda"
@@ -277,7 +273,7 @@ export function FormularioProduto({
             nome="precoPromocionalCentavos"
             valor={promocional}
             aoMudar={setPromocional}
-            ajuda="Se tiver. Vale no lugar do preço de venda até você apagar."
+            ajuda="Vale até você apagar."
           />
         </div>
         {editando && produto.custosDiferentes && (
@@ -321,11 +317,16 @@ export function FormularioProduto({
           </div>
         </div>
         {cores.length * tamanhos.length > 1 && (
-          <>
-            <p>
-              <b>Peças que existem</b>
-            </p>
-            <p>Deixe marcado só o que existe. Aqui não se diz quantas: a quantidade vem depois, em Entrada de mercadoria.</p>
+          <Recolhido
+            titulo="Peças que existem"
+            resumo={
+              celulas.length === cores.length * tamanhos.length
+                ? `todas as ${celulas.length} combinações. Falta alguma? Desmarque aqui.`
+                : `${celulas.length} de ${cores.length * tamanhos.length} combinações`
+            }
+            aberto={faltavaPeca}
+          >
+            <p className="secundario">Deixe marcado só o que existe. Aqui não se diz quantas: a quantidade vem depois, em Entrada de mercadoria.</p>
             <SeletorGrade
               rotulo="Peças que existem"
               modo="marcar"
@@ -346,27 +347,9 @@ export function FormularioProduto({
                 });
               }}
             />
-          </>
+          </Recolhido>
         )}
-        <div className="estoque-curto">
-          <CampoNumero
-            rotulo="Estoque mínimo de cada tamanho e cor"
-            nome="estoqueMinimo"
-            valor={campos.estoqueMinimo}
-            aoMudar={(v) => {
-              mudar('estoqueMinimo', v ?? 0);
-            }}
-            ajuda="O programa avisa quando tiver menos que isso. Zero: não avisa."
-          />
-        </div>
-        <details
-          className="estoque-detalhes"
-          open={detalhesAbertos}
-          onToggle={(e) => {
-            setDetalhesAbertos(e.currentTarget.open);
-          }}
-        >
-          <summary>Código de barras, preço e mínimo de cada peça (opcional)</summary>
+        <Recolhido titulo="Código de barras, preço e mínimo de cada peça (opcional)">
           <p className="secundario">
             Se a peça já veio com código, clique no campo e passe o leitor. Em branco, o programa cria o código, usa o preço de cima e o
             mínimo de cima.
@@ -431,12 +414,25 @@ export function FormularioProduto({
               </tbody>
             </table>
           </div>
-        </details>
+        </Recolhido>
+        <div className="estoque-minimo">
+          <CampoNumero
+            rotulo="Estoque mínimo de cada tamanho e cor"
+            nome="estoqueMinimo"
+            valor={campos.estoqueMinimo}
+            aoMudar={(v) => {
+              mudar('estoqueMinimo', v ?? 0);
+            }}
+            ajuda="O programa avisa quando tiver menos que isso. Zero: não avisa."
+          />
+        </div>
       </Grupo>
 
       <Grupo titulo="Foto e observação" nome="foto">
+        <div className="estoque-foto-e-texto">
         <div className="estoque-foto">
-          {fotoAtual ? <img src={fotoAtual} alt={`Foto de ${campos.nome}`} /> : <span className="estoque-foto-vazia">Sem foto</span>}
+          {fotoAtual ? <img src={fotoAtual} alt={`Foto de ${campos.nome}`} /> : <span className="estoque-foto-vazia"><Icone nome="foto" tamanho={28} /></span>}
+          <span className="estoque-foto-botoes">
           <Botao onClick={() => arquivo.current?.click()}>{fotoAtual ? 'Trocar foto' : 'Escolher foto'}</Botao>
           {fotoAtual && (
             <Botao
@@ -448,6 +444,7 @@ export function FormularioProduto({
               Tirar foto
             </Botao>
           )}
+          </span>
           <input
             ref={arquivo}
             type="file"
@@ -465,6 +462,7 @@ export function FormularioProduto({
           />
         </div>
         <CampoTextoLongo rotulo="Observação" {...texto('descricao')} />
+        </div>
       </Grupo>
       {criando && (
         <DialogoNome
@@ -481,6 +479,10 @@ export function FormularioProduto({
           }}
         />
       )}
+      <BarraPresa>
+        <span className="secundario">{celulas.length > 1 ? `${celulas.length} combinações de cor e tamanho` : ''}</span>
+        <AcoesDoFormulario />
+      </BarraPresa>
     </Formulario>
       <EtiquetaDaPeca
         nome={campos.nome}
@@ -490,7 +492,7 @@ export function FormularioProduto({
         preco={promocional ?? preco}
         antigo={promocional === null ? null : preco}
         cores={grade.cores.length ? cores : []}
-        tamanhos={tamanhos.map((t) => ({ nome: t.nome, quantidade: celulas.filter((c) => c.tamanho.id === t.id).length }))}
+        tamanhos={grade.tamanhos.length ? tamanhos.map((t) => ({ nome: t.nome })) : []}
         total={celulas.length}
       />
     </div>
@@ -516,7 +518,7 @@ function EtiquetaDaPeca({
   preco: number | null;
   antigo: number | null;
   cores: readonly { id: number; nome: string; hex: string | null }[];
-  tamanhos: { nome: string; quantidade: number }[];
+  tamanhos: { nome: string }[];
   total: number;
 }) {
   return (
@@ -529,11 +531,13 @@ function EtiquetaDaPeca({
           <Miniatura key={c?.id ?? 0} nome={nome} categoria={categoria} foto={foto} corHex={c?.hex} lado={cores.length > 1 && !foto ? 84 : 132} />
         ))}
       </div>
-      <p className="estoque-previa-nome">{nome.trim() || 'Nome da peça'}</p>
-      <p className="secundario">{[referencia.trim(), categoria].filter(Boolean).join(', ') || 'Sem categoria'}</p>
-      {cores.length > 0 && <p>{cores.map((c) => c.nome).join(', ')}</p>}
-      <Regua tamanhos={tamanhos} rotulo="Cores em cada tamanho" />
-      <p className="secundario">{total === 1 ? 'Uma peça só, sem grade' : `${total} combinações de cor e tamanho`}</p>
+      <div className="estoque-previa-texto">
+        <p className="estoque-previa-nome">{nome.trim() || 'Nome da peça'}</p>
+        <p className="secundario">{[referencia.trim(), categoria].filter(Boolean).join(', ') || 'Sem categoria'}</p>
+      </div>
+      {cores.length > 0 && <p className="estoque-previa-cores">{cores.map((c) => c.nome).join(', ')}</p>}
+      {tamanhos.length > 0 && <Regua tamanhos={tamanhos} rotulo="Tamanhos" />}
+      <p className="secundario estoque-previa-total">{total === 1 ? 'Uma peça só, sem grade' : `${total} combinações`}</p>
       <PrecoEtiqueta antigoCentavos={antigo}>{preco === null ? 'Sem preço' : formatarDinheiro(preco)}</PrecoEtiqueta>
     </aside>
   );

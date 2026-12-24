@@ -5,7 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ponte } from '../../../compartilhado/ponte';
 import { ProvedorAvisos } from '../../../tela/componentes';
-import type { Painel, Relatorio } from '../contrato';
+import type { Alerta, Painel, Relatorio } from '../contrato';
+import { lerTamanhos, numerosDaTela } from './apresentar';
 import { topoRedondo } from './Grafico';
 import { TelaLista } from './TelaLista';
 import { TelaPainel } from './TelaPainel';
@@ -72,6 +73,26 @@ describe('painel', () => {
     await waitFor(() => { expect(ultimoPedido()).toMatchObject({ id: 'fiado', filtros: { situacao: 'atrasado', agrupar: 'cliente' } }); });
   });
 
+  it('o que fica recolhido diz o nome, e cópia que falhou nunca fica recolhida', async () => {
+    const aviso = (tipo: Alerta['tipo'], nivel: Alerta['nivel'], titulo: string): Alerta => ({ tipo, nivel, titulo, detalhe: 'x', destino: '/' });
+    respostas['relatorios.painel.ler'] = { ...PAINEL, alertas: [
+      aviso('contas', 'erro', 'Contas a pagar'), aviso('fiado', 'erro', 'Fiado atrasado'), aviso('condicional', 'erro', 'Condicional atrasada'),
+      aviso('caixa', 'erro', 'Caixa de ontem'), aviso('grade_furada', 'atencao', 'Grade furada'), aviso('backup', 'erro', 'Cópia de segurança'),
+    ] } satisfies Painel;
+    abrir('/');
+    const recolhidos = (await screen.findByText('Caixa de ontem e Grade furada')).closest('details');
+    expect(recolhidos).toBeTruthy();
+    expect(recolhidos?.contains(screen.getByText('Cópia de segurança'))).toBe(false);
+  });
+
+  it('o gráfico se lê com as setas, também no leitor de tela', async () => {
+    abrir('/');
+    const grafico = await screen.findByRole('img', { name: /Vendas dos últimos 14 dias/ });
+    grafico.focus();
+    await userEvent.keyboard('{End}{ArrowLeft}');
+    expect(screen.getAllByRole('status').map((e) => e.textContent)).toContainEqual(expect.stringMatching(/^22\/12: R\$\s0,00$/));
+  });
+
   it('loja nova mostra os passos, sem números zerados', async () => {
     respostas['relatorios.painel.ler'] = { ...PAINEL, alertas: [], primeirosPassos: [
       { titulo: 'Coloque o nome da loja', detalhe: 'x', destino: '/configuracoes/loja', feito: true },
@@ -135,4 +156,17 @@ describe('relatório', () => {
 
 it('o eixo do gráfico termina num número redondo', () => {
   expect([0, 7, 1800, 2100, 99999].map(topoRedondo)).toEqual([1, 10, 2000, 2500, 100000]);
+});
+
+it('o resultado vem na frente dos outros números, e prejuízo fica marcado', () => {
+  const resumo: Relatorio['resumo'] = [
+    { rotulo: 'Vendas', valor: 100, tipo: 'dinheiro', significado: '' },
+    { rotulo: 'Resultado', valor: -50, tipo: 'dinheiro', significado: '' },
+  ];
+  expect(numerosDaTela({ id: 'resultado', resumo }).map((n) => [n.rotulo, n.alerta])).toEqual([['Resultado', true], ['Vendas', false]]);
+});
+
+it('lê os tamanhos que restam; texto de outro jeito fica como veio', () => {
+  expect(lerTamanhos('4 anos: 1, GG: 12')).toEqual([{ nome: '4 anos', quantidade: 1 }, { nome: 'GG', quantidade: 12 }]);
+  expect(lerTamanhos('')).toBeNull();
 });

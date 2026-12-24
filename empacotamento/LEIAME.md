@@ -4,9 +4,9 @@ Sem sudo, sem Docker e sem Wine instalado. Alvo: Windows 10/11 de 64 bits.
 **Nada foi executado em um Windows de verdade**: o teste de uso foi no Wine, na VPS.
 
 ## Gerar
-Na raiz do repositório, com tudo commitado e a versão nova no `package.json`:
+Na raiz do repositório, com tudo commitado e a versão nova no `package.json`, um comando pesado por vez na VPS:
 ```sh
-flock /tmp/app-estoque-verificar.lock nice -n 10 npm run instalador   # release/Estoque-da-Loja-Instalador-<versão>.exe
+nice -n 10 npm run instalador   # release/Estoque-da-Loja-Instalador-<versão>.exe
 ```
 O `gerar.sh` copia o último commit para `.tmp/copia`, roda `npm ci` e o build ali, empacota e chama o `verificar.js`, que reprova
 o pacote se faltar ou sobrar algo. Os caches ficam em `.tmp/`; pode apagar a pasta, só demora mais na próxima vez.
@@ -42,6 +42,17 @@ arquivo são simuladas.
 A janela fica oculta nesse teste. Ao mostrá-la, o Chromium 156 (Electron 45) aborta no Wine 9, que só simula parte das funções de
 janela do Windows. O resto é o programa instalado de verdade: processo principal, tela carregada, ponte e banco. Os cliques são
 testados no Linux por `npm run janela`.
+
+## Pouco espaço e troca segura
+O modelo do electron-builder não confere espaço, apaga o programa antigo antes de extrair o novo e não vê se a extração ficou inteira.
+O `instalador.nsh` muda isso: confere o espaço no começo (programa + pacote + 150 MB de folga, no disco do programa e no dos
+temporários), extrai em `estoque-loja.novo`, confere o tamanho de cada arquivo e só então troca as pastas de nome. Se algo falhar, avisa,
+sai com código 2 e o programa antigo fica como estava. Se a luz cair no meio da troca, a próxima instalação põe o antigo de volta. Restos de
+`.antigo` são apagados; se algo estiver preso, usa `.antigo2` e assim por diante. Desinstalar também apaga essas pastas.
+Ele depende dos nomes das macros do electron-builder: ao trocar a versão dele, repita os testes.
+```sh
+node empacotamento/testar-disco.mjs <instalador antigo> <novo> <win-unpacked do novo>   # precisa do gcc; disco simulado
+```
 
 ## Identidade (não muda depois da primeira entrega)
 | O quê | Valor | Serve para |

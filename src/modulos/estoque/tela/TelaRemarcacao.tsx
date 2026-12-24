@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
+  AcoesDoFormulario,
+  BarraPresa,
   Botao,
   CampoDinheiro,
   CampoSelecao,
@@ -14,8 +16,9 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Arredondamento } from '../calculos';
-import type { LinhaRemarcacao, PedidoRemarcacao, ProdutoLinha, RegraRemarcacao } from '../contrato';
-import { CampoPorcentagem, faixaDePreco, FiltrosProduto, Grupo, plural, useFiltro } from './comum';
+import type { LinhaRemarcacao, PedidoRemarcacao, RegraRemarcacao } from '../contrato';
+import { CampoPorcentagem, FiltrosProduto, Grupo, NomeDoProduto, plural, PrecoDoProduto, useFiltro } from './comum';
+import { ListaDeProdutos, useListaDeProdutos, type ColunaDeProduto } from './ListaDeProdutos';
 
 const ACOES = {
   promocao: 'Fazer promoção (guarda o preço normal)',
@@ -43,7 +46,8 @@ const opcoesDe = <T extends string>(lista: Record<T, string>, filtro: (chave: T)
 export function TelaRemarcacao() {
   const [filtro, setFiltro] = useFiltro('remarcacao');
   const opcoes = useConsulta('estoque.opcoes.listar');
-  const produtos = useConsulta('estoque.produtos.listar', { ...filtro, incluirInativos: false });
+  const avisos = useAvisos();
+  const lista = useListaDeProdutos('remarcacao', { ...filtro, incluirInativos: false });
   const [marcados, setMarcados] = useState<ReadonlySet<number>>(new Set());
   const [acao, setAcao] = useState<Acao>('promocao');
   const [jeito, setJeito] = useState<Jeito>('percentual-desconto');
@@ -52,8 +56,9 @@ export function TelaRemarcacao() {
   const [arredondamento, setArredondamento] = useState<Arredondamento>('final_90');
   const [previa, setPrevia] = useState<{ pedido: PedidoRemarcacao; linhas: LinhaRemarcacao[] } | null>(null);
 
-  const lista = produtos.dados ?? [];
-  const todosMarcados = lista.length > 0 && lista.every((p) => marcados.has(p.id));
+  const quantos = lista.totais?.produtos ?? 0;
+  /** Só dá para dizer que o filtro inteiro está marcado quando ele inteiro já foi lido. */
+  const todosMarcados = quantos > 0 && lista.linhas?.length === quantos && lista.linhas.every((p) => marcados.has(p.id));
   const marcar = (ids: number[], sim: boolean) => {
     setMarcados((antes) => {
       const novos = new Set(antes);
@@ -63,6 +68,17 @@ export function TelaRemarcacao() {
       }
       return novos;
     });
+  };
+  const marcarTodos = async () => {
+    try {
+      const todos = await chamar('estoque.produtos.listar', { ...filtro, incluirInativos: false });
+      marcar(
+        todos.map((p) => p.id),
+        !todosMarcados,
+      );
+    } catch (erro) {
+      avisos.erro(erro);
+    }
   };
   const jeitoValido: Jeito = acao === 'promocao' && jeito.endsWith('aumento') ? 'percentual-desconto' : jeito;
   const regra = (): RegraRemarcacao => {
@@ -82,9 +98,10 @@ export function TelaRemarcacao() {
     setPrevia({ pedido, linhas: await chamar('estoque.remarcacao.previa', pedido) });
   };
 
-  const colunas: Coluna<ProdutoLinha>[] = [
+  const colunas: ColunaDeProduto[] = [
     {
       titulo: 'Marcar',
+      classe: 'estoque-marcar',
       conteudo: (p) => (
         <input
           type="checkbox"
@@ -96,34 +113,16 @@ export function TelaRemarcacao() {
         />
       ),
     },
-    {
-      titulo: 'Produto',
-      ordenarPor: (p) => p.nome,
-      conteudo: (p) => (
-        <>
-          {p.nome} {p.referencia && <span className="secundario">({p.referencia})</span>}
-        </>
-      ),
-    },
-    { titulo: 'Categoria', ordenarPor: (p) => p.categoria ?? '', conteudo: (p) => p.categoria ?? '–' },
-    {
-      titulo: 'Preço de agora',
-      alinhar: 'direita',
-      ordenarPor: (p) => p.precoMinCentavos,
-      conteudo: (p) => (
-        <>
-          {p.emPromocao && <span className="etiqueta">Promoção</span>} {faixaDePreco(p)}
-        </>
-      ),
-    },
-    { titulo: 'Em estoque', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => p.disponivel },
+    { titulo: 'Produto', ordem: 'nome', conteudo: (p) => <NomeDoProduto p={p} completo /> },
+    { titulo: 'Preço de agora', ordem: 'preco', classe: 'direita', conteudo: (p) => <PrecoDoProduto p={p} /> },
+    { titulo: 'Em estoque', ordem: 'disponivel', maiorPrimeiro: true, classe: 'direita', conteudo: (p) => <b className="estoque-quantos">{p.disponivel}</b> },
   ];
 
   return (
     <Pagina titulo="Remarcar preços" descricao="Mude o preço de vários produtos de uma vez. Antes de gravar, você vê como fica.">
-      <Formulario aoSalvar={verPrevia} textoSalvar="Ver como fica">
+      <Formulario aoSalvar={verPrevia} textoSalvar="Ver como fica" acoesNoPapel>
         <Grupo titulo="1. O que fazer">
-          <div className="campos-lado-a-lado estoque-dois-por-linha">
+          <div className="estoque-remarcar">
             <CampoSelecao<Acao>
               rotulo="Ação"
               nome="modo"
@@ -167,47 +166,37 @@ export function TelaRemarcacao() {
           </div>
         </Grupo>
         <Grupo titulo="2. Quais produtos" nome="produtoIds">
-          <FiltrosProduto filtro={filtro} aoMudar={setFiltro} opcoes={opcoes.dados} comGrade />
-          <div className="estoque-bloco-topo">
-            <span role="status">
-              <b>{plural(marcados.size, 'produto marcado', 'produtos marcados')}</b>
-            </span>
-            <span className="acoes">
-              <Botao
-                disabled={lista.length === 0}
-                onClick={() => {
-                  marcar(
-                    lista.map((p) => p.id),
-                    !todosMarcados,
-                  );
-                }}
-              >
-                {todosMarcados ? 'Desmarcar os da lista' : `Marcar todos da lista (${lista.length})`}
-              </Botao>
-              {marcados.size > 0 && (
-                <Botao
-                  onClick={() => {
-                    setMarcados(new Set());
-                  }}
-                >
-                  Desmarcar tudo
-                </Botao>
-              )}
-            </span>
-          </div>
-          {produtos.erro && <p role="alert">{produtos.erro}</p>}
-          <Tabela
+          <FiltrosProduto filtro={filtro} aoMudar={setFiltro} opcoes={opcoes.dados} comGrade semDesativados />
+          {lista.erro && <p role="alert">{lista.erro}</p>}
+          <ListaDeProdutos
             rotulo="Produtos para remarcar"
-            linhas={produtos.dados}
-            carregando={produtos.carregando}
+            lista={lista}
             colunas={colunas}
-            chave={(p) => p.id}
             aoAbrir={(p) => {
               marcar([p.id], !marcados.has(p.id));
             }}
             vazio={<EstadoVazio titulo="Nenhum produto com esses filtros." />}
           />
         </Grupo>
+        <BarraPresa>
+          <span className="estoque-marcados">
+            <b role="status">{plural(marcados.size, 'produto marcado', 'produtos marcados')}</b>
+            <Botao tipo="discreto" disabled={quantos === 0} onClick={() => void marcarTodos()}>
+              {todosMarcados ? 'Desmarcar os da lista' : `Marcar todos da lista (${quantos.toLocaleString('pt-BR')})`}
+            </Botao>
+            {marcados.size > 0 && (
+              <Botao
+                tipo="discreto"
+                onClick={() => {
+                  setMarcados(new Set());
+                }}
+              >
+                Desmarcar tudo
+              </Botao>
+            )}
+          </span>
+          <AcoesDoFormulario />
+        </BarraPresa>
       </Formulario>
       {previa && (
         <Previa
@@ -218,7 +207,7 @@ export function TelaRemarcacao() {
           aoAplicar={() => {
             setPrevia(null);
             setMarcados(new Set());
-            produtos.recarregar();
+            lista.recarregar();
           }}
         />
       )}
@@ -226,15 +215,25 @@ export function TelaRemarcacao() {
   );
 }
 
+/** Primeiro o que muda com aviso (abaixo do custo), depois o que não muda, e no fim o que está certo. */
+const urgencia = (l: LinhaRemarcacao) => (l.aviso === null ? 2 : l.precoNovoCentavos === null ? 1 : 0);
+
 const COLUNAS_PREVIA: Coluna<LinhaRemarcacao>[] = [
-  { titulo: 'Produto', conteudo: (l) => l.nome },
-  { titulo: 'Hoje', alinhar: 'direita', conteudo: (l) => formatarDinheiro(l.precoAtualCentavos) },
+  {
+    titulo: 'Produto',
+    conteudo: (l) => (
+      <span className="estoque-duas-linhas">
+        <b>{l.nome}</b>
+        {l.aviso ? <small className="estoque-falta">{l.aviso}</small> : l.referencia && <small className="secundario">{l.referencia}</small>}
+      </span>
+    ),
+  },
+  { titulo: 'Hoje', alinhar: 'direita', conteudo: (l) => <span className="secundario">{formatarDinheiro(l.precoAtualCentavos)}</span> },
   {
     titulo: 'Vai ficar',
     alinhar: 'direita',
-    conteudo: (l) => (l.precoNovoCentavos === null ? 'não muda' : <b>{formatarDinheiro(l.precoNovoCentavos)}</b>),
+    conteudo: (l) => (l.precoNovoCentavos === null ? 'não muda' : <b className="estoque-quantos">{formatarDinheiro(l.precoNovoCentavos)}</b>),
   },
-  { titulo: 'Aviso', conteudo: (l) => l.aviso && <span className="estoque-atencao">{l.aviso}</span> },
 ];
 
 function Previa({
@@ -254,9 +253,9 @@ function Previa({
       ? []
       : [{ produtoId: l.produtoId, precoAtualCentavos: l.precoAtualCentavos, precoNovoCentavos: l.precoNovoCentavos }],
   );
-  const tabela = <Tabela rotulo="Como fica" linhas={linhas} colunas={COLUNAS_PREVIA} chave={(l) => l.produtoId} />;
+  const tabela = <Tabela rotulo="Como fica" linhas={[...linhas].sort((a, b) => urgencia(a) - urgencia(b))} colunas={COLUNAS_PREVIA} chave={(l) => l.produtoId} />;
   return (
-    <Dialogo titulo="Confira os preços novos" aoFechar={aoFechar} largo>
+    <Dialogo titulo="Confira os preços novos" aoFechar={aoFechar}>
       {mudam.length === 0 ? (
         <div className="formulario">
           <p>Nenhum preço muda com essa escolha. Veja o motivo de cada um:</p>

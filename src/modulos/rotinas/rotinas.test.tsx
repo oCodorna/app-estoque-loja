@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
 import type { ServicoBackup } from '../../principal/backup/servico';
+import { gravarConfig } from '../../principal/nucleo/configuracoes';
 import { dividaDoCliente } from '../../principal/nucleo/crediario';
 import { obterSaldo } from '../../principal/nucleo/estoque';
 import { registrarVenda } from '../../principal/nucleo/vendas';
@@ -223,7 +224,7 @@ describe('sair da tela no meio e voltar', () => {
     const volta = abrir('/rotinas/condicional/nova');
     expect(await screen.findByLabelText('Quantidade: Blusa Azul M')).toHaveProperty('value', '1');
     expect(screen.getByLabelText('Observação')).toHaveProperty('value', 'Festa');
-    expect(await screen.findByText(/1 peça, R\$\s60,00/)).toBeTruthy();
+    expect((await screen.findByRole('complementary', { name: 'Condicional' })).textContent).toMatch(/1 peçaR\$\s60,00/);
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     volta.unmount();
     abrir('/rotinas/condicional/nova');
@@ -247,6 +248,117 @@ describe('sair da tela no meio e voltar', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Gravar acerto' }));
     await screen.findByText(/Venda nº 1 gravada/);
     await waitFor(() => { expect(screen.getByLabelText('Comprou: Blusa Azul M')).toHaveProperty('value', ''); });
+  });
+});
+
+describe('leitor com o cursor fora do campo', () => {
+  const comDuas = () => {
+    const [p, m] = [criarPeca(ctx, { nome: 'Vestido', preco: 10000, saldo: 2 }), criarPeca(ctx, { nome: 'Blusa', preco: 10000, saldo: 1 })];
+    const id = criarCondicional(ctx, {
+      pedido: 'pedido-1', clienteId: criarCliente(ctx, 'Ana'), retornoPrevisto: '2030-01-13',
+      itens: [{ variacaoId: p, quantidade: 2 }, { variacaoId: m, quantidade: 1 }],
+    });
+    abrir(`/rotinas/condicional/${id}`);
+    return { p, m };
+  };
+  const valor = (rotulo: string) => screen.getByLabelText<HTMLInputElement>(rotulo).value;
+
+  it('acerto: peça lida depois de "Comprou o resto" passa para Voltaram, com aviso, e não é cobrada', async () => {
+    const { m } = comDuas();
+    await userEvent.click(await screen.findByRole('button', { name: 'Comprou o resto' }));
+    await userEvent.keyboard(`${codigo(m)}{Enter}`);
+    expect(await screen.findByText('1 peça de Blusa Azul M passou de “Comprou” para “Voltaram”.')).toBeTruthy();
+    expect([valor('Voltaram: Blusa Azul M'), valor('Comprou: Blusa Azul M')]).toEqual(['1', '']);
+    expect([valor('Voltaram: Vestido Azul M'), valor('Comprou: Vestido Azul M')]).toEqual(['', '2']);
+    // A segunda leitura da mesma peça continua sendo leitura a mais.
+    await userEvent.keyboard(`${codigo(m)}{Enter}`);
+    expect(await screen.findByText(/A leitura a mais não foi marcada/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+    expect((await screen.findByRole('dialog')).textContent).toMatch(/2 peças vendidas por R\$\s200,00/);
+  });
+
+  it('acerto: leitura depois de voltar da pergunta final também vale', async () => {
+    const { p } = comDuas();
+    await userEvent.click(await screen.findByRole('button', { name: 'Comprou o resto' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Voltar' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await userEvent.keyboard(`${codigo(p)}{Enter}`);
+    await waitFor(() => { expect([valor('Voltaram: Vestido Azul M'), valor('Comprou: Vestido Azul M')]).toEqual(['1', '1']); });
+  });
+
+  it('acerto: leitura com a pergunta final aberta não a responde, nem marca a peça', async () => {
+    const { m } = comDuas();
+    await userEvent.click(await screen.findByRole('button', { name: 'Comprou o resto' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+    const pergunta = within(await screen.findByRole('dialog'));
+    pergunta.getByRole('button', { name: 'Voltar' }).focus();
+    await userEvent.keyboard(`${codigo(m)}{Enter}`);
+    expect(pergunta.getByText(/não foi marcada/)).toBeTruthy();
+    pergunta.getByRole('button', { name: 'Gravar acerto' }).focus();
+    await userEvent.keyboard(`${codigo(m)}{Enter}`);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(pedidos).not.toContain('rotinas.condicional.acertar');
+    expect(valor('Comprou: Blusa Azul M')).toBe('1');
+    // Enter da pessoa continua valendo.
+    pergunta.getByRole('button', { name: 'Voltar' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('nova condicional: Enter a mais do leitor na busca, ou na quantidade, não grava a saída', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 3 });
+    abrir('/rotinas/condicional/nova');
+    await userEvent.type(await screen.findByLabelText('Peças que o cliente vai levar'), `${codigo(blusa)}{Enter}{Enter}`);
+    await userEvent.type(await screen.findByLabelText('Quantidade: Blusa Azul M'), '{Enter}');
+    expect(pedidos).not.toContain('rotinas.condicional.criar');
+    esquecer('rotinas.condicional.nova');
+  });
+
+  it('acerto: "Limpar" desfaz o botão errado', async () => {
+    comDuas();
+    await userEvent.click(await screen.findByRole('button', { name: 'Comprou o resto' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Limpar' }));
+    expect([valor('Comprou: Vestido Azul M'), valor('Comprou: Blusa Azul M')]).toEqual(['', '']);
+    await userEvent.click(screen.getByRole('button', { name: 'O resto voltou' }));
+    expect([valor('Voltaram: Vestido Azul M'), valor('Voltaram: Blusa Azul M')]).toEqual(['2', '1']);
+  });
+
+  it('nova condicional: definido o cliente, por busca ou cadastro, o cursor vai para as peças', async () => {
+    criarCliente(ctx, 'Ana');
+    abrir('/rotinas/condicional/nova');
+    const pecas = await screen.findByLabelText('Peças que o cliente vai levar');
+    await userEvent.type(screen.getByLabelText('Cliente'), 'Ana');
+    await userEvent.click(await screen.findByRole('option', { name: /Ana/ }));
+    await waitFor(() => { expect(document.activeElement).toBe(pecas); });
+    await userEvent.click(screen.getByRole('button', { name: 'Trocar cliente' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cadastrar cliente novo' }));
+    const janela = await screen.findByRole('dialog');
+    await userEvent.type(within(janela).getByLabelText('Nome'), 'Bruna');
+    await userEvent.click(within(janela).getByRole('button', { name: /^Salvar|^Cadastrar/ }));
+    await screen.findByText('Bruna');
+    await waitFor(() => { expect(document.activeElement).toBe(pecas); });
+    esquecer('rotinas.condicional.nova');
+  });
+
+  it('nova condicional: leitura com o cursor num botão entra na lista', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 3 });
+    abrir('/rotinas/condicional/nova');
+    await screen.findByLabelText('Peças que o cliente vai levar');
+    screen.getByRole('button', { name: 'Cadastrar cliente novo' }).focus();
+    await userEvent.keyboard(`${codigo(blusa)}{Enter}`);
+    expect(await screen.findByLabelText('Quantidade: Blusa Azul M')).toHaveProperty('value', '1');
+    esquecer('rotinas.condicional.nova');
+  });
+
+  it('balanço: leitura depois de fechar a pergunta de cancelar é contada', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 3 });
+    abrir(`/rotinas/balanco/${criarBalanco(ctx, {})}`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar balanço' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Voltar' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await userEvent.keyboard(`${codigo(blusa)}{Enter}`);
+    await waitFor(() => { expect(ctx.banco.valor('SELECT quantidade_contada FROM balanco_itens')).toBe(1); });
   });
 });
 
@@ -352,6 +464,33 @@ describe('balanço', () => {
     await userEvent.click(screen.getByLabelText(/^Zerar/));
     await userEvent.click(screen.getByRole('button', { name: 'Acertar estoque e terminar' }));
     expect(await screen.findByText(/^2 peças não foram contadas e saem do estoque/)).toBeTruthy();
+  });
+
+  it('estoque negativo não contado tem frase própria e não se mistura com as peças que existem', async () => {
+    const [blusa, saia] = [criarPeca(ctx, { nome: 'Blusa', saldo: 1 }), criarPeca(ctx, { nome: 'Saia', preco: 5000 })];
+    gravarConfig(ctx, { 'estoque.permitir_negativo': true });
+    registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 2 }], pagamentos: [{ forma: 'pix', valorCentavos: 10000 }] });
+    const id = criarBalanco(ctx, {});
+    contarCodigo(ctx, id, codigo(blusa));
+    const { unmount } = abrir(`/rotinas/balanco/${id}/revisao`);
+    const terminar = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Acertar estoque e terminar' }));
+      return (await screen.findByRole('dialog')).textContent;
+    };
+    const manter = await terminar();
+    expect(manter).toContain('1 item está com estoque negativo e continua assim. Para acertar, volte a contar e digite quantas peças há na loja.');
+    expect(manter).not.toMatch(/não (foi|foram) contada/);
+    unmount();
+
+    cancelarBalanco(ctx, id);
+    criarPeca(ctx, { nome: 'Calça', saldo: 3 });
+    const outro = criarBalanco(ctx, {});
+    contarCodigo(ctx, outro, codigo(blusa));
+    abrir(`/rotinas/balanco/${outro}/revisao`);
+    await userEvent.click(await screen.findByLabelText(/^Zerar/));
+    const zerar = await terminar();
+    expect(zerar).toContain('3 peças não foram contadas e saem do estoque, como perda.');
+    expect(zerar).toContain('1 item está com estoque negativo e vai para zero.');
   });
 
   it('peça achada de produto desativado: a tela avisa que ele foi reativado', async () => {

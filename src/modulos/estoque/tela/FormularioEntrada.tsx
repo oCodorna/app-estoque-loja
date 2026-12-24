@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { paraDia, somarMeses } from '../../../compartilhado/datas';
 import { dividirEmParcelas, formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
+  AcoesDoFormulario,
   Botao,
   CampoBusca,
   CampoCaixa,
@@ -11,10 +12,18 @@ import {
   CampoNumero,
   CampoTexto,
   CampoTextoLongo,
+  ComPapel,
+  Dados,
   Dialogo,
+  EstadoVazio,
   Formulario,
+  Icone,
+  Miniatura,
   Pagina,
+  Papel,
+  Recolhido,
   SeletorGrade,
+  TotalDoPapel,
   chaveGrade,
   codigoDesconhecido,
   codigoRepetido,
@@ -27,7 +36,7 @@ import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
 import type { EntradaCompleta, EntradaParaSalvar, ParcelaCompra, ProdutoCompleto, ProdutoLinha } from '../contrato';
-import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto } from './comum';
+import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
 import { FormularioProduto } from './FormularioProduto';
 
 /** Um produto na entrada: um custo e a grade com o que chegou. */
@@ -37,11 +46,14 @@ interface Bloco {
   /** Do rascunho antigo, se a grade tinha custos diferentes: vale até a pessoa digitar outro. */
   custosPorPeca: Record<number, number>;
   quantidades: ValoresGrade;
+  /** Preenchido e fechado, vira uma linha: a tela fica com o produto que está sendo digitado. */
+  aberto: boolean;
 }
 type Achado = { tipo: 'peca'; peca: Peca } | { tipo: 'produto'; produto: ProdutoLinha };
 
 const celula = (v: { corId: number; tamanhoId: number }) => chaveGrade(v.corId, v.tamanhoId);
 const MAXIMO_PARCELAS = 60;
+const temPeca = (b: Bloco) => Object.values(b.quantidades).some((q) => q > 0);
 
 function itensDosBlocos(blocos: Bloco[]) {
   return blocos.flatMap((b) =>
@@ -86,6 +98,7 @@ export function FormularioEntrada({ rascunho, produtoInicial }: { rascunho: Entr
       custo: itens[0]?.custoCentavos ?? produto.custoCentavos,
       custosPorPeca: custos.size > 1 ? Object.fromEntries(itens.map((i) => [i.variacaoId, i.custoCentavos])) : {},
       quantidades: Object.fromEntries(itens.map((i) => [porId.get(i.variacaoId) ?? '', i.quantidade])),
+      aberto: carregados.length <= 2,
     };
   });
   return <Editar rascunho={rascunho} blocosIniciais={blocos} />;
@@ -173,15 +186,19 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     mudarBlocos((lista) => {
       const base = lista.some((b) => b.produto.id === produtoId)
         ? lista
-        : [...lista, { produto, custo: produto.custoCentavos, custosPorPeca: {}, quantidades: {} }];
-      if (somarEm === null) return base;
+        : [
+            ...lista.map((b) => (temPeca(b) ? { ...b, aberto: false } : b)),
+            { produto, custo: produto.custoCentavos, custosPorPeca: {}, quantidades: {}, aberto: true },
+          ];
+      if (somarEm === null) return base.map((b) => (b.produto.id === produtoId ? { ...b, aberto: true } : b));
       return base.map((b) =>
         b.produto.id === produtoId ? { ...b, quantidades: { ...b.quantidades, [somarEm]: (b.quantidades[somarEm] ?? 0) + 1 } } : b,
       );
     });
     if (somarEm === null) {
       setTimeout(() => {
-        document.querySelector<HTMLInputElement>(`[data-produto="${produtoId}"] .grade input`)?.focus();
+        const onde = produto.custoCentavos > 0 ? '.grade input' : 'input';
+        document.querySelector<HTMLInputElement>(`[data-produto="${produtoId}"] ${onde}`)?.focus();
       }, 50);
     }
   };
@@ -272,20 +289,131 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       titulo={rascunho ? `Entrada nº ${rascunho.id} (para terminar)` : 'Nova entrada de mercadoria'}
       acoes={
         <>
+          <Voltar aoVoltar={() => void navegar('/estoque/entradas')} />
           {rascunho && (
-            <Botao disabled={ocupado} onClick={() => void apagar(rascunho.id)}>
+            <Botao tipo="discreto" disabled={ocupado} onClick={() => void apagar(rascunho.id)}>
               Apagar
             </Botao>
           )}
-          <Botao onClick={() => void guardar()} disabled={ocupado || itens.length === 0}>
-            Guardar para terminar depois
-          </Botao>
         </>
       }
     >
-      <Formulario aoSalvar={concluir} textoSalvar="Concluir entrada">
-        <Grupo titulo="Compra">
-          <div className="campos-lado-a-lado">
+      <Formulario aoSalvar={concluir} textoSalvar="Concluir entrada" acoesNoPapel>
+        <ComPapel
+          papel={
+            <Papel
+              rotulo="Conta da compra"
+              pe={
+                <>
+                  <TotalDoPapel rotulo="Total da compra">{formatarDinheiro(total)}</TotalDoPapel>
+                  <AcoesDoFormulario>
+                    <Botao onClick={() => void guardar()} disabled={ocupado || itens.length === 0}>
+                      Guardar para terminar depois
+                    </Botao>
+                  </AcoesDoFormulario>
+                </>
+              }
+            >
+              <div role="status">
+                <Dados
+                  itens={[
+                    ['Chegaram', <b key="pecas">{pecas(quantidadeTotal)}</b>],
+                    ['Valor das peças', formatarDinheiro(totalPecas)],
+                  ]}
+                />
+              </div>
+              <div className="estoque-conta-campos">
+                <CampoDinheiro
+                  rotulo="Frete"
+                  nome="freteCentavos"
+                  valor={cabecalho.freteCentavos}
+                  aoMudar={(v) => {
+                    mudar('freteCentavos', v ?? 0);
+                    setParcelasEditadas(null);
+                  }}
+                />
+                <CampoDinheiro
+                  rotulo="Desconto da compra"
+                  nome="descontoCentavos"
+                  valor={cabecalho.descontoCentavos}
+                  aoMudar={(v) => {
+                    mudar('descontoCentavos', v ?? 0);
+                    setParcelasEditadas(null);
+                  }}
+                />
+              </div>
+              <Grupo titulo="Pagamento ao fornecedor" nome="parcelas">
+                <CampoCaixa rotulo="Criar as contas a pagar desta compra" marcado={comContas} aoMudar={setComContas} />
+                {comContas && (
+                  <>
+                    <div className="estoque-vezes">
+                      <CampoNumero
+                        rotulo="Em quantas vezes"
+                        valor={quantasParcelas}
+                        aoMudar={(v) => {
+                          setQuantasParcelas(v === null ? null : Math.min(MAXIMO_PARCELAS, v));
+                          setParcelasEditadas(null);
+                        }}
+                      />
+                      <CampoData
+                        rotulo="Primeiro vencimento"
+                        valor={primeiroVencimento}
+                        aoMudar={(v) => {
+                          setPrimeiroVencimento(v);
+                          setParcelasEditadas(null);
+                        }}
+                      />
+                    </div>
+                    <ol className="estoque-parcelas" aria-label="Parcelas">
+                      {parcelas.map((p, i) => {
+                        const mudarParcela = (parte: Partial<ParcelaCompra>) => {
+                          setParcelasEditadas(parcelas.map((x, j) => (j === i ? { ...x, ...parte } : x)));
+                        };
+                        return (
+                          <li key={i} className="estoque-sem-rotulo">
+                            <span aria-hidden="true">{i + 1}ª</span>
+                            <CampoData
+                              rotulo={`Vencimento da parcela ${i + 1}`}
+                              nome={`parcelas.${i}.vencimento`}
+                              valor={p.vencimento}
+                              aoMudar={(vencimento) => {
+                                mudarParcela({ vencimento });
+                              }}
+                            />
+                            <CampoDinheiro
+                              rotulo={`Valor da parcela ${i + 1}`}
+                              nome={`parcelas.${i}.valorCentavos`}
+                              valor={p.valorCentavos}
+                              aoMudar={(v) => {
+                                mudarParcela({ valorCentavos: v ?? 0 });
+                              }}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    {somaParcelas !== total && (
+                      <p className="estoque-erro">
+                        As parcelas somam {formatarDinheiro(somaParcelas)}. Precisam somar {formatarDinheiro(total)}.
+                      </p>
+                    )}
+                  </>
+                )}
+              </Grupo>
+              <Recolhido titulo="Observação" resumo={cabecalho.observacao} aberto={Boolean(rascunho?.observacao)}>
+                <CampoTextoLongo
+                  rotulo="Observação"
+                  nome="observacao"
+                  valor={cabecalho.observacao}
+                  aoMudar={(v) => {
+                    mudar('observacao', v);
+                  }}
+                />
+              </Recolhido>
+            </Papel>
+          }
+        >
+          <div className="estoque-compra" role="group" aria-label="Compra">
             <SelecaoComNovo
               rotulo="Fornecedor"
               nome="fornecedorId"
@@ -319,20 +447,17 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
               }}
             />
           </div>
-        </Grupo>
 
-        <Grupo titulo="Peças que chegaram" nome="itens">
-          <div className="estoque-bloco-topo">
-            <div style={{ flex: '1 1 22rem' }}>
+          <Grupo titulo="Peças que chegaram" nome="itens">
+            <div className="estoque-procura">
               <CampoBusca<Achado>
                 rotulo="Procurar produto"
-                dica="Digite o nome ou passe o leitor"
-                ajuda="Com o leitor, cada passada soma 1 peça."
+                dica="Digite ou passe o leitor"
                 buscar={async (texto) => {
                   const peca = await chamar('comum.pecas.porCodigo', { codigo: texto });
                   if (peca) return [{ tipo: 'peca', peca }];
-                  const produtos = await chamar('estoque.produtos.listar', { texto });
-                  return produtos.slice(0, 20).map((produto) => ({ tipo: 'produto', produto }));
+                  const produtos = await chamar('estoque.produtos.listar', { texto, limite: 20 });
+                  return produtos.map((produto) => ({ tipo: 'produto', produto }));
                 }}
                 chave={(a) => (a.tipo === 'peca' ? `v${a.peca.variacaoId}` : `p${a.produto.id}`)}
                 mostrar={(a) =>
@@ -351,142 +476,34 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                 }}
                 aoLerCodigo={lerCodigo}
               />
+              <Botao
+                onClick={() => {
+                  setCadastrando(true);
+                }}
+              >
+                <Icone nome="mais" tamanho={18} /> Cadastrar produto novo
+              </Botao>
             </div>
-            <Botao
-              onClick={() => {
-                setCadastrando(true);
-              }}
-            >
-              Cadastrar produto novo
-            </Botao>
-          </div>
-          {blocos.map((b) => (
-            <BlocoProduto
-              key={b.produto.id}
-              bloco={b}
-              aoMudar={(parte) => {
-                mudarBloco(b.produto.id, parte);
-              }}
-              aoTirar={() => {
-                mudarBlocos((lista) => lista.filter((x) => x.produto.id !== b.produto.id));
-              }}
-            />
-          ))}
-          {blocos.length === 0 && <p className="secundario">Nenhum produto ainda. Procure acima ou cadastre um novo.</p>}
-        </Grupo>
-
-        <Grupo titulo="Valores">
-          <div className="campos-lado-a-lado">
-            <CampoDinheiro
-              rotulo="Frete"
-              nome="freteCentavos"
-              valor={cabecalho.freteCentavos}
-              aoMudar={(v) => {
-                mudar('freteCentavos', v ?? 0);
-                setParcelasEditadas(null);
-              }}
-            />
-            <CampoDinheiro
-              rotulo="Desconto da compra"
-              nome="descontoCentavos"
-              valor={cabecalho.descontoCentavos}
-              aoMudar={(v) => {
-                mudar('descontoCentavos', v ?? 0);
-                setParcelasEditadas(null);
-              }}
-            />
-          </div>
-          <div className="estoque-totais" role="status">
-            <span>
-              Chegaram: <b>{pecas(quantidadeTotal)}</b>
-            </span>
-            <span>
-              Total da compra: <b>{formatarDinheiro(total)}</b>
-            </span>
-          </div>
-        </Grupo>
-
-        <Grupo titulo="Pagamento ao fornecedor" nome="parcelas">
-          <CampoCaixa rotulo="Criar as contas a pagar desta compra" marcado={comContas} aoMudar={setComContas} />
-          {comContas && (
-            <>
-              <div className="campos-lado-a-lado">
-                <CampoNumero
-                  rotulo="Em quantas vezes"
-                  valor={quantasParcelas}
-                  aoMudar={(v) => {
-                    setQuantasParcelas(v === null ? null : Math.min(MAXIMO_PARCELAS, v));
-                    setParcelasEditadas(null);
-                  }}
-                />
-                <CampoData
-                  rotulo="Primeiro vencimento"
-                  valor={primeiroVencimento}
-                  aoMudar={(v) => {
-                    setPrimeiroVencimento(v);
-                    setParcelasEditadas(null);
-                  }}
-                />
-              </div>
-              <div className="tabela-rolagem">
-                <table className="tabela estoque-sem-rotulo" aria-label="Parcelas">
-                  <thead>
-                    <tr>
-                      <th scope="col">Parcela</th>
-                      <th scope="col">Vencimento</th>
-                      <th scope="col">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {parcelas.map((p, i) => {
-                      const mudarParcela = (parte: Partial<ParcelaCompra>) => {
-                        setParcelasEditadas(parcelas.map((x, j) => (j === i ? { ...x, ...parte } : x)));
-                      };
-                      return (
-                        <tr key={i}>
-                          <th scope="row">{i + 1}</th>
-                          <td>
-                            <CampoData
-                              rotulo={`Vencimento da parcela ${i + 1}`}
-                              nome={`parcelas.${i}.vencimento`}
-                              valor={p.vencimento}
-                              aoMudar={(vencimento) => {
-                                mudarParcela({ vencimento });
-                              }}
-                            />
-                          </td>
-                          <td>
-                            <CampoDinheiro
-                              rotulo={`Valor da parcela ${i + 1}`}
-                              nome={`parcelas.${i}.valorCentavos`}
-                              valor={p.valorCentavos}
-                              aoMudar={(v) => {
-                                mudarParcela({ valorCentavos: v ?? 0 });
-                              }}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {somaParcelas !== total && (
-                <p className="estoque-erro">
-                  As parcelas somam {formatarDinheiro(somaParcelas)}. Precisam somar {formatarDinheiro(total)}.
-                </p>
-              )}
-            </>
-          )}
-        </Grupo>
-        <CampoTextoLongo
-          rotulo="Observação"
-          nome="observacao"
-          valor={cabecalho.observacao}
-          aoMudar={(v) => {
-            mudar('observacao', v);
-          }}
-        />
+            {blocos.map((b) => (
+              <BlocoProduto
+                key={b.produto.id}
+                bloco={b}
+                aoMudar={(parte) => {
+                  mudarBloco(b.produto.id, parte);
+                }}
+                aoAbrir={(aberto) => {
+                  setBlocos((lista) => lista.map((x) => (x.produto.id === b.produto.id && x.aberto !== aberto ? { ...x, aberto } : x)));
+                }}
+                aoTirar={() => {
+                  mudarBlocos((lista) => lista.filter((x) => x.produto.id !== b.produto.id));
+                }}
+              />
+            ))}
+            {blocos.length === 0 && (
+              <EstadoVazio titulo="Nenhum produto ainda.">Procure acima pelo nome ou passe o leitor: cada passada soma 1 peça.</EstadoVazio>
+            )}
+          </Grupo>
+        </ComPapel>
       </Formulario>
       {cadastrando && opcoes.dados && (
         <Sobreposto>
@@ -517,7 +534,26 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
   );
 }
 
-function BlocoProduto({ bloco, aoMudar, aoTirar }: { bloco: Bloco; aoMudar: (parte: Partial<Bloco>) => void; aoTirar: () => void }) {
+/** Enter anda pelos campos do produto e, no fim, volta para a busca: dá para lançar a compra inteira sem o mouse. */
+function andarComEnter(e: KeyboardEvent<HTMLElement>): void {
+  if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
+  e.preventDefault();
+  const campos = [...e.currentTarget.querySelectorAll<HTMLInputElement>('input:not(:disabled)')];
+  const proximo = campos[campos.indexOf(e.target) + 1] ?? document.querySelector<HTMLInputElement>('.estoque-procura input');
+  proximo?.focus();
+}
+
+function BlocoProduto({
+  bloco,
+  aoMudar,
+  aoAbrir,
+  aoTirar,
+}: {
+  bloco: Bloco;
+  aoMudar: (parte: Partial<Bloco>) => void;
+  aoAbrir: (aberto: boolean) => void;
+  aoTirar: () => void;
+}) {
   const { produto, custo, quantidades } = bloco;
   const opcoes = useConsulta('estoque.opcoes.listar');
   const ativas = produto.variacoes.filter((v) => v.ativo || (quantidades[celula(v)] ?? 0) > 0);
@@ -527,38 +563,71 @@ function BlocoProduto({ bloco, aoMudar, aoTirar }: { bloco: Bloco; aoMudar: (par
   const preco = produto.precoPromocionalCentavos ?? produto.precoCentavos;
   const margem = custo === null || custo === 0 ? null : margemSobreVenda(custo, preco);
   const custosDiferentes = Object.keys(bloco.custosPorPeca).length > 0;
+  const itens = itensDosBlocos([bloco]);
+  const quantas = itens.reduce((s, i) => s + i.quantidade, 0);
+  const valor = itens.reduce((s, i) => s + i.quantidade * i.custoCentavos, 0);
   return (
-    <div className="cartao" data-produto={produto.id}>
-      <div className="estoque-bloco-topo">
-        <h2>{produto.nome}</h2>
-        <CampoDinheiro
-          rotulo="Custo de cada peça"
-          valor={custo}
+    <details
+      className="estoque-bloco"
+      data-produto={produto.id}
+      open={bloco.aberto}
+      onToggle={(e) => {
+        aoAbrir(e.currentTarget.open);
+      }}
+    >
+      <summary>
+        <Miniatura nome={produto.nome} foto={produto.foto} corHex={cores[0]?.hex} lado={40} />
+        <span className="estoque-bloco-nome">
+          <h2>{produto.nome}</h2>
+          <small className="secundario">
+            {produto.referencia && `${produto.referencia} · `}vende por {formatarDinheiro(preco)}
+          </small>
+        </span>
+        <span className="estoque-bloco-total">
+          <b>{pecas(quantas)}</b>
+          {quantas > 0 && (
+            <small className={valor === 0 ? 'estoque-atencao' : 'secundario'}>{valor === 0 ? 'falta o custo' : formatarDinheiro(valor)}</small>
+          )}
+        </span>
+        <Icone nome="baixo" tamanho={20} className="estoque-bloco-seta" />
+      </summary>
+      <div className="estoque-bloco-dentro" onKeyDown={andarComEnter}>
+        <div className="estoque-bloco-topo">
+          <CampoDinheiro
+            rotulo="Custo de cada peça"
+            valor={custo}
+            aoMudar={(v) => {
+              aoMudar({ custo: v, custosPorPeca: {} });
+            }}
+          />
+          <p className={custosDiferentes ? 'estoque-atencao' : margem !== null && margem <= 0 ? 'estoque-erro' : 'secundario'}>
+            {custosDiferentes
+              ? 'Esta grade tem custos diferentes. Se digitar um custo, ele vale para todas.'
+              : margem === null
+                ? 'Digite o custo para ver o lucro.'
+                : margem > 0
+                  ? `Da venda, ${formatarPontosInteiros(margem)} é lucro.`
+                  : 'Com este custo não sobra lucro: reveja o preço.'}
+          </p>
+          <Botao tipo="discreto" aria-label={`Tirar ${produto.nome} da entrada`} onClick={aoTirar}>
+            Tirar
+          </Botao>
+        </div>
+        <SeletorGrade
+          rotulo={`Quantidade que chegou de ${produto.nome}`}
+          cores={cores}
+          tamanhos={tamanhos}
+          valores={quantidades}
           aoMudar={(v) => {
-            aoMudar({ custo: v, custosPorPeca: {} });
+            aoMudar({ quantidades: v });
+          }}
+          existe={(c, t) => porCelula.has(chaveGrade(c, t))}
+          detalhe={(c, t) => {
+            const tem = porCelula.get(chaveGrade(c, t))?.disponivel ?? 0;
+            return tem > 0 ? `tem ${tem}` : null;
           }}
         />
-        <Botao tipo="discreto" aria-label={`Tirar ${produto.nome} da entrada`} onClick={aoTirar}>
-          Tirar
-        </Botao>
       </div>
-      {custosDiferentes && <p className="estoque-atencao">Esta grade tem custos diferentes. Se digitar um custo, ele vale para todas.</p>}
-      <SeletorGrade
-        rotulo={`Quantidade que chegou de ${produto.nome}`}
-        cores={cores}
-        tamanhos={tamanhos}
-        valores={quantidades}
-        aoMudar={(v) => {
-          aoMudar({ quantidades: v });
-        }}
-        existe={(c, t) => porCelula.has(chaveGrade(c, t))}
-        detalhe={(c, t) => `tem ${porCelula.get(chaveGrade(c, t))?.disponivel ?? 0}`}
-      />
-      <p className={margem !== null && margem <= 0 ? 'estoque-erro' : 'secundario'}>
-        Vende por {formatarDinheiro(preco)}.{' '}
-        {custo === 0 && 'Digite o custo para ver o lucro.'}
-        {margem !== null && (margem > 0 ? `Da venda, ${formatarPontosInteiros(margem)} é lucro.` : 'Com este custo não sobra lucro: reveja o preço.')}
-      </p>
-    </div>
+    </details>
   );
 }

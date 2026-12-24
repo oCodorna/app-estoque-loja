@@ -1,7 +1,8 @@
-import { memo, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
+  AcoesDoFormulario,
   Botao,
   BuscaPeca,
   Campo,
@@ -9,10 +10,15 @@ import {
   CampoNumero,
   CampoSelecao,
   CampoTexto,
+  ComPapel,
   Dialogo,
   EstadoVazio,
   Formulario,
+  Icone,
+  LinhaDePeca,
   Pagina,
+  Recolhido,
+  TotalDoPapel,
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
@@ -20,10 +26,14 @@ import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { dividirEmPartes } from '../calculos';
 import { MAXIMO_ETIQUETAS, type ModeloEtiqueta, type PecaEtiqueta } from '../contrato';
-import { Grupo, paraEscolher, plural } from './comum';
+import { Contador, Grupo, paraEscolher, plural } from './comum';
 
 /** Só do computador da loja: a última etiqueta usada já vem escolhida. */
 const CHAVE_MODELO = 'estoque.etiqueta';
+/** A loja inteira passa de 2.000 linhas: a tela desenha aos poucos. A conta e o PDF usam sempre a lista toda. */
+const LINHAS_POR_VEZ = 60;
+const emMm = (m: Pick<ModeloEtiqueta, 'larguraMm' | 'alturaMm'>) =>
+  `${m.larguraMm.toLocaleString('pt-BR')} × ${m.alturaMm.toLocaleString('pt-BR')} mm`;
 
 interface ItemEtiqueta {
   peca: Peca;
@@ -74,10 +84,29 @@ function Etiquetas({
   const [editando, setEditando] = useState<ModeloEtiqueta | 'novo' | null>(null);
   const [trazendo, setTrazendo] = useState(false);
   const [parteEscolhida, setParte] = useState(1);
+  const [limite, setLimite] = useState(LINHAS_POR_VEZ);
+  /** A última passada no leitor: numa lista comprida, a linha dela pode estar longe. */
+  const [ultima, setUltima] = useState<number | null>(null);
+  const mais = useRef<HTMLButtonElement>(null);
   const modelo = modelos.find((m) => m.id === modeloId) ?? modelos[0];
   useEffect(() => {
     if (modeloId !== null) localStorage.setItem(CHAVE_MODELO, String(modeloId));
   }, [modeloId]);
+
+  const faltam = itens.length - limite;
+  useEffect(() => {
+    if (!mais.current || typeof IntersectionObserver === 'undefined') return;
+    const olho = new IntersectionObserver(
+      (vistos) => {
+        if (vistos.some((v) => v.isIntersecting)) setLimite((l) => l + LINHAS_POR_VEZ);
+      },
+      { root: mais.current.closest('.com-papel-trabalho'), rootMargin: '700px' },
+    );
+    olho.observe(mais.current);
+    return () => {
+      olho.disconnect();
+    };
+  }, [limite, faltam]);
 
   const total = itens.reduce((s, i) => s + (i.quantidade ?? 0), 0);
   const porFolha = modelo?.tipo === 'folha' ? modelo.colunas * modelo.linhas : 0;
@@ -89,6 +118,8 @@ function Etiquetas({
     { maximo: MAXIMO_ETIQUETAS, porPagina: porFolha || (modelo?.colunas ?? 1), inicio },
   );
   const parte = Math.min(parteEscolhida, partes.length);
+
+  const lida = itens.find((i) => i.peca.variacaoId === ultima);
 
   const gerar = async (destino: 'abrir' | 'salvar') => {
     const feito = await chamar('estoque.etiquetas.gerar', {
@@ -122,141 +153,182 @@ function Etiquetas({
 
   return (
     <Pagina titulo="Etiquetas" descricao={descricao}>
-      <Formulario aoSalvar={() => gerar('abrir')} textoSalvar="Abrir para imprimir">
-        <Grupo titulo="Peças" nome="itens">
-          <BuscaPeca
-            rotulo="Acrescentar peça"
-            autoFocus={iniciais.length === 0}
-            aoEscolher={(peca) => {
-              setItens((lista) =>
-                lista.some((i) => i.peca.variacaoId === peca.variacaoId)
-                  ? lista.map((i) => (i.peca.variacaoId === peca.variacaoId ? { ...i, quantidade: (i.quantidade ?? 0) + 1 } : i))
-                  : [...lista, { peca, quantidade: 1 }],
-              );
-            }}
-          />
-          <div className="estoque-opcoes">
-            <Botao
-              onClick={() => {
-                setTrazendo(true);
-              }}
-            >
-              Trazer peças com estoque
-            </Botao>
-          </div>
-          {itens.length === 0 ? (
-            <EstadoVazio titulo="Nenhuma peça escolhida.">
-              Procure acima, ou abra uma entrada de mercadoria e clique em &quot;Fazer etiquetas&quot;.
-            </EstadoVazio>
-          ) : (
-            <div className="tabela-rolagem">
-              <table className="tabela estoque-sem-rotulo" aria-label="Peças para etiquetar">
-                <thead>
-                  <tr>
-                    <th scope="col">Peça</th>
-                    <th scope="col">Código</th>
-                    <th scope="col" className="direita">
-                      Preço
-                    </th>
-                    <th scope="col">Etiquetas</th>
-                    <th scope="col">Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {itens.map((i) => (
-                    <LinhaEtiqueta key={i.peca.variacaoId} item={i} setItens={setItens} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Grupo>
-        <Grupo titulo="Papel">
-          <CampoSelecao
-            rotulo="Tipo de etiqueta"
-            nome="modeloId"
-            valor={modelo?.id ?? null}
-            aoMudar={setModeloId}
-            opcoes={modelos.map((m) => ({ valor: m.id, rotulo: m.nome }))}
-            ajuda="Na primeira vez, imprima uma folha comum e confira por cima da etiqueta."
-          />
-          {modelo && (
-            <div className="estoque-opcoes">
-              <Botao
-                onClick={() => {
-                  setEditando(modelo);
-                }}
-              >
-                Mudar as medidas
-              </Botao>
-              <Botao
-                onClick={() => {
-                  setEditando('novo');
-                }}
-              >
-                Novo tipo de etiqueta
-              </Botao>
-              <Botao tipo="discreto" onClick={() => void apagarModelo(modelo)}>
-                Apagar este tipo
-              </Botao>
-            </div>
-          )}
-          {modelo?.tipo === 'folha' && (
+      <Formulario aoSalvar={() => gerar('abrir')} textoSalvar="Abrir para imprimir" acoesNoPapel>
+        <ComPapel
+          topo={
             <>
-              <CampoNumero
-                rotulo="Começar em qual etiqueta da folha"
-                nome="posicaoInicial"
-                valor={posicao}
-                aoMudar={setPosicao}
-                ajuda="Folha já usada? Clique abaixo na primeira etiqueta que ainda está colada."
-              />
-              <div
-                className="estoque-posicoes"
-                style={{ gridTemplateColumns: `repeat(${modelo.colunas}, auto)` }}
-                role="group"
-                aria-label="Desenho da folha"
-              >
-                {Array.from({ length: porFolha }, (_, i) => i + 1).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    tabIndex={-1}
-                    aria-label={`Começar na etiqueta ${n}`}
-                    className={n < inicio ? 'estoque-usada' : n === inicio ? 'estoque-inicio' : ''}
+              <div className="estoque-procura">
+                <BuscaPeca
+                  rotulo="Acrescentar peça"
+                  autoFocus={iniciais.length === 0}
+                  aoEscolher={(peca) => {
+                    setUltima(peca.variacaoId);
+                    setItens((lista) =>
+                      lista.some((i) => i.peca.variacaoId === peca.variacaoId)
+                        ? lista.map((i) => (i.peca.variacaoId === peca.variacaoId ? { ...i, quantidade: (i.quantidade ?? 0) + 1 } : i))
+                        : [...lista, { peca, quantidade: 1 }],
+                    );
+                  }}
+                />
+                <Botao
+                  onClick={() => {
+                    setTrazendo(true);
+                  }}
+                >
+                  <Icone nome="caixas" tamanho={18} /> Trazer peças com estoque
+                </Botao>
+              </div>
+              <p className="estoque-ultima secundario" role="status">
+                {lida && `Última: ${lida.peca.descricao}, ${plural(lida.quantidade ?? 0, 'etiqueta', 'etiquetas')}`}
+              </p>
+            </>
+          }
+          papel={
+            // Sem a barra picotada do Papel: aqui não há conta para fechar.
+            <aside className="papel estoque-painel" aria-label="Como imprimir">
+              <div className="papel-miolo">
+                {modelo && <Exemplo modelo={modelo} peca={itens[0]?.peca} mostrarPreco={mostrarPreco} mostrarLoja={mostrarLoja} />}
+                <CampoSelecao
+                  rotulo="Tipo de etiqueta"
+                  nome="modeloId"
+                  valor={modelo?.id ?? null}
+                  aoMudar={setModeloId}
+                  opcoes={modelos.map((m) => ({ valor: m.id, rotulo: m.nome }))}
+                />
+                {partes.length > 1 && (
+                  <CampoSelecao
+                    rotulo="Parte"
+                    valor={parte}
+                    aoMudar={(v) => {
+                      setParte(v ?? 1);
+                    }}
+                    opcoes={partes.map((p, i) => ({
+                      valor: i + 1,
+                      rotulo: `Parte ${i + 1} de ${partes.length}: ${plural(p.reduce((s, x) => s + x.quantidade, 0), 'etiqueta', 'etiquetas')}`,
+                    }))}
+                    ajuda={`${plural(total, 'etiqueta', 'etiquetas')} são muitas para um arquivo só. Imprima esta parte; depois o programa passa para a próxima.`}
+                  />
+                )}
+                <div>
+                  <CampoCaixa rotulo="Mostrar o preço" marcado={mostrarPreco} aoMudar={setMostrarPreco} />
+                  <CampoCaixa rotulo="Mostrar o nome da loja" marcado={mostrarLoja} aoMudar={setMostrarLoja} />
+                </div>
+                <div>
+                  {modelo?.tipo === 'folha' && (
+                    <Recolhido titulo="Folha já usada?" resumo={`começa na ${inicio}ª`}>
+                      <CampoNumero
+                        rotulo="Começar em qual etiqueta da folha"
+                        nome="posicaoInicial"
+                        valor={posicao}
+                        aoMudar={setPosicao}
+                        ajuda="Ou clique na primeira que ainda está colada."
+                      />
+                      <div
+                        className="estoque-posicoes"
+                        style={{ gridTemplateColumns: `repeat(${modelo.colunas}, minmax(0, 1fr))` }}
+                        role="group"
+                        aria-label="Desenho da folha"
+                      >
+                        {Array.from({ length: porFolha }, (_, i) => i + 1).map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            tabIndex={-1}
+                            aria-label={`Começar na etiqueta ${n}`}
+                            className={n < inicio ? 'estoque-usada' : n === inicio ? 'estoque-inicio' : ''}
+                            onClick={() => {
+                              setPosicao(n);
+                            }}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </Recolhido>
+                  )}
+                  {modelo && (
+                    <Recolhido titulo="Medidas" resumo={emMm(modelo)}>
+                      <p className="secundario">Na primeira vez, imprima uma folha comum e confira por cima da etiqueta.</p>
+                      <div className="estoque-medidas-botoes">
+                        <Botao
+                          onClick={() => {
+                            setEditando(modelo);
+                          }}
+                        >
+                          Mudar as medidas
+                        </Botao>
+                        <Botao
+                          onClick={() => {
+                            setEditando('novo');
+                          }}
+                        >
+                          Novo tipo de etiqueta
+                        </Botao>
+                        <Botao tipo="discreto" onClick={() => void apagarModelo(modelo)}>
+                          Apagar este tipo
+                        </Botao>
+                      </div>
+                    </Recolhido>
+                  )}
+                </div>
+              </div>
+              <div className="papel-pe">
+                <div role="status">
+                  <TotalDoPapel rotulo="Total">{plural(total, 'etiqueta', 'etiquetas')}</TotalDoPapel>
+                  {folhas > 0 && total > 0 && <p className="secundario estoque-folhas">em {plural(folhas, 'folha', 'folhas')}</p>}
+                </div>
+                <AcoesDoFormulario>
+                  <Botao disabled={total === 0} onClick={() => void gerar('salvar').catch(avisos.erro)}>
+                    Salvar em PDF…
+                  </Botao>
+                </AcoesDoFormulario>
+              </div>
+            </aside>
+          }
+        >
+          <Grupo titulo="Peças" nome="itens">
+            {itens.length === 0 ? (
+              <EstadoVazio titulo="Nenhuma peça escolhida.">
+                Procure acima, ou abra uma entrada de mercadoria e clique em &quot;Fazer etiquetas&quot;.
+              </EstadoVazio>
+            ) : (
+              <>
+                <table className="tabela estoque-lista estoque-sem-rotulo" aria-label="Peças para etiquetar">
+                  <thead>
+                    <tr>
+                      <th scope="col">Peça</th>
+                      <th scope="col" className="direita so-na-larga">
+                        Preço
+                      </th>
+                      <th scope="col" className="estoque-coluna-numero">
+                        Etiquetas
+                      </th>
+                      <th scope="col">
+                        <span className="so-leitor">Ações</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itens.slice(0, limite).map((i) => (
+                      <LinhaEtiqueta key={i.peca.variacaoId} item={i} setItens={setItens} />
+                    ))}
+                  </tbody>
+                </table>
+                {faltam > 0 && (
+                  <Botao
+                    ref={mais}
+                    className="estoque-mostrar-mais"
                     onClick={() => {
-                      setPosicao(n);
+                      setLimite((l) => l + LINHAS_POR_VEZ);
                     }}
                   >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          <CampoCaixa rotulo="Mostrar o preço" marcado={mostrarPreco} aoMudar={setMostrarPreco} />
-          <CampoCaixa rotulo="Mostrar o nome da loja" marcado={mostrarLoja} aoMudar={setMostrarLoja} />
-        </Grupo>
-        {partes.length > 1 && (
-          <CampoSelecao
-            rotulo="Parte"
-            valor={parte}
-            aoMudar={(v) => {
-              setParte(v ?? 1);
-            }}
-            opcoes={partes.map((p, i) => ({
-              valor: i + 1,
-              rotulo: `Parte ${i + 1} de ${partes.length}: ${plural(p.reduce((s, x) => s + x.quantidade, 0), 'etiqueta', 'etiquetas')}`,
-            }))}
-            ajuda={`${plural(total, 'etiqueta', 'etiquetas')} são muitas para um arquivo só: o programa faz até ${MAXIMO_ETIQUETAS.toLocaleString('pt-BR')} de cada vez. Imprima esta parte; depois o programa passa para a próxima.`}
-          />
-        )}
-        <div className="estoque-bloco-topo">
-          <span role="status">
-            <b>{plural(total, 'etiqueta', 'etiquetas')}</b>
-            {folhas > 0 && total > 0 && ` em ${plural(folhas, 'folha', 'folhas')}`}
-          </span>
-          <Botao onClick={() => void gerar('salvar').catch(avisos.erro)}>Salvar em PDF…</Botao>
-        </div>
+                    Mostrar mais ({faltam.toLocaleString('pt-BR')} restantes)
+                  </Botao>
+                )}
+              </>
+            )}
+          </Grupo>
+        </ComPapel>
       </Formulario>
       {trazendo && (
         <TrazerPecas
@@ -302,32 +374,84 @@ const LinhaEtiqueta = memo(function LinhaEtiqueta({
 }) {
   return (
     <tr>
-      <th scope="row">{i.peca.descricao}</th>
-      <td>{i.peca.codigoBarras}</td>
-      <td className="direita">{formatarDinheiro(i.peca.precoCentavos)}</td>
+      <th scope="row">
+        <LinhaDePeca
+          nome={i.peca.descricao}
+          detalhe={
+            <>
+              {i.peca.codigoBarras}
+              <span className="so-na-estreita"> · {formatarDinheiro(i.peca.precoCentavos)}</span>
+            </>
+          }
+          corHex={i.peca.corHex}
+          tamanho={i.peca.tamanhoNome}
+        />
+      </th>
+      <td className="direita so-na-larga">{formatarDinheiro(i.peca.precoCentavos)}</td>
       <td className="estoque-coluna-numero">
-        <CampoNumero
+        <Contador
           rotulo={`Etiquetas de ${i.peca.descricao}`}
+          peca={i.peca.descricao}
           valor={i.quantidade}
           aoMudar={(quantidade) => {
-            setItens((lista) => lista.map((x) => (x === i ? { ...x, quantidade } : x)));
+            setItens((lista) => lista.map((x) => (x.peca.variacaoId === i.peca.variacaoId ? { ...x, quantidade } : x)));
           }}
         />
       </td>
-      <td>
+      <td className="direita">
         <Botao
           tipo="discreto"
           aria-label={`Tirar ${i.peca.descricao}`}
+          title="Tirar"
           onClick={() => {
-            setItens((lista) => lista.filter((x) => x !== i));
+            setItens((lista) => lista.filter((x) => x.peca.variacaoId !== i.peca.variacaoId));
           }}
         >
-          Tirar
+          <Icone nome="fechar" tamanho={18} />
         </Botao>
       </td>
     </tr>
   );
 });
+
+/** Largura do desenho no painel, em pixels. A proporção é a da etiqueta de verdade. */
+const LARGURA_EXEMPLO = 210;
+const PECA_EXEMPLO = { produtoNome: 'Nome da peça', corNome: 'Cor', tamanhoNome: 'M', precoCentavos: 9990, codigoBarras: '2000000000000' };
+/** Riscos de enfeite, em larguras de um código de verdade. O código que o leitor lê sai só no PDF. */
+const LARGURAS = '1 1 2 1 1 3 1 2 1 1 3 1 1 2 1 1 2 3 1 1 1 2 2 1 1 3 1 1 2 1 1 1 3 1 2 1 1 2 1'.split(' ').map(Number);
+const somaAte = (n: number) => LARGURAS.slice(0, n).reduce((s, l) => s + l, 0);
+const RISCOS = LARGURAS.map((l, i) => (i % 2 === 0 ? `M${somaAte(i)} 0h${l}v10h-${l}z` : '')).join('');
+
+function Exemplo({
+  modelo: m,
+  peca = PECA_EXEMPLO,
+  mostrarPreco,
+  mostrarLoja,
+}: {
+  modelo: ModeloEtiqueta;
+  peca?: Pick<Peca, 'produtoNome' | 'corNome' | 'tamanhoNome' | 'precoCentavos' | 'codigoBarras'> | undefined;
+  mostrarPreco: boolean;
+  mostrarLoja: boolean;
+}) {
+  const loja = useConsulta('configuracoes.loja.ler');
+  // Etiqueta alta (gôndola, tag) encolhe para não tomar o painel.
+  const pontosPorMm = Math.min(LARGURA_EXEMPLO / m.larguraMm, 130 / m.alturaMm);
+  return (
+    <figure className="estoque-exemplo" aria-hidden="true">
+      <div style={{ width: m.larguraMm * pontosPorMm, height: m.alturaMm * pontosPorMm, fontSize: (m.alturaMm / 11) * pontosPorMm } as CSSProperties}>
+        {mostrarLoja && <span>{loja.dados?.['loja.nome']}</span>}
+        <b>{peca.produtoNome}</b>
+        <span>
+          {[peca.corNome, peca.tamanhoNome].filter((n) => n !== 'Única' && n !== 'Único').join(' · ')} {mostrarPreco && <b>{formatarDinheiro(peca.precoCentavos)}</b>}
+        </span>
+        <svg viewBox={`0 0 ${somaAte(LARGURAS.length)} 10`} preserveAspectRatio="none">
+          <path d={RISCOS} />
+        </svg>
+        <small>{peca.codigoBarras}</small>
+      </div>
+    </figure>
+  );
+}
 
 function TrazerPecas({ aoFechar, aoTrazer }: { aoFechar: () => void; aoTrazer: (pecas: PecaEtiqueta[]) => void }) {
   const opcoes = useConsulta('estoque.opcoes.listar');
@@ -346,8 +470,10 @@ function TrazerPecas({ aoFechar, aoTrazer }: { aoFechar: () => void; aoTrazer: (
         }}
       >
         <p>Vem uma etiqueta para cada peça que está na loja. Depois você pode mudar as quantidades.</p>
-        <CampoSelecao rotulo="Categoria" vazio="Todas" valor={categoriaId} aoMudar={setCategoria} opcoes={paraEscolher(opcoes.dados?.categorias)} />
-        <CampoSelecao rotulo="Marca" vazio="Todas" valor={marcaId} aoMudar={setMarca} opcoes={paraEscolher(opcoes.dados?.marcas)} />
+        <div className="estoque-dois">
+          <CampoSelecao rotulo="Categoria" vazio="Todas" valor={categoriaId} aoMudar={setCategoria} opcoes={paraEscolher(opcoes.dados?.categorias)} />
+          <CampoSelecao rotulo="Marca" vazio="Todas" valor={marcaId} aoMudar={setMarca} opcoes={paraEscolher(opcoes.dados?.marcas)} />
+        </div>
         {(nenhuma || opcoes.erro) && <p role="alert">{opcoes.erro ?? 'Nenhuma peça com estoque nessa escolha.'}</p>}
       </Formulario>
     </Dialogo>
@@ -402,42 +528,78 @@ function EditarModelo({ modelo, aoFechar, aoSalvar }: { modelo: ModeloEtiqueta |
           aoSalvar(await chamar('estoque.etiquetas.salvarModelo', { ...valores, id: modelo?.id ?? null }));
         }}
       >
-        <p className="secundario">As medidas estão na embalagem das etiquetas. Tudo em milímetros.</p>
-        <div className="campos-lado-a-lado">
-          <CampoTexto
-            rotulo="Nome"
-            nome="nome"
-            valor={valores.nome}
-            aoMudar={(nome) => {
-              mudar({ nome });
-            }}
-            autoFocus
-          />
-          <CampoSelecao<ModeloEtiqueta['tipo']>
-            rotulo="Impressora"
-            nome="tipo"
-            valor={valores.tipo}
-            aoMudar={(tipo) => {
-              mudar({ tipo: tipo ?? 'termica' });
-            }}
-            opcoes={[
-              { valor: 'termica', rotulo: 'De etiqueta (rolo)' },
-              { valor: 'folha', rotulo: 'Comum (folha A4)' },
-            ]}
-          />
-        </div>
-        <div className="campos-lado-a-lado">
-          {medida('Largura da etiqueta', 'larguraMm')}
-          {medida('Altura da etiqueta', 'alturaMm')}
-          {contagem('Etiquetas lado a lado', 'colunas')}
-          {folha && contagem('Fileiras na folha', 'linhas')}
-          {medida('Espaço entre colunas', 'espacoHorizontalMm')}
-          {folha && medida('Espaço entre fileiras', 'espacoVerticalMm')}
-          {medida('Margem da esquerda', 'margemEsquerdaMm')}
-          {medida('Margem de cima', 'margemSuperiorMm')}
+        <div className="estoque-modelo">
+          <div className="estoque-pilha">
+            <div className="estoque-dois">
+              <CampoTexto
+                rotulo="Nome"
+                nome="nome"
+                valor={valores.nome}
+                aoMudar={(nome) => {
+                  mudar({ nome });
+                }}
+                autoFocus
+              />
+              <CampoSelecao<ModeloEtiqueta['tipo']>
+                rotulo="Impressora"
+                nome="tipo"
+                valor={valores.tipo}
+                aoMudar={(tipo) => {
+                  mudar({ tipo: tipo ?? 'termica' });
+                }}
+                opcoes={[
+                  { valor: 'termica', rotulo: 'De etiqueta (rolo)' },
+                  { valor: 'folha', rotulo: 'Comum (folha A4)' },
+                ]}
+              />
+            </div>
+            <p className="secundario">As medidas estão na embalagem das etiquetas. Tudo em milímetros.</p>
+            <div className="estoque-dois">
+              {medida('Largura da etiqueta', 'larguraMm')}
+              {medida('Altura da etiqueta', 'alturaMm')}
+              {contagem('Etiquetas lado a lado', 'colunas')}
+              {folha ? contagem('Fileiras na folha', 'linhas') : medida('Espaço entre colunas', 'espacoHorizontalMm')}
+              {folha && medida('Espaço entre colunas', 'espacoHorizontalMm')}
+              {folha && medida('Espaço entre fileiras', 'espacoVerticalMm')}
+              {medida('Margem da esquerda', 'margemEsquerdaMm')}
+              {medida('Margem de cima', 'margemSuperiorMm')}
+            </div>
+          </div>
+          <DesenhoDaFolha modelo={valores} />
         </div>
       </Formulario>
     </Dialogo>
+  );
+}
+
+/** A folha (ou a fileira do rolo) com as medidas digitadas, na proporção certa. O que passa da folha aparece passando. */
+function DesenhoDaFolha({ modelo: m }: { modelo: Omit<ModeloEtiqueta, 'id'> }) {
+  const n = (v: number, minimo = 0) => (Number.isFinite(v) ? Math.max(minimo, v) : minimo);
+  const colunas = Math.min(20, n(m.colunas, 1));
+  const linhas = m.tipo === 'folha' ? Math.min(40, n(m.linhas, 1)) : 1;
+  const [w, h] = [n(m.larguraMm, 1), n(m.alturaMm, 1)];
+  const [folhaW, folhaH] =
+    m.tipo === 'folha'
+      ? [210, 297]
+      : [2 * n(m.margemEsquerdaMm) + colunas * w + (colunas - 1) * n(m.espacoHorizontalMm), n(m.margemSuperiorMm) + h];
+  return (
+    <figure className="estoque-desenho">
+      <svg viewBox={`-2 -2 ${folhaW + 4} ${folhaH + 4}`} role="img" aria-label="Desenho com as medidas digitadas">
+        <rect className="estoque-desenho-folha" width={folhaW} height={folhaH} />
+        {Array.from({ length: colunas * linhas }, (_, i) => (
+          <rect
+            key={i}
+            className="estoque-desenho-etiqueta"
+            x={n(m.margemEsquerdaMm) + (i % colunas) * (w + n(m.espacoHorizontalMm))}
+            y={n(m.margemSuperiorMm) + Math.floor(i / colunas) * (h + n(m.espacoVerticalMm))}
+            width={w}
+            height={h}
+            rx={Math.min(1.5, h / 8)}
+          />
+        ))}
+      </svg>
+      <figcaption className="secundario">{m.tipo === 'folha' ? 'Uma folha A4' : 'Uma fileira do rolo'}</figcaption>
+    </figure>
   );
 }
 

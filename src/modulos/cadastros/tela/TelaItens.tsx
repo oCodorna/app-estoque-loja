@@ -4,9 +4,12 @@ import {
   CampoCaixa,
   CampoTexto,
   Dialogo,
+  EstadoErro,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
+  Situacao,
   Tabela,
   useAvisos,
   useConfirmar,
@@ -14,6 +17,7 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ItemCadastro, ListaCadastro } from '../contrato';
+import { Quantos } from './comum';
 
 const TEXTOS = {
   categorias: { titulo: 'Categorias', um: 'categoria', nova: 'Nova categoria', exemplo: 'Ex.: Camisetas, Calças, Vestidos' },
@@ -58,19 +62,24 @@ function TelaItens({ lista }: { lista: ListaCadastro }) {
       titulo: 'Nome',
       ordenarPor: (i) => i.nome,
       conteudo: (i) => (
-        <>
-          {i.nome} {!i.ativo && <span className="etiqueta">Inativa</span>}
-        </>
+        <span className={i.ativo ? 'cadastros-nome' : 'cadastros-nome cadastros-inativo'}>
+          {i.nome} {!i.ativo && <Situacao>Inativa</Situacao>}
+        </span>
       ),
     },
-    { titulo: 'Produtos', alinhar: 'direita', ordenarPor: (i) => i.produtos, conteudo: (i) => i.produtos },
+    { titulo: 'Produtos', alinhar: 'direita', ordenarPor: (i) => i.produtos, conteudo: (i) => <Quantos n={i.produtos} /> },
     {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (i) => (
-        <Botao tipo="discreto" aria-label={`${i.ativo ? 'Desativar' : 'Reativar'} ${i.nome}`} onClick={() => void mudarAtivo(i)}>
-          {i.ativo ? 'Desativar' : 'Reativar'}
-        </Botao>
+        <>
+          <Botao tipo="discreto" aria-label={`Editar ${i.nome}`} onClick={() => { setEditando(i); }}>
+            Editar
+          </Botao>
+          <Botao tipo="discreto" aria-label={`${i.ativo ? 'Desativar' : 'Reativar'} ${i.nome}`} onClick={() => void mudarAtivo(i)}>
+            {i.ativo ? 'Desativar' : 'Reativar'}
+          </Botao>
+        </>
       ),
     },
   ];
@@ -81,24 +90,26 @@ function TelaItens({ lista }: { lista: ListaCadastro }) {
         setEditando('novo');
       }}
     >
-      {textos.nova}
+      <Icone nome="mais" /> {textos.nova}
     </Botao>
   );
 
   return (
     <Pagina titulo={textos.titulo} acoes={botaoNovo}>
-      {itens.erro && <p role="alert">{itens.erro}</p>}
-      <Tabela
-        rotulo={textos.titulo}
-        linhas={itens.dados}
-        carregando={itens.carregando}
-        colunas={colunas}
-        chave={(i) => i.id}
-        textoBusca={(i) => i.nome}
-        aoAbrir={setEditando}
-        extra={<CampoCaixa rotulo="Mostrar inativas" marcado={incluirInativos} aoMudar={setIncluirInativos} />}
-        vazio={<EstadoVazio titulo={`Nenhuma ${textos.um} cadastrada.`}>{textos.exemplo}</EstadoVazio>}
-      />
+      {itens.erro && <EstadoErro aoTentarDeNovo={itens.recarregar}>{itens.erro}</EstadoErro>}
+      <div className="cadastros-lista">
+        <Tabela
+          rotulo={textos.titulo}
+          linhas={itens.dados}
+          carregando={itens.carregando}
+          colunas={colunas}
+          chave={(i) => i.id}
+          textoBusca={(i) => i.nome}
+          aoAbrir={setEditando}
+          extra={<CampoCaixa rotulo="Mostrar inativas" marcado={incluirInativos} aoMudar={setIncluirInativos} />}
+          vazio={<EstadoVazio titulo={`Nenhuma ${textos.um} cadastrada.`}>{textos.exemplo}</EstadoVazio>}
+        />
+      </div>
       {editando && (
         <EditarItem
           lista={lista}
