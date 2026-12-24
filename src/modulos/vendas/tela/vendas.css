@@ -206,6 +206,9 @@
   color: var(--sucesso);
   animation: sobe var(--calmo) var(--saida);
 }
+.vendas-busca + .vendas-feita {
+  margin-top: 1rem;
+}
 .vendas-feita > div:not(.acoes) {
   flex: 1;
   min-width: 15rem;
@@ -251,9 +254,6 @@
 .vendas-placar-fixo {
   grid-column: 2;
   grid-row: 1;
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: grid;
   gap: 0.7rem;
 }
@@ -269,6 +269,15 @@
   order: -1;
   min-height: 3.4rem;
   font-size: 1.15rem;
+}
+/* Só as formas rolam: a conta e "Concluir" ficam parados. 5.8rem = título e margens do diálogo. */
+@media (min-width: 981px) {
+  .vendas-pagar-corpo {
+    max-height: calc(92vh - 5.8rem);
+    overflow-y: auto;
+    margin: -4px;
+    padding: 4px;
+  }
 }
 .vendas-placar {
   display: grid;
@@ -705,7 +714,7 @@
     flex-basis: 10.3rem;
   }
   .vendas-filtros > .vendas-filtros-busca {
-    flex-basis: 15rem;
+    flex-basis: 13rem;
   }
   /* "Com defeito" embaixo do nome: ao lado, espremeria a peça. */
   .vendas-pecas .linha-peca {
@@ -751,5 +760,28 @@
     grid-column: 1 / -1;
     grid-template-columns: repeat(3, 1fr);
     border-left: 0;
+  }
+}
+
+/* Janela baixa (125%): a conta aperta para "Concluir" caber junto com um aviso. */
+@media (min-width: 981px) and (max-height: 620px) {
+  .vendas-placar {
+    padding-block: 0.6rem;
+  }
+  .vendas-placar p {
+    padding-block: 0.1rem;
+  }
+  .vendas-placar-fixo:has(.aviso-fixo) .vendas-placar-formas {
+    display: none;
+  }
+  .vendas-pagar {
+    row-gap: 0.7rem;
+  }
+  .vendas-pagar > .acoes {
+    grid-template-columns: 1fr auto;
+  }
+  .vendas-feita-selo {
+    width: 2.5rem;
+    height: 2.5rem;
   }
 }

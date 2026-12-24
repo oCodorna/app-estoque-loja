@@ -238,36 +238,38 @@ export function TelaVender() {
           se misturarem.
         </AvisoFixo>
       )}
-      {venda.feita && (
-        <div className="vendas-feita" role="status">
-          <svg className="vendas-feita-selo" width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
-            <circle cx="26" cy="26" r="24" pathLength="1" />
-            <path d="M15 27l8 8 15-17" pathLength="1" />
-          </svg>
-          <div>
-            <p>
-              Venda nº {venda.feita.vendaId} gravada: <strong>{formatarDinheiro(venda.feita.totalCentavos)}</strong>
-            </p>
-            <p className="vendas-feita-troco">
-              {venda.feita.trocoCentavos > 0 ? (
-                <>
-                  Troco: <strong>{formatarDinheiro(venda.feita.trocoCentavos)}</strong>
-                </>
-              ) : (
-                'Sem troco'
-              )}
-            </p>
-          </div>
-          <div className="acoes">
-            <BotoesImprimir documento={{ tipo: 'venda', id: venda.feita.vendaId }} />
-          </div>
-        </div>
-      )}
       <ComPapel
         topo={
-          <div className="vendas-busca">
-            <BuscaBalcao autoFocus aoEscolherPeca={somarPeca} aoEscolherModelo={abrirGrade} />
-          </div>
+          <>
+            <div className="vendas-busca">
+              <BuscaBalcao autoFocus aoEscolherPeca={somarPeca} aoEscolherModelo={abrirGrade} />
+            </div>
+            {venda.feita && (
+              <div className="vendas-feita" role="status">
+                <svg className="vendas-feita-selo" width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+                  <circle cx="26" cy="26" r="24" pathLength="1" />
+                  <path d="M15 27l8 8 15-17" pathLength="1" />
+                </svg>
+                <div>
+                  <p>
+                    Venda nº {venda.feita.vendaId} gravada: <strong>{formatarDinheiro(venda.feita.totalCentavos)}</strong>
+                  </p>
+                  <p className="vendas-feita-troco">
+                    {venda.feita.trocoCentavos > 0 ? (
+                      <>
+                        Troco: <strong>{formatarDinheiro(venda.feita.trocoCentavos)}</strong>
+                      </>
+                    ) : (
+                      'Sem troco'
+                    )}
+                  </p>
+                </div>
+                <div className="acoes">
+                  <BotoesImprimir documento={{ tipo: 'venda', id: venda.feita.vendaId }} />
+                </div>
+              </div>
+            )}
+          </>
         }
         papel={
           <Papel
@@ -495,10 +497,15 @@ function ListaDeItens({
                 </td>
                 <td>
                   <NomeDaPeca peca={i}>
-                    <span className="vendas-junto">{formatarDinheiro(i.precoCentavos)} cada</span>
-                    {i.precoCentavos < i.precoTabelaCentavos && (
-                      <span className="vendas-junto"> (promoção, era {formatarDinheiro(i.precoTabelaCentavos)})</span>
-                    )}
+                    {/* Uma peça sem desconto: o preço já é o total da linha. */}
+                    {i.quantidade > 1 || desconto > 0 || i.precoCentavos < i.precoTabelaCentavos ? (
+                      <>
+                        <span className="vendas-junto">{formatarDinheiro(i.precoCentavos)} cada</span>
+                        {i.precoCentavos < i.precoTabelaCentavos && (
+                          <span className="vendas-junto"> (promoção, era {formatarDinheiro(i.precoTabelaCentavos)})</span>
+                        )}
+                      </>
+                    ) : null}
                   </NomeDaPeca>
                   {i.foraDeVenda ? (
                     <p className="campo-erro">Esta peça não está mais à venda. Tire-a da lista.</p>

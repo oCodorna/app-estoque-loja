@@ -194,7 +194,7 @@ export function ListaDevolucoes({ devolucoes, daVenda = false }: { devolucoes: D
               { titulo: 'Venda original', soNaLarga: true, conteudo: (d: DevolucaoResumo) => (d.vendaId ? `nº ${d.vendaId}` : '—') },
               { titulo: 'Cliente', conteudo: (d: DevolucaoResumo) => d.clienteNome ?? <span className="secundario">Sem cliente</span> },
             ]),
-        { titulo: 'Motivo', soNaLarga: !daVenda, conteudo: (d) => d.motivo },
+        { titulo: 'Motivo', soNaLarga: true, conteudo: (d) => d.motivo },
         { titulo: 'Valor', alinhar: 'direita', conteudo: (d) => <b>{formatarDinheiro(d.totalCentavos)}</b> },
       ]}
     />

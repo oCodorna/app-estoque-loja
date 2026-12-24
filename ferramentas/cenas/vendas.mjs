@@ -165,8 +165,8 @@ export const cenas = [
       }
       await busca(a).fill(escolhido.nome);
       await a.tecla('Enter');
-      await a.dialogo().getByRole('table').or(a.pagina.getByRole('option').first()).first().waitFor();
-      if (await a.pagina.getByRole('option').count()) await a.tecla('Enter');
+      await a.dialogo().getByRole('table').or(a.pagina.getByRole('listbox')).first().waitFor();
+      if (await a.pagina.getByRole('listbox').count()) await a.tecla('Enter');
       await a.dialogo().getByRole('table').waitFor();
     },
   },
