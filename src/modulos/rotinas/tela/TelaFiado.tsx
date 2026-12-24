@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { formatarDia, somarMeses } from '../../../compartilhado/datas';
-import { formatarDinheiro, formatarValor, lerDinheiro } from '../../../compartilhado/dinheiro';
+import { formatarDia, somarDias, somarMeses } from '../../../compartilhado/datas';
+import { dividirEmParcelas, formatarDinheiro, formatarValor, lerDinheiro } from '../../../compartilhado/dinheiro';
 import {
   AvisoFixo,
   Botao,
@@ -23,27 +23,19 @@ import {
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo } from '../../comum/contrato';
 import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
+import { calcularEncargos } from '../calculos';
 import type { Devedor } from '../contrato';
 import { Cartao, hojeNaTela, novoPedido, plural, Prazo } from './comuns';
-
-const iniciais = (nome: string) => {
-  const partes = nome.trim().split(/\s+/);
-  return `${partes[0]?.charAt(0) ?? ''}${partes.length > 1 ? (partes.at(-1)?.charAt(0) ?? '') : ''}`.toUpperCase();
-};
+import './condicional-fiado.css';
 
 const COLUNAS: Coluna<Devedor>[] = [
   {
     titulo: 'Cliente',
     ordenarPor: (d) => d.nome,
     conteudo: (d) => (
-      <span className="rotinas-cliente">
-        <span className="rotinas-iniciais" aria-hidden="true">
-          {iniciais(d.nome)}
-        </span>
-        <span>
-          <b>{d.nome}</b>
-          <span className="secundario rotinas-telefone">{d.telefone}</span>
-        </span>
+      <span className="rotinas-pessoa">
+        <b>{d.nome}</b>
+        {d.telefone && <small>{d.telefone}</small>}
       </span>
     ),
   },
@@ -204,6 +196,10 @@ function FormularioEncargos({ multaInicial, jurosInicial, aoFechar }: { multaIni
   const [juros, setJuros] = useState(formatarValor(jurosInicial));
   const avisos = useAvisos();
   const ler = (texto: string) => (texto.trim() === '' ? 0 : (lerDinheiro(texto) ?? -1));
+  const taxas = { multaPontos: ler(multa), jurosMesPontos: ler(juros) };
+  const valem = Object.values(taxas).every((v) => v >= 0 && v <= 10_000);
+  const hoje = hojeNaTela();
+  const encargos = valem ? calcularEncargos({ abertoCentavos: 10_000, vencimento: somarDias(hoje, -30), ultimoPagamento: null }, hoje, taxas) : 0;
   return (
     <Formulario
       aoCancelar={aoFechar}
@@ -220,6 +216,20 @@ function FormularioEncargos({ multaInicial, jurosInicial, aoFechar }: { multaIni
         <CampoPorcento rotulo="Multa (%)" ajuda="Uma vez, quando atrasa" valor={multa} aoMudar={setMulta} />
         <CampoPorcento rotulo="Juros ao mês (%)" ajuda="Contados por dia de atraso" valor={juros} aoMudar={setJuros} />
       </div>
+      {valem && (
+        <p className="rotinas-exemplo">
+          Exemplo: parcela de {formatarDinheiro(10_000)} com 30 dias de atraso{' '}
+          {encargos > 0 ? (
+            <>
+              vira <b>{formatarDinheiro(10_000 + encargos)}</b>
+            </>
+          ) : (
+            <>
+              continua <b>{formatarDinheiro(10_000)}</b>
+            </>
+          )}
+        </p>
+      )}
     </Formulario>
   );
 }
@@ -233,14 +243,20 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
   const [observacao, setObservacao] = useState('');
   const [cadastrando, setCadastrando] = useState(false);
   const avisos = useAvisos();
+  const divisao = valor && parcelas ? dividirEmParcelas(valor, Math.min(parcelas, 60)) : [];
+  const [primeira] = divisao;
   return (
     <>
-      <Dialogo titulo="Lançar dívida do caderno" aoFechar={aoFechar} largo>
-        <div className="rotinas-secao">
-          <p>Para dívida antiga, de antes de usar o programa. Venda nova no fiado é feita na tela de vender.</p>
+      <Dialogo titulo="Lançar dívida do caderno" aoFechar={aoFechar}>
+        <div className="rotinas-divida">
+          <p className="secundario">Para dívida antiga, de antes de usar o programa. Venda nova no fiado é feita na tela de vender.</p>
           {cliente ? (
-            <p>
-              Cliente: <strong>{cliente.nome}</strong>{' '}
+            <div className="rotinas-escolhido">
+              <div>
+                <span className="secundario">Cliente</span>
+                <strong>{cliente.nome}</strong>
+                {cliente.dividaCentavos > 0 && <span className="secundario">Já deve {formatarDinheiro(cliente.dividaCentavos)}</span>}
+              </div>
               <Botao
                 tipo="discreto"
                 onClick={() => {
@@ -249,20 +265,19 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
               >
                 Trocar cliente
               </Botao>
-            </p>
+            </div>
           ) : (
-            <>
+            <div className="rotinas-escolher">
               <BuscaCliente aoEscolher={setCliente} autoFocus />
-              <div className="rotinas-linha">
-                <Botao
-                  onClick={() => {
-                    setCadastrando(true);
-                  }}
-                >
-                  Cadastrar cliente novo
-                </Botao>
-              </div>
-            </>
+              <Botao
+                tipo="discreto"
+                onClick={() => {
+                  setCadastrando(true);
+                }}
+              >
+                <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
+              </Botao>
+            </div>
           )}
           <Formulario
             aoCancelar={aoFechar}
@@ -280,12 +295,22 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
               aoGravar(cliente?.id ?? 0);
             }}
           >
-            <div className="campos-lado-a-lado">
+            <div className="rotinas-valor-grande">
               <CampoDinheiro rotulo="Valor total que falta pagar" nome="valorCentavos" valor={valor} aoMudar={setValor} />
+            </div>
+            <div className="rotinas-dois-campos">
               <CampoNumero rotulo="Parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
               <CampoData rotulo="Primeiro vencimento" nome="primeiroVencimento" valor={vencimento} aoMudar={setVencimento} />
             </div>
-            <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+            {primeira !== undefined && vencimento && (
+              <p className="rotinas-exemplo">
+                {divisao.length === 1 ? 'Uma parcela' : `${divisao.length} parcelas`} de <b>{formatarDinheiro(primeira)}</b>
+                {divisao.length === 1
+                  ? `, em ${formatarDia(vencimento)}`
+                  : `, de ${formatarDia(vencimento)} a ${formatarDia(somarMeses(vencimento, divisao.length - 1))}`}
+              </p>
+            )}
+            <CampoTexto rotulo="Observação" nome="observacao" ajuda="Opcional" valor={observacao} aoMudar={setObservacao} />
           </Formulario>
         </div>
       </Dialogo>
