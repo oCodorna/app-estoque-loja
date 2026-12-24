@@ -179,7 +179,7 @@ export const cenas = [
     },
   },
   {
-    nome: 'dialogo-abrir-caixa', dados: 'vazia', endereco: '#/vendas/nova', passos: abrirBotao('Abrir caixa'),
+    nome: 'dialogo-abrir-caixa', dados: 'vazia', endereco: '#/vendas/nova', passos: abrirBotao('Abrir o caixa'),
   },
   { nome: 'trocas', endereco: '#/vendas/trocas' },
   { nome: 'trocas-nada', endereco: '#/vendas/trocas', passos: async (a) => { await a.campo('Buscar a venda').fill('zzzz'); await a.texto('Nenhuma venda encontrada.'); } },

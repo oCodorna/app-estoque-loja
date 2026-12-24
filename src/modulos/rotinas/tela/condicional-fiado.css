@@ -396,15 +396,6 @@ p.rotinas-restante-nada {
 .dialogo-texto > p + .aviso-fixo {
   margin-top: 0.9rem;
 }
-.rotinas-sem-volta .botao-principal {
-  background: var(--erro);
-  border-color: var(--erro);
-  color: var(--sobre-erro);
-}
-.rotinas-sem-volta .botao-principal:hover {
-  background: var(--erro-escuro);
-  border-color: var(--erro-escuro);
-}
 .rotinas-divida {
   display: grid;
   gap: 1rem;

@@ -241,6 +241,7 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
         <DialogoMotivo
           titulo={`Cancelar a entrada nº ${e.id}?`}
           acao="Cancelar entrada"
+          semVolta
           explicacao={`${pecas(total)} ${total === 1 ? 'sai' : 'saem'} do estoque${
             e.contas.length > 0 ? ' e as contas a pagar desta compra são canceladas' : ''
           }. Não dá para desfazer: se precisar, lance a entrada de novo.`}

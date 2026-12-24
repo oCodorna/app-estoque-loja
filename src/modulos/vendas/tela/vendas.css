@@ -29,10 +29,14 @@
 .pagina:has(.vendas-imprimir) > .pagina-cabecalho {
   flex-shrink: 0;
 }
+/* Título curto ("Venda nº 320") e cinco botões: cabem numa linha. */
+.pagina:has(.vendas-imprimir) > .pagina-cabecalho > :first-child {
+  flex-basis: 10rem;
+}
 .vendas-seta-volta {
   transform: rotate(180deg);
 }
-/* Cancelar o que já foi feito: à parte, sem o peso do vermelho cheio. */
+/* Desativar o cliente: à parte, sem o peso do vermelho cheio. */
 .vendas-cancelar {
   justify-self: start;
   margin-left: -0.6rem;
@@ -500,6 +504,21 @@
 .tabela tr:has(.vendas-cancelada) {
   color: var(--texto-fraco);
 }
+.vendas-filtros > .botao {
+  align-self: flex-end;
+}
+.vendas-filtros > .botao[aria-expanded='true'] {
+  background: var(--marca-clara);
+}
+.vendas-mais-filtros {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+.vendas-mais-filtros .campo {
+  flex: 0 1 14rem;
+}
 .vendas-estreita {
   max-width: 52rem;
 }
@@ -652,15 +671,6 @@
 .vendas-grade .vendas-sem-estoque input:not(:focus) {
   background: transparent;
   border-color: var(--linha-forte);
-}
-.vendas-perigo .botao-principal {
-  background: var(--erro);
-  border-color: var(--erro);
-  color: var(--sobre-erro);
-}
-.vendas-perigo .botao-principal:hover {
-  background: var(--erro-escuro);
-  border-color: var(--erro-escuro);
 }
 .vendas-o-que-volta {
   display: grid;

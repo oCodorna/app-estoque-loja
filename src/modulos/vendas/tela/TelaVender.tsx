@@ -226,7 +226,7 @@ export function TelaVender() {
                 setJanela({ tipo: 'caixa' });
               }}
             >
-              Abrir caixa
+              Abrir o caixa
             </Botao>
           }
         >

@@ -84,7 +84,7 @@ export function TelaDespesasFixas() {
       descricao="Aluguel, internet, contador... O programa lança a conta deste mês e a do próximo sozinho."
       acoes={
         <>
-          <Botao onClick={() => void navegar('/rotinas/contas')}><Icone nome="direita" className="rotinas-seta-volta" />Voltar às contas</Botao>
+          <Botao onClick={() => void navegar('/rotinas/contas')}><Icone nome="igual" tamanho={18} className="rotinas-seta-volta" />Voltar às contas</Botao>
           <Botao
             tipo="principal"
             onClick={() => {

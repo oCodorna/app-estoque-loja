@@ -417,12 +417,15 @@ small {
   background: var(--botao-em-cima);
   border-color: var(--botao-em-cima);
 }
-.botao-perigo {
+/* Num diálogo com o sinal de alerta vermelho, o botão que faz é vermelho também. */
+.botao-perigo,
+.dialogo:has(> .dialogo-cabeca .dialogo-icone-erro) .formulario > .acoes .botao-principal {
   background: var(--erro);
   border-color: var(--erro);
   color: var(--sobre-erro);
 }
-.botao-perigo:hover {
+.botao-perigo:hover,
+.dialogo:has(> .dialogo-cabeca .dialogo-icone-erro) .formulario > .acoes .botao-principal:hover {
   background: var(--erro-escuro);
   border-color: var(--erro-escuro);
 }
@@ -1323,8 +1326,13 @@ option {
 :root:has(.com-papel) .avisos {
   max-width: min(36rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
 }
+/* A barra fica no meio da tela quando a lista é curta: o aviso acompanha, sempre acima dela. */
+.barra-presa {
+  anchor-name: --barra-presa;
+}
 :root:has(.barra-presa) .avisos {
-  bottom: 5.75rem;
+  position-anchor: --barra-presa;
+  bottom: calc(anchor(--barra-presa top, 5.15rem) + 0.6rem);
 }
 @media (max-width: 980px) {
   :root:has(.com-papel) .avisos {

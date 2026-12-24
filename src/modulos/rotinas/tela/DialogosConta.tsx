@@ -181,7 +181,11 @@ export function DialogoConta({ id, aoFechar, aoGravar }: { id: number; aoFechar:
   };
   const titulo = { ver: 'Conta a pagar', pagar: 'Pagar conta', alterar: 'Alterar conta', cancelar: 'Cancelar conta' }[modo];
   return (
-    <Dialogo titulo={c ? `${titulo}: ${c.descricao}` : titulo} aoFechar={aoFechar}>
+    <Dialogo
+      titulo={c ? `${titulo}: ${c.descricao}` : titulo}
+      aoFechar={aoFechar}
+      icone={modo === 'cancelar' ? { nome: 'alerta', nivel: 'erro' } : undefined}
+    >
       {conta.erro && <AvisoFixo nivel="erro">{conta.erro}</AvisoFixo>}
       {!c && <Botao onClick={aoFechar}>Fechar</Botao>}
       {c && modo === 'ver' && <VerConta conta={c} aoFechar={aoFechar} aoGravar={aoGravar} aoMudarModo={setModo} />}

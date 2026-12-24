@@ -553,7 +553,7 @@ export function DialogoAbrirCaixa({
   return (
     <Dialogo titulo="Abrir o caixa" aoFechar={aoFechar}>
       <Formulario
-        textoSalvar="Abrir caixa"
+        textoSalvar="Abrir o caixa"
         aoCancelar={aoFechar}
         aoSalvar={async () => {
           await chamar('vendas.caixa.abrir', { trocoInicialCentavos: troco ?? 0 });
