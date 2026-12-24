@@ -25,6 +25,16 @@ export const cenas = [
   gaveta('Estoque'),
   gaveta('Cadastros'),
   gaveta('Rotinas'),
+  {
+    // Com o menu rolado a gaveta já ficou escondida uma vez: o clique só passa se ela estiver à vista.
+    nome: 'gaveta-menu-rolado', repetir: true, endereco: '#/rotinas/contas',
+    passos: async (a) => {
+      await a.pagina.locator('.menu-rolou').waitFor();
+      const nav = a.pagina.getByRole('navigation');
+      await nav.getByRole('button', { name: 'Rotinas' }).click();
+      await nav.getByRole('link', { name: 'Balanço' }).click({ trial: true });
+    },
+  },
   { nome: 'menu-na-gaveta', escuro: true, endereco: '#/cadastros/cores' },
   { nome: 'menu-ultimo', escuro: true, endereco: '#/configuracoes/backup' },
   {
