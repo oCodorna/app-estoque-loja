@@ -1,19 +1,99 @@
 // Cenas do lote 4: Início, Relatórios, Cadastros e Configurações. Como escrever uma: veja o alto de ferramentas/janela-telas.mjs.
+// As de nome "inicio-..." que mudam os dados ficam no fim: a loja inventada é a mesma para todas as cenas da rodada.
 const RELATORIOS = [
   'vendas-periodo', 'vendas-por', 'vendas-formas', 'mais-vendidos', 'curva-abc', 'estoque-posicao', 'pecas-paradas', 'grade-furada', 'reposicao',
   'resultado', 'lucro', 'caixas', 'fiado', 'contas', 'condicionais',
 ];
+const relatorio = (nome, consulta, resto = {}) => ({ nome: `relatorio-${nome}`, endereco: `#/relatorios/${consulta}`, ...resto });
+const pronto = (a) => a.pagina.locator('.relatorios-corpo[aria-busy=false]').waitFor();
+/** Rola até o fim da tela: o que fica abaixo da primeira dobra também se olha. */
+const ateOFim = async (a) => {
+  await a.pagina.locator('#conteudo').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  await a.pagina.waitForTimeout(300);
+};
+const abrirNovo = (nome) => async (a) => {
+  await a.botao(nome).click();
+  await a.dialogo().waitFor();
+};
+const editar = (nome) => async (a) => {
+  await a.botao(`Editar ${nome}`).click();
+  await a.dialogo().waitFor();
+};
 
 export const cenas = [
   { nome: 'inicio', escuro: true, grande: true, endereco: '#/' },
+  {
+    nome: 'inicio-fim', repetir: true, escuro: true, endereco: '#/',
+    passos: async (a) => {
+      await a.pagina.locator('.relatorios-detalhe').waitFor();
+      await ateOFim(a);
+      await a.pagina.locator('.relatorios-barras').waitFor();
+      await ateOFim(a);
+    },
+  },
+  {
+    nome: 'inicio-grafico-lido', repetir: true, escuro: true, endereco: '#/',
+    passos: async (a) => {
+      await a.pagina.locator('.relatorios-colunas').focus();
+      for (const t of ['End', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) await a.tecla(t);
+    },
+  },
+  { nome: 'primeiros-passos', dados: 'vazia', grande: true, endereco: '#/' },
   { nome: 'relatorios', grande: true, endereco: '#/relatorios' },
-  ...RELATORIOS.map((id) => ({ nome: `relatorio-${id}`, escuro: id === 'vendas-periodo', endereco: `#/relatorios/${id}` })),
+  ...RELATORIOS.map((id) => relatorio(id, id, { escuro: ['vendas-periodo', 'curva-abc'].includes(id), grande: id === 'caixas', passos: pronto })),
+  ...['vendas-periodo', 'caixas', 'estoque-posicao', 'resultado'].map((id) =>
+    relatorio(`${id}-fim`, id, { repetir: true, passos: async (a) => { await pronto(a); await ateOFim(a); } })),
+  relatorio('mais-filtros', 'mais-vendidos?categoriaId=1&periodo=escolher&inicio=2026-01-01&fim=2026-12-31', { passos: pronto }),
+  relatorio('por-mes', 'vendas-periodo?agrupar=mes&periodo=escolher&inicio=2026-01-01&fim=2026-12-31', { passos: pronto }),
+  relatorio('escolher-datas', 'lucro?periodo=escolher'),
+  relatorio('nada', 'lucro?busca=zzz', { passos: pronto }),
+  relatorio('parcelas', 'fiado?agrupar=parcela', { passos: pronto }),
+  relatorio('contas-pagas', 'contas?situacao=pagas', { passos: pronto }),
+  relatorio('significados', 'caixas', { passos: async (a) => { await pronto(a); await a.pagina.getByText('O que significa cada coluna').click(); } }),
+  { nome: 'relatorio-vazio', dados: 'vazia', endereco: '#/relatorios/vendas-periodo', passos: pronto },
   { nome: 'categorias', grande: true, endereco: '#/cadastros/categorias' },
   { nome: 'marcas', endereco: '#/cadastros/marcas' },
   { nome: 'colecoes', endereco: '#/cadastros/colecoes' },
-  { nome: 'tamanhos', endereco: '#/cadastros/tamanhos' },
-  { nome: 'cores', endereco: '#/cadastros/cores' },
-  { nome: 'loja', endereco: '#/configuracoes/loja' },
+  { nome: 'colecoes-vazia', dados: 'vazia', endereco: '#/cadastros/colecoes' },
+  { nome: 'tamanhos', escuro: true, endereco: '#/cadastros/tamanhos' },
+  {
+    nome: 'tamanhos-movido', repetir: false, endereco: '#/cadastros/tamanhos',
+    passos: async (a) => {
+      await a.botao('Descer P').focus();
+      for (let i = 0; i < 2; i += 1) {
+        const antes = await a.pagina.locator('.cadastros-fita').textContent();
+        await a.tecla('Enter');
+        await a.pagina.waitForFunction((t) => document.querySelector('.cadastros-fita').textContent !== t, antes);
+      }
+      await a.pagina.waitForFunction(() => document.activeElement.getAttribute('aria-label') === 'Descer P');
+    },
+  },
+  { nome: 'cores', escuro: true, endereco: '#/cadastros/cores' },
+  { nome: 'categoria-nova', endereco: '#/cadastros/categorias', passos: abrirNovo('Nova categoria') },
+  { nome: 'tamanho-novo', endereco: '#/cadastros/tamanhos', passos: abrirNovo('Novo tamanho') },
+  { nome: 'cor-editar', escuro: true, endereco: '#/cadastros/cores', passos: editar('Azul') },
+  { nome: 'cor-nova', endereco: '#/cadastros/cores', passos: abrirNovo('Nova cor') },
+  { nome: 'loja', escuro: true, endereco: '#/configuracoes/loja' },
+  { nome: 'loja-fim', repetir: true, endereco: '#/configuracoes/loja', passos: (a) => a.campo('Desconto alto: acima de (%)').scrollIntoViewIfNeeded() },
   { nome: 'copias', escuro: true, endereco: '#/configuracoes/backup' },
-  { nome: 'primeiros-passos', dados: 'vazia', endereco: '#/' },
+  {
+    // Peça parada depois de 1 dia: aparecem todos os avisos que a loja inventada consegue ter.
+    nome: 'inicio-todos-os-avisos', endereco: '#/',
+    passos: async (a) => {
+      await a.chamar('configuracoes.loja.gravar', { 'estoque.dias_peca_parada': 1 });
+      await a.pagina.reload();
+      await a.pagina.locator('.relatorios-mais-alertas summary').click();
+    },
+  },
+  {
+    // Cancela as vendas de hoje: é a loja de manhã, antes da primeira venda.
+    nome: 'inicio-sem-venda-hoje', endereco: '#/',
+    passos: async (a) => {
+      const hoje = (await a.chamar('relatorios.painel.ler')).hoje;
+      const { vendas } = await a.chamar('vendas.feitas.listar', { inicio: hoje, fim: hoje });
+      for (const v of vendas) if (!v.canceladaEm) await a.chamar('vendas.feitas.cancelar', { vendaId: v.id, motivo: 'Teste da tela' });
+      await a.pagina.reload();
+      await a.pagina.locator('.relatorios-hoje').waitFor();
+    },
+  },
 ];

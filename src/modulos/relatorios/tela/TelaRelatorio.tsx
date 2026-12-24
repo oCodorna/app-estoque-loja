@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { AvisoFixo, Botao, Dica, EstadoVazio, Icone, Pagina, Tabela, useAvisos, type Coluna } from '../../../tela/componentes';
+import { Botao, EstadoErro, EstadoVazio, Icone, Numeros, Pagina, Recolhido, Tabela, useAvisos, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
-import { RELATORIOS, definicao, type Filtros, type IdRelatorio, type Linha, type NumeroResumo, type Relatorio } from '../contrato';
+import { RELATORIOS, definicao, type Filtros, type IdRelatorio, type Linha, type Relatorio } from '../contrato';
 import { eNumero, formatarValorDe, textoPeriodo } from '../formatar';
+import { Celula, numerosDaTela, somemNaEstreita } from './apresentar';
 import { BarraFiltros } from './BarraFiltros';
 import { Grafico } from './Grafico';
 import { datasIncompletas, destinoDaAcao, escreverFiltros, lerFiltros } from './filtros-endereco';
@@ -37,7 +38,9 @@ function Aberto({ id }: { id: IdRelatorio }) {
       descricao={def.descricao}
       acoes={
         <>
-          <Botao onClick={() => void navegar('/relatorios')}>Outros relatórios</Botao>
+          <Botao onClick={() => void navegar('/relatorios')}>
+            <Icone nome="direita" tamanho={18} className="relatorios-para-tras" /> Outros relatórios
+          </Botao>
           {def.acao && <Botao onClick={() => void navegar(destinoDaAcao(id, filtros))}>{def.acao.rotulo}</Botao>}
         </>
       }
@@ -48,43 +51,28 @@ function Aberto({ id }: { id: IdRelatorio }) {
   );
 }
 
+/** Uma folha só, na ordem em que se lê: o número que responde, o desenho e, embaixo, a conta linha por linha. */
 function Conteudo({ id, filtros }: { id: IdRelatorio; filtros: Filtros }) {
-  const { dados: r, erro, carregando } = useConsulta('relatorios.relatorio.gerar', { id, filtros });
-  if (erro) return <AvisoFixo nivel="erro">{erro}</AvisoFixo>;
+  const { dados: r, erro, carregando, recarregar } = useConsulta('relatorios.relatorio.gerar', { id, filtros });
+  if (erro) return <EstadoErro aoTentarDeNovo={recarregar}>{erro}</EstadoErro>;
   if (!r) return <p className="carregando">Calculando…</p>;
+  const comLinhas = r.linhas.length > 0;
   return (
-    <div className="relatorios-corpo" aria-busy={carregando}>
-      <div className="relatorios-faixa-periodo">
-        <p>
-          <b>{textoPeriodo(r)}</b>
-        </p>
-        <Exportar id={id} filtros={filtros} vazio={r.linhas.length === 0 || carregando} />
-      </div>
-      <Numeros numeros={r.resumo} />
+    <div className="cartao relatorios-corpo" aria-busy={carregando}>
+      <header className="relatorios-topo-da-folha">
+        <h2>{textoPeriodo(r)}</h2>
+        <Exportar id={id} filtros={filtros} vazio={!comLinhas || carregando} />
+      </header>
+      {comLinhas && <Numeros itens={numerosDaTela(r)} />}
       {r.avisos.map((a) => (
-        <AvisoFixo key={a} nivel="info">
-          {a}
-        </AvisoFixo>
+        <p key={a} className="relatorios-nota">
+          <Icone nome="info" tamanho={18} /> {a}
+        </p>
       ))}
-      {r.grafico && <Grafico dados={r.grafico} />}
-      {r.linhas.length > 0 && <Significados r={r} />}
+      {r.grafico && <Grafico dados={r.grafico} comHoje={r.periodo !== null && r.periodo.fim >= r.geradoEm.slice(0, 10)} />}
+      {comLinhas && <Significados r={r} />}
       <TabelaRelatorio key={r.colunas.map((c) => c.chave).join()} r={r} />
     </div>
-  );
-}
-
-export function Numeros({ numeros }: { numeros: readonly NumeroResumo[] }) {
-  return (
-    <ul className="relatorios-numeros">
-      {numeros.map((n) => (
-        <li key={n.rotulo}>
-          <span>
-            {n.rotulo} <Dica sobre={n.rotulo}>{n.significado}</Dica>
-          </span>
-          <strong className={Number(n.valor) < 0 ? 'numero-grande relatorios-negativo' : 'numero-grande'}>{formatarValorDe(n.tipo, n.valor)}</strong>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -92,22 +80,22 @@ function Significados({ r }: { r: Relatorio }) {
   const colunas = r.colunas.filter((c) => c.significado);
   if (colunas.length === 0) return null;
   return (
-    <details className="relatorios-significados">
-      <summary>O que significa cada coluna</summary>
-      <dl>
+    <Recolhido titulo="O que significa cada coluna">
+      <dl className="relatorios-significados">
         {colunas.map((c) => (
           <div key={c.chave}>
             <dt>{c.titulo}:</dt> <dd>{c.significado}</dd>
           </div>
         ))}
       </dl>
-    </details>
+    </Recolhido>
   );
 }
 
 function TabelaRelatorio({ r }: { r: Relatorio }) {
   const linhas = useMemo(() => r.linhas.map((l, indice) => ({ ...l, indice })), [r]);
   const comEstilo = linhas.some((l) => l.estilo);
+  const somem = somemNaEstreita(r);
   const colunas = useMemo(
     () =>
       r.colunas.map((c): Coluna<Linha> => {
@@ -115,20 +103,16 @@ function TabelaRelatorio({ r }: { r: Relatorio }) {
         return {
           titulo: c.titulo,
           alinhar: eNumero(c.tipo) ? 'direita' : 'esquerda',
+          soNaLarga: c.chave in somem,
           // Numa conta que se lê de cima para baixo, mudar a ordem tiraria o sentido.
           ...(comEstilo ? {} : { ordenarPor: (l: Linha) => l.valores[c.chave] ?? vazio }),
-          conteudo: (l) => {
-            const valor = l.valores[c.chave];
-            const classe = [l.estilo ? `relatorios-${l.estilo}` : '', typeof valor === 'number' && valor < 0 ? 'relatorios-negativo' : ''].join(' ').trim();
-            const texto = formatarValorDe(c.tipo, valor);
-            return classe ? <span className={classe}>{texto}</span> : texto;
-          },
+          conteudo: (l) => <Celula r={r} coluna={c} linha={l} />,
         };
       }),
-    [r, comEstilo],
+    [r, comEstilo, somem],
   );
   return (
-    <>
+    <div className={r.colunas.length <= 4 ? 'relatorios-tabela relatorios-tabela-curta' : 'relatorios-tabela'}>
       <Tabela
         rotulo={r.titulo}
         linhas={linhas}
@@ -143,12 +127,12 @@ function TabelaRelatorio({ r }: { r: Relatorio }) {
             .filter((c) => r.total?.[c.chave] != null)
             .map((c) => (
               <span key={c.chave}>
-                {c.titulo}: <b>{formatarValorDe(c.tipo, r.total?.[c.chave])}</b>
+                {c.titulo} <b>{formatarValorDe(c.tipo, r.total?.[c.chave])}</b>
               </span>
             ))}
         </p>
       )}
-    </>
+    </div>
   );
 }
 

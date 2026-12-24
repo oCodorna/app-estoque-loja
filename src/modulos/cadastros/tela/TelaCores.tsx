@@ -5,14 +5,19 @@ import {
   CampoCaixa,
   CampoTexto,
   Dialogo,
+  EstadoErro,
   Formulario,
+  Icone,
+  Miniatura,
   Pagina,
+  Situacao,
   Tabela,
   useAvisos,
   type Coluna,
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import { ID_SEM_GRADE, type CorCadastro } from '../contrato';
+import { Quantos } from './comum';
 
 export function TelaCores() {
   const [incluirInativos, setIncluirInativos] = useState(false);
@@ -34,21 +39,29 @@ export function TelaCores() {
       titulo: 'Cor',
       ordenarPor: (c) => c.nome,
       conteudo: (c) => (
-        <>
-          {c.hex && <span className="amostra-cor" style={{ background: c.hex }} aria-hidden="true" />}
-          {c.nome} {!c.ativo && <span className="etiqueta">Inativa</span>}
-        </>
+        <span className={c.ativo ? 'cadastros-nome' : 'cadastros-nome cadastros-inativo'}>
+          <span className={c.hex ? 'cadastros-amostra' : 'cadastros-amostra cadastros-sem-amostra'} style={c.hex ? { background: c.hex } : undefined} aria-hidden="true" />
+          <span>
+            {c.nome} {!c.ativo && <Situacao>Inativa</Situacao>}
+            {c.id === ID_SEM_GRADE && <small>Usada pelas peças sem cor</small>}
+          </span>
+        </span>
       ),
     },
-    { titulo: 'Produtos', alinhar: 'direita', ordenarPor: (c) => c.produtos, conteudo: (c) => c.produtos },
+    { titulo: 'Produtos', alinhar: 'direita', ordenarPor: (c) => c.produtos, conteudo: (c) => <Quantos n={c.produtos} /> },
     {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (c) =>
         c.id !== ID_SEM_GRADE && (
-          <Botao tipo="discreto" aria-label={`${c.ativo ? 'Desativar' : 'Reativar'} ${c.nome}`} onClick={() => void mudarAtivo(c)}>
-            {c.ativo ? 'Desativar' : 'Reativar'}
-          </Botao>
+          <>
+            <Botao tipo="discreto" aria-label={`Editar ${c.nome}`} onClick={() => { setEditando(c); }}>
+              Editar
+            </Botao>
+            <Botao tipo="discreto" aria-label={`${c.ativo ? 'Desativar' : 'Reativar'} ${c.nome}`} onClick={() => void mudarAtivo(c)}>
+              {c.ativo ? 'Desativar' : 'Reativar'}
+            </Botao>
+          </>
         ),
     },
   ];
@@ -62,24 +75,26 @@ export function TelaCores() {
             setEditando('novo');
           }}
         >
-          Nova cor
+          <Icone nome="mais" /> Nova cor
         </Botao>
       }
     >
-      {cores.erro && <p role="alert">{cores.erro}</p>}
-      <Tabela
-        rotulo="Cores"
-        linhas={cores.dados}
-        carregando={cores.carregando}
-        colunas={colunas}
-        chave={(c) => c.id}
-        textoBusca={(c) => c.nome}
-        aoAbrir={(c) => {
-          if (c.id === ID_SEM_GRADE) avisos.sucesso('"Única" é usada pelas peças sem cor e não muda.');
-          else setEditando(c);
-        }}
-        extra={<CampoCaixa rotulo="Mostrar inativas" marcado={incluirInativos} aoMudar={setIncluirInativos} />}
-      />
+      {cores.erro && <EstadoErro aoTentarDeNovo={cores.recarregar}>{cores.erro}</EstadoErro>}
+      <div className="cadastros-lista">
+        <Tabela
+          rotulo="Cores"
+          linhas={cores.dados}
+          carregando={cores.carregando}
+          colunas={colunas}
+          chave={(c) => c.id}
+          textoBusca={(c) => c.nome}
+          aoAbrir={(c) => {
+            if (c.id === ID_SEM_GRADE) avisos.sucesso('"Única" é usada pelas peças sem cor e não muda.');
+            else setEditando(c);
+          }}
+          extra={<CampoCaixa rotulo="Mostrar inativas" marcado={incluirInativos} aoMudar={setIncluirInativos} />}
+        />
+      </div>
       {editando && (
         <EditarCor
           item={editando === 'novo' ? null : editando}
@@ -110,28 +125,33 @@ function EditarCor({ item, aoFechar, aoSalvar }: { item: CorCadastro | null; aoF
           aoSalvar();
         }}
       >
-        <CampoTexto rotulo="Nome" nome="nome" valor={nome} aoMudar={setNome} ajuda="Ex.: Vinho, Xadrez, Listrado" autoFocus />
-        <CampoCaixa
-          rotulo="Mostrar uma amostra da cor na grade"
-          marcado={hex !== null}
-          aoMudar={(sim) => {
-            setHex(sim ? '#888888' : null);
-          }}
-        />
-        {hex !== null && (
-          <Campo rotulo="Amostra" nome="hex">
-            {(p) => (
-              <input
-                {...p}
-                type="color"
-                value={hex}
-                onChange={(e) => {
-                  setHex(e.target.value);
-                }}
-              />
+        <div className="cadastros-cor">
+          <div className="cadastros-cor-campos">
+            <CampoTexto rotulo="Nome" nome="nome" valor={nome} aoMudar={setNome} ajuda="Ex.: Vinho, Xadrez, Listrado" autoFocus />
+            <CampoCaixa
+              rotulo="Mostrar uma amostra da cor na grade"
+              marcado={hex !== null}
+              aoMudar={(sim) => {
+                setHex(sim ? '#888888' : null);
+              }}
+            />
+            {hex !== null && (
+              <Campo rotulo="Amostra" nome="hex">
+                {(p) => (
+                  <input
+                    {...p}
+                    type="color"
+                    value={hex}
+                    onChange={(e) => {
+                      setHex(e.target.value);
+                    }}
+                  />
+                )}
+              </Campo>
             )}
-          </Campo>
-        )}
+          </div>
+          <Miniatura nome="camiseta" corHex={hex} lado={168} />
+        </div>
       </Formulario>
     </Dialogo>
   );

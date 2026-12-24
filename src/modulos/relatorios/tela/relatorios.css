@@ -1,9 +1,37 @@
+/* Relatório: uma folha só. As partes se separam por espaço e linha fina, sem caixa dentro de caixa. */
 .relatorios-corpo {
-  display: grid;
-  gap: 1.1rem;
+  gap: 1.25rem;
+  padding: 1.1rem 1.4rem 1.3rem;
 }
 .relatorios-corpo[aria-busy='true'] {
   opacity: 0.6;
+}
+.relatorios-corpo > * {
+  min-width: 0;
+}
+.relatorios-para-tras {
+  transform: rotate(180deg);
+}
+.relatorios-topo-da-folha,
+.relatorios-exportar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.relatorios-topo-da-folha {
+  justify-content: space-between;
+}
+.relatorios-nota {
+  display: flex;
+  gap: 0.55rem;
+  max-width: 62rem;
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.relatorios-nota .icone {
+  margin-top: 0.12rem;
+  color: var(--marca);
 }
 .relatorios-negativo {
   color: var(--erro);
@@ -11,47 +39,13 @@
 .relatorios-subiu {
   color: var(--sucesso);
 }
-
-/* Números em destaque: uma faixa só, separada por linhas */
-.relatorios-numeros {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.9rem 0;
-}
-.relatorios-numeros li {
-  flex: 1 1 11rem;
-  display: grid;
-  gap: 0.1rem;
-  align-content: start;
-  padding: 0.1rem 1.25rem;
-  border-left: 1px solid var(--linha-forte);
-}
-.relatorios-numeros li:first-child {
-  padding-left: 0;
-  border-left: 0;
-}
-.relatorios-numeros li > span,
-.relatorios-mes dt {
-  color: var(--texto-fraco);
-  font-weight: 500;
-}
-.relatorios-numeros strong {
-  font-size: 1.75rem;
-  line-height: 1.15;
-}
-.relatorios-passos small {
-  color: var(--texto-fraco);
-}
 .relatorios-diferenca {
   font-size: 0.9375rem;
   color: var(--texto-fraco);
   text-wrap: pretty;
 }
 
-/* Início: o dia numa etiqueta de papel, amarrada ao pesponto do menu */
+/* Início: o dia numa etiqueta de papel */
 .relatorios-topo {
   display: grid;
   grid-template-columns: minmax(23rem, 5fr) 7fr;
@@ -83,14 +77,6 @@
   background: var(--fundo);
   box-shadow: 0 0 0 4px var(--ilhos), inset 0 1px 2px rgb(0 0 0 / 0.35);
 }
-.relatorios-hoje-fio {
-  position: absolute;
-  left: calc(-1 * var(--margem) - 1px);
-  top: 50%;
-  margin-top: -60px;
-  overflow: visible;
-  pointer-events: none;
-}
 .relatorios-hoje h2 {
   font: 600 1.0625rem var(--letra);
   letter-spacing: 0;
@@ -113,7 +99,11 @@
   gap: 0.2rem 1.4rem;
   margin-top: 0.45rem;
   padding-top: 0.7rem;
-  border-top: 2px dashed var(--costura);
+  border-top: 1px solid var(--linha);
+}
+.relatorios-mes dt {
+  color: var(--texto-fraco);
+  font-weight: 500;
 }
 .relatorios-mes {
   margin: 0;
@@ -148,12 +138,6 @@
 .relatorios-mes .relatorios-negativo {
   color: var(--erro);
 }
-/* Encostada na borda direita, a explicação abre para a esquerda. */
-:is(.relatorios-mes > div:nth-child(even), .relatorios-numeros > li:last-child) .dica > span {
-  left: auto;
-  right: -0.5rem;
-  transform: none;
-}
 .relatorios-margem {
   display: inline-block;
   width: 5rem;
@@ -185,43 +169,49 @@
   margin-left: auto;
   font-weight: 600;
 }
-.relatorios-trocar {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 11px;
-  background: var(--fundo);
-}
-.relatorios-trocar button {
-  font: 600 0.9375rem var(--letra);
-  min-height: 2.5rem;
-  padding: 0 0.9rem;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--texto-fraco);
-  cursor: pointer;
-}
-.relatorios-trocar button:hover {
-  color: var(--texto);
-}
-.relatorios-trocar button[aria-pressed='true'] {
-  background: var(--papel);
-  color: var(--marca-escura);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+.relatorios-detalhe-corpo {
+  min-height: 13rem;
 }
 
-/* Filtros */
+/* Filtros: uma linha, sem caixa. O resto fica atrás de "Mais filtros". */
 .relatorios-filtros {
-  gap: 0.8rem;
-  padding: 0.9rem 1.1rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.8rem 1rem;
 }
-.relatorios-filtros .campos-lado-a-lado {
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+.relatorios-filtros .campo {
+  flex: 0 1 12.5rem;
 }
 .relatorios-filtros .campo label {
   font-size: var(--letra-rotulo);
   color: var(--texto-fraco);
+}
+.relatorios-filtros .relatorios-filtro-busca {
+  flex: 0 1 17rem;
+}
+.relatorios-mais-filtros summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.625rem;
+  padding: 0 0.6rem;
+  border-radius: var(--raio);
+  color: var(--marca);
+  font-weight: 600;
+  list-style: none;
+}
+.relatorios-mais-filtros summary:hover {
+  background: var(--marca-clara);
+}
+.relatorios-mais-filtros[open] {
+  flex-basis: 100%;
+}
+.relatorios-mais-filtros > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1rem;
+  padding-top: 0.4rem;
 }
 .relatorios-periodo {
   display: flex;
@@ -229,6 +219,7 @@
   align-items: flex-end;
   gap: 0.6rem 1rem;
 }
+/* O mesmo desenho do Trocador, com botões de opção: as setas andam pelos períodos. */
 .relatorios-periodo fieldset {
   border: 0;
   margin: 0;
@@ -237,7 +228,7 @@
   flex-wrap: wrap;
   gap: 2px;
   border-radius: 11px;
-  background: var(--fundo);
+  background: var(--trilho);
 }
 .relatorios-periodo legend {
   position: absolute;
@@ -262,7 +253,7 @@
   display: grid;
   place-items: center;
   min-height: 2.5rem;
-  padding: 0 1rem;
+  padding: 0 0.9rem;
   border-radius: 8px;
   color: var(--texto-fraco);
   font-weight: 600;
@@ -272,9 +263,9 @@
   color: var(--texto);
 }
 .relatorios-periodo input:checked + span {
-  background: var(--papel);
+  background: var(--trilho-escolhido);
   color: var(--marca-escura);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+  box-shadow: var(--sombra-escolhido);
 }
 .relatorios-periodo input:focus-visible + span {
   outline: 3px solid var(--foco);
@@ -284,13 +275,8 @@
   display: flex;
   gap: 0.8rem;
 }
-.relatorios-faixa-periodo,
-.relatorios-exportar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.6rem;
+.relatorios-filtros .relatorios-datas .campo {
+  flex: 0 0 10rem;
 }
 
 /* Lista de relatórios: três cadernos lado a lado */
@@ -306,8 +292,8 @@
 .relatorios-grupo h2 {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0 0.9rem 0.6rem;
+  gap: 0.8rem;
+  padding: 0 calc(0.9rem + 1px) 0.5rem;
 }
 .relatorios-grupo h2 .icone {
   color: var(--costura-no-papel);
@@ -332,7 +318,7 @@
   grid-template-columns: auto 1fr;
   gap: 0.1rem 0.8rem;
   align-content: start;
-  padding: 0.55rem 0.9rem 0.6rem;
+  padding: 0.5rem 0.9rem 0.55rem;
   color: var(--texto);
   text-decoration: none;
   transition: background-color var(--rapido);
@@ -446,62 +432,66 @@
   font-weight: 600;
 }
 
-/* Primeiros passos */
-.relatorios-passos {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Primeiros passos: a linha inteira leva ao passo; o da vez é o maior */
+.relatorios-comeco {
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 7fr) minmax(17rem, 4fr);
+  gap: 1.1rem 1.75rem;
+  align-items: start;
+}
+.relatorios-comeco-lado {
+  display: grid;
+  gap: 1.1rem;
 }
 .relatorios-passos li {
-  display: flex;
-  gap: 1rem;
-  padding: 0.7rem;
-  border-radius: var(--raio);
-}
-.relatorios-passos small {
-  display: block;
+  position: relative;
 }
 .relatorios-passos a {
+  color: var(--texto);
+  text-decoration: none;
+}
+.relatorios-passos a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--raio);
+}
+.relatorios-passos a:hover {
   color: var(--marca);
-  font-weight: 600;
-  margin-right: 0.6rem;
+  text-decoration: underline;
 }
-.relatorios-passo-atual {
-  background: var(--marca-clara);
+.relatorios-passos a:focus-visible {
+  outline: 0;
 }
-.relatorios-passo-numero {
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  border-radius: 50%;
-  border: 2px solid var(--marca);
-  font-weight: 700;
-  color: var(--marca);
+.relatorios-passos a:focus-visible::after {
+  outline: 3px solid var(--foco);
 }
-.relatorios-passo-feito .relatorios-passo-numero {
-  background: var(--sucesso);
-  border-color: var(--sucesso);
-  color: var(--sobre-marca);
+.relatorios-passos .passo-feito a {
+  color: var(--texto-fraco);
+}
+.relatorios-passos .passo-atual {
+  padding-block: 0.9rem;
+}
+.relatorios-passos .passo-atual a {
+  color: var(--marca-escura);
+  font: 700 1.2rem var(--letra-titulo);
+}
+.relatorios-outro-computador {
+  padding-inline: 0.2rem;
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
 }
 
 /* Significados, tabela e total */
-.relatorios-significados summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.relatorios-significados dl {
-  margin: 0.5rem 0 0;
+.relatorios-significados {
+  margin: 0;
   columns: 2 24rem;
   column-gap: 2rem;
   font-size: 0.9375rem;
 }
-.relatorios-significados dl div {
+.relatorios-significados div {
   break-inside: avoid;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.3rem;
 }
 .relatorios-significados dt {
   display: inline;
@@ -512,22 +502,79 @@
   margin: 0;
   color: var(--texto-fraco);
 }
-.relatorios-filtros .campos-lado-a-lado:empty {
-  display: none;
+/* A tabela vai de borda a borda da folha: a folha já é a caixa dela. */
+.relatorios-tabela {
+  margin-inline: -1.4rem;
 }
-.relatorios-corpo .tabela {
+.relatorios-tabela .estado-vazio {
+  margin-inline: 1.4rem;
+}
+.relatorios-tabela .tabela-rolagem {
+  border-width: 1px 0;
+  border-radius: 0;
+}
+.relatorios-tabela .tabela {
   font-size: 0.9375rem;
 }
-.relatorios-corpo .tabela th,
-.relatorios-corpo .tabela td {
+.relatorios-tabela .tabela :is(th, td) {
   padding: 0.5rem 0.6rem;
 }
-/* Tabela com muitas colunas: mais junta, para rolar o mínimo para o lado. */
-.relatorios-corpo .tabela:has(th:nth-child(8)) :is(th, td) {
+.relatorios-tabela .tabela :is(th, td):first-child {
+  padding-left: 1.4rem;
+}
+.relatorios-tabela .tabela :is(th, td):last-child {
+  padding-right: 1.4rem;
+}
+/* Com muitas colunas, mais junta. */
+.relatorios-tabela .tabela:has(th:nth-child(9)) :is(th, td):not(:first-child, :last-child) {
   padding-inline: 0.4rem;
 }
-.relatorios-corpo .tabela td.direita {
+.relatorios-tabela .tabela td.direita {
   white-space: nowrap;
+}
+/* Três ou quatro colunas esticadas na folha inteira fazem o olho perder a linha. */
+.relatorios-tabela-curta {
+  max-width: 52rem;
+}
+.relatorios-nome,
+.relatorios-comprar {
+  font-weight: 650;
+}
+.relatorios-comprar {
+  color: var(--marca);
+}
+.relatorios-zero,
+.relatorios-segunda-linha {
+  color: var(--texto-fraco);
+}
+.relatorios-segunda-linha {
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+.relatorios-faltam {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.relatorios-tabela .regua {
+  border-top-color: transparent;
+}
+.relatorios-classe {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--desligado);
+  color: var(--texto-fraco);
+}
+.relatorios-classe-a {
+  background: var(--marca);
+  color: var(--sobre-marca);
+}
+.relatorios-classe-b {
+  background: var(--marca-suave);
+  color: var(--texto);
 }
 .relatorios-subtotal {
   font-weight: 700;
@@ -538,10 +585,14 @@
 .relatorios-total {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 1.6rem;
-  padding: 0.8rem 1rem;
-  background: var(--papel-baixo);
-  border-radius: var(--raio);
+  gap: 0.3rem 1.6rem;
+  padding: 0.8rem 1.4rem 0;
+}
+.relatorios-total span {
+  color: var(--texto-fraco);
+}
+.relatorios-total span b {
+  color: var(--texto);
 }
 
 /* Gráficos */
@@ -549,6 +600,12 @@
   container-type: inline-size;
   margin: 0;
   grid-template-rows: auto 1fr;
+}
+/* Na folha do relatório, sem caixa própria. */
+.relatorios-corpo .relatorios-grafico {
+  padding: 1.1rem 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
 }
 .relatorios-grafico figcaption {
   display: flex;
@@ -558,29 +615,36 @@
   gap: 0.2rem 1rem;
   font: 700 1.1rem var(--letra-titulo);
 }
-.relatorios-media-legenda {
+.relatorios-legenda {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0 1.2rem;
   font: 500 0.9375rem var(--letra);
   color: var(--texto-fraco);
 }
-.relatorios-media-legenda i {
+.relatorios-legenda b {
+  font-weight: 650;
+  color: var(--texto);
+}
+.relatorios-legenda i {
+  display: inline-block;
   width: 1.6rem;
+  margin-right: 0.3rem;
+  vertical-align: 0.28em;
   border-top: 2px dashed var(--costura-no-papel);
 }
+/* Uma grade para a lista inteira: nome, barra e valor alinhados em todas as linhas. */
 .relatorios-barras {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.55rem;
+  grid-template-columns: fit-content(15rem) 1fr auto;
+  align-items: center;
+  gap: 0.6rem 1rem;
 }
 .relatorios-barras li {
-  display: grid;
-  grid-template-columns: minmax(8rem, 13rem) 1fr 7rem;
-  align-items: center;
-  gap: 0.9rem;
+  display: contents;
 }
 .relatorios-barra-trilho {
   height: 14px;
@@ -591,7 +655,7 @@
   display: block;
   height: 100%;
   min-width: 2px;
-  background: var(--marca);
+  background: var(--coluna);
   border-radius: 4px;
   transform-origin: left;
   animation: estica 250ms var(--saida) backwards;
@@ -604,7 +668,7 @@
   display: grid;
   grid-template-columns: 4.4rem 1fr;
   gap: 0.7rem;
-  min-height: 210px;
+  min-height: 200px;
   margin: 0.5rem 0 1.5rem;
   border-radius: 4px;
 }
@@ -641,6 +705,8 @@
   left: 0;
   right: 0;
   border-top: 2px dashed var(--costura-no-papel);
+  /* Contorno da cor do papel: a linha se vê também por cima das colunas. */
+  outline: 1.5px solid var(--papel);
   pointer-events: none;
 }
 .relatorios-faixa {
@@ -652,19 +718,20 @@
   left: 50%;
   margin-left: calc(min(30px, 100% - 4px) / -2);
   width: min(30px, calc(100% - 4px));
-  background: var(--marca);
+  background: var(--coluna);
   border-radius: 5px 5px 0 0;
   transform-origin: bottom;
   animation: cresce 220ms var(--saida) calc(var(--vez) * 160ms) backwards;
-  transition: opacity var(--rapido);
+  transition: background-color var(--rapido);
 }
 .relatorios-coluna-negativa {
   background: var(--erro);
   border-radius: 0 0 5px 5px;
 }
-/* Lendo uma coluna, as outras recuam. */
-.relatorios-area:has(.relatorios-faixa-lida) .relatorios-faixa:not(.relatorios-faixa-lida) .relatorios-coluna {
-  opacity: 0.38;
+/* A viva é a última (hoje) ou, enquanto a pessoa lê, a que está sendo lida. */
+.relatorios-area:not(:has(.relatorios-faixa-lida)) .relatorios-faixa-ultima .relatorios-coluna:not(.relatorios-coluna-negativa),
+.relatorios-faixa-lida .relatorios-coluna:not(.relatorios-coluna-negativa) {
+  background: var(--coluna-viva);
 }
 .relatorios-faixa-ultima .relatorios-data,
 .relatorios-faixa-lida .relatorios-data {
@@ -720,8 +787,29 @@
   .relatorios-margem {
     width: 3rem;
   }
+  /* A descrição quebra antes de os botões descerem para outra linha. */
+  .pagina:has(> .relatorios-filtros) > .pagina-cabecalho {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .pagina:has(> .relatorios-filtros) .pagina-acoes {
+    flex-shrink: 0;
+  }
+  .relatorios-periodo fieldset span {
+    padding-inline: 0.7rem;
+  }
   .relatorios-mes > div,
   .relatorios-mes > div:nth-child(odd) {
     padding-block: 0.6rem;
+  }
+}
+@media (max-width: 980px) {
+  .relatorios-comeco,
+  .relatorios-meio,
+  .relatorios-topo {
+    grid-template-columns: 1fr;
+  }
+  .pagina:has(> .relatorios-filtros) > .pagina-cabecalho {
+    flex-wrap: wrap;
   }
 }
