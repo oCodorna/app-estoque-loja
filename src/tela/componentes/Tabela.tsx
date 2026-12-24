@@ -9,7 +9,14 @@ export interface Coluna<T> {
   ordenarPor?: (linha: T) => string | number;
   /** direita para dinheiro e quantidade. */
   alinhar?: 'esquerda' | 'direita';
+  /**
+   * Some abaixo de 1180 px (Windows em 125%), para preço e estoque nunca saírem da tela. Se o dado fizer falta, repita-o na
+   * segunda linha de outra coluna, com a classe "so-na-estreita".
+   */
+  soNaLarga?: boolean;
 }
+
+const classes = (c: Coluna<never>) => [c.alinhar === 'direita' && 'direita', c.soNaLarga && 'so-na-larga'].filter(Boolean).join(' ');
 
 const LINHAS_POR_VEZ = 200;
 
@@ -19,6 +26,7 @@ const LINHAS_POR_VEZ = 200;
  */
 export function Tabela<T>({
   rotulo,
+  titulo,
   linhas,
   colunas,
   chave,
@@ -31,6 +39,8 @@ export function Tabela<T>({
 }: {
   /** Nome da tabela para leitor de tela. */
   rotulo: string;
+  /** Título visível, na mesma linha da busca e dos filtros. */
+  titulo?: ReactNode;
   linhas: readonly T[] | undefined;
   colunas: readonly Coluna<T>[];
   chave: (linha: T) => string | number;
@@ -85,12 +95,20 @@ export function Tabela<T>({
     }
   };
 
-  if (linhas === undefined) return <p className="carregando">{carregando ? 'Carregando…' : ''}</p>;
+  if (linhas === undefined) {
+    return (
+      <div className="tabela-area">
+        {titulo && <h2>{titulo}</h2>}
+        <p className="carregando">{carregando ? 'Carregando…' : ''}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="tabela-area" aria-busy={carregando}>
-      {(textoBusca || extra) && (
-        <div className="tabela-filtros">
+      {(titulo || textoBusca || extra) && (
+        <div className={titulo ? 'tabela-filtros tabela-com-titulo' : 'tabela-filtros'}>
+          {titulo && <h2>{titulo}</h2>}
           {textoBusca && (
             <input
               type="search"
@@ -126,7 +144,7 @@ export function Tabela<T>({
                   {colunas.map((c, i) => {
                     const direcao = ordem?.coluna === i ? (ordem.desc ? 'descending' : 'ascending') : undefined;
                     return (
-                      <th key={c.titulo} scope="col" className={c.alinhar === 'direita' ? 'direita' : ''} aria-sort={direcao}>
+                      <th key={c.titulo} scope="col" className={classes(c)} aria-sort={direcao}>
                         {c.ordenarPor ? (
                           <button
                             type="button"
@@ -162,7 +180,7 @@ export function Tabela<T>({
                     }}
                   >
                     {colunas.map((c) => (
-                      <td key={c.titulo} className={c.alinhar === 'direita' ? 'direita' : ''}>
+                      <td key={c.titulo} className={classes(c)}>
                         {c.conteudo(linha)}
                       </td>
                     ))}
