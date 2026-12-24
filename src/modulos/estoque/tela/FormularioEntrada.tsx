@@ -452,7 +452,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
             <div className="estoque-procura">
               <CampoBusca<Achado>
                 rotulo="Procurar produto"
-                dica="Digite o nome ou passe o leitor"
+                dica="Digite ou passe o leitor"
                 buscar={async (texto) => {
                   const peca = await chamar('comum.pecas.porCodigo', { codigo: texto });
                   if (peca) return [{ tipo: 'peca', peca }];

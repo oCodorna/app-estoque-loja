@@ -124,7 +124,7 @@ function OQueAconteceu({ l, abrir }: { l: LinhaHistorico; abrir: (endereco: stri
 
 const colunasHistorico = (abrir: (endereco: string) => void, umaPeca: boolean): Coluna<LinhaHistorico>[] => [
   { titulo: 'Quando', conteudo: (l) => <span className="secundario estoque-numa-linha">{formatarMomento(l.criadoEm)}</span> },
-  ...(umaPeca ? [] : [{ titulo: 'Peça', conteudo: (l: LinhaHistorico) => l.variacao }]),
+  ...(umaPeca ? [] : [{ titulo: 'Peça', conteudo: (l: LinhaHistorico) => <span className="estoque-numa-linha">{l.variacao}</span> }]),
   { titulo: 'O que aconteceu', conteudo: (l) => <OQueAconteceu l={l} abrir={abrir} /> },
   { titulo: 'Na loja', alinhar: 'direita', conteudo: (l) => <Variou n={l.deltaDisponivel} /> },
   { titulo: 'Condicional', alinhar: 'direita', conteudo: (l) => <Variou n={l.deltaCondicional} /> },
