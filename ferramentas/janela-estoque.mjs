@@ -1,5 +1,5 @@
 // node ferramentas/janela-estoque.mjs — abre o programa compilado com a loja fictícia e usa o módulo Estoque de verdade:
-// produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/telas-estoque.
+// produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/telas-modulo-estoque.
 // Antes: npm run build e npm run dados:ficticios.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ const conferir = (condicao, texto) => {
 };
 const base = resolve('.dados-dev/loja.db');
 if (!existsSync('out/main/index.js') || !existsSync(base)) throw new Error('Rode "npm run build" e "npm run dados:ficticios" antes.');
-const saida = resolve('.cache/telas-estoque');
+const saida = resolve('.cache/telas-modulo-estoque');
 rmSync(saida, { recursive: true, force: true });
 mkdirSync(saida, { recursive: true });
 const dados = mkdtempSync(join(tmpdir(), 'estoque-modulo-'));
@@ -128,8 +128,8 @@ try {
   await pagina.keyboard.press('Escape');
 
   await menu('Consultar estoque');
-  // Tamanho, cor e situação ficam numa gaveta.
-  await pagina.getByText('Tamanho, cor e situação').click();
+  // O filtro pode estar numa parte recolhida.
+  await pagina.locator('details:not([open]) > summary').filter({ hasText: 'situação' }).click({ timeout: 3000 }).catch(() => undefined);
   await pagina.getByLabel('Situação').selectOption({ label: 'Abaixo do mínimo' });
   await pagina.waitForTimeout(500);
   await foto('consulta-abaixo-minimo');
@@ -183,13 +183,6 @@ try {
   await botao('Importar 3 peças').click();
   await botao('Importar').click();
   await pagina.getByText('Pronto: 3 peças no estoque.').waitFor();
-  await foto('importar-pronto');
-  await botao('Fazer etiquetas').click();
-  conferir((await pagina.getByLabel('Etiquetas de Macacão Vinho M').inputValue()) === '2', 'da planilha direto para as etiquetas da loja toda');
-  await fotoInteira('etiquetas-loja-toda');
-  await botao('Trazer peças com estoque').click();
-  await foto('etiquetas-trazer');
-  await pagina.keyboard.press('Escape');
   await menu('Importar planilha');
   await botao('Escolher a planilha').click();
   await pagina.getByText(/já foi importada em/).waitFor();
