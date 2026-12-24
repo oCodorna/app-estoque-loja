@@ -50,11 +50,13 @@ it('loja da versão 1.0.0 com dados: as migrações novas rodam em ordem, com c�
   try {
     const { banco } = app.ctx;
     const novas = todas.map((m) => m.numero).filter((n) => n >= 500).sort((a, b) => a - b);
-    expect(novas.slice(0, 2)).toEqual([500, 501]);
+    expect(novas.slice(0, 3)).toEqual([500, 501, 502]);
     expect(banco.todos<{ numero: number }>('SELECT numero FROM migracoes ORDER BY aplicada_em, numero').map((m) => m.numero)).toEqual([...DA_PRIMEIRA, ...novas]);
     expect(banco.valor('PRAGMA integrity_check')).toBe('ok');
     expect(banco.todos('PRAGMA foreign_key_check')).toEqual([]);
     expect(conteudo(banco)).toMatchObject(antes);
+    expect(antes.entradas?.length).toBeGreaterThan(0);
+    expect(banco.valor('SELECT COUNT(*) FROM entradas WHERE contas_guardadas IS NOT NULL')).toBe(0); // coluna da 502: nasce vazia
     expect(banco.valor<string>('SELECT codigo FROM loja')).toMatch(/^loja-\d{14}$/); // o mesmo que as cópias antigas dela dão
     expect(readdirSync(join(raiz, 'copias')).filter((n) => n.includes('antes-atualizar'))).toHaveLength(1);
   } finally {

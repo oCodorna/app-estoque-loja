@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { formatarDinheiro } from '../../compartilhado/dinheiro';
 import type { ClienteResumo, Peca } from '../../modulos/comum/contrato';
 import { chamar } from '../ponte';
@@ -14,8 +14,9 @@ interface Props<T> {
 /** Peça por nome, referência, cor, tamanho ou leitor de código de barras. */
 export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Peca>) {
   // A resposta pode chegar depois de a tela mudar: vale o que fazer agora, não o da hora da leitura.
+  // No useEffect, que só roda depois de desenhar, um computador lento atenderia a segunda leitura com a tela de antes.
   const escolher = useRef(aoEscolher);
-  useEffect(() => {
+  useLayoutEffect(() => {
     escolher.current = aoEscolher;
   });
   const lerCodigo = useFilaDeLeitura(async (codigo) => {
