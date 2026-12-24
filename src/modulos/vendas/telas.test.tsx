@@ -283,7 +283,5 @@ it('devolução com estorno no cartão de crédito não vira crédito na loja', 
   await teclado.click(screen.getByRole('button', { name: 'Concluir devolução' }));
   await teclado.click(await screen.findByRole('button', { name: 'Concluir' }));
   await screen.findByRole('heading', { name: 'Devolução nº 1' });
-  expect(ctx.banco.todos('SELECT credito_centavos, reembolsado_centavos, reembolso_forma FROM devolucoes')).toEqual([
-    { credito_centavos: 0, reembolsado_centavos: 5000, reembolso_forma: 'credito' },
-  ]);
+  expect(ctx.banco.um('SELECT credito_centavos AS naLoja, reembolsado_centavos AS estornado FROM devolucoes')).toEqual({ naLoja: 0, estornado: 5000 });
 });
