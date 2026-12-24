@@ -80,7 +80,7 @@ small {
   flex-direction: column;
   background-color: var(--tecido);
   /* Trama de sarja, e a linha ocre rente à borda direita. */
-  background-image: linear-gradient(to bottom, var(--costura) 62%, transparent 0),
+  background-image: linear-gradient(to bottom, var(--pesponto) 62%, transparent 0),
     repeating-linear-gradient(135deg, var(--tecido-trama) 0 1px, transparent 1px 4px);
   background-size: 2px 12px, auto;
   background-repeat: repeat-y, repeat;
@@ -91,35 +91,29 @@ small {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-color: var(--sobre-tecido-fraco) transparent;
-  /* A barra de rolar, quando aparece, fica antes do pesponto. */
-  margin-right: 0.6rem;
-  padding: 0 0.5rem 0.5rem 0.75rem;
+  scrollbar-width: none;
+  padding: 0 1.1rem 0 0.75rem;
 }
 .menu ul {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.menu h2 {
-  font: 600 0.8125rem var(--letra);
-  letter-spacing: 0;
-  color: var(--sobre-tecido-fraco);
-  padding: 0.6rem 0.7rem 0.25rem;
-}
+/* Todo item tem 40 px, sempre: nada muda de lugar quando a tela muda. */
 .menu-item {
   display: flex;
   align-items: center;
   gap: 0.7rem;
   width: 100%;
-  min-height: 2.5rem;
-  padding: 0.3rem 0.7rem;
+  height: 2.5rem;
+  padding: 0 0.7rem;
   border: 0;
   border-radius: var(--raio);
   background: none;
   color: var(--sobre-tecido);
   font: 500 0.9688rem/1.2 var(--letra);
   text-align: left;
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--rapido);
@@ -145,23 +139,40 @@ small {
 .menu-item-aqui[aria-expanded='true'] {
   background: var(--marca-clara);
 }
-.menu-item > span:not(.icone) {
+.menu-item > span {
   flex: 1;
-}
-.menu-item small {
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 500;
 }
 .menu-item .menu-seta {
   opacity: 0.8;
 }
-.menu-separa {
-  margin-top: 0.5rem;
+.menu-gavetas {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--pesponto);
 }
 .menu :focus-visible {
   outline-color: var(--costura);
   outline-offset: -2px;
+}
+/* Avisa que há mais itens embaixo, no lugar da barra de rolar. */
+.menu-mais {
+  position: relative;
+  flex-shrink: 0;
+  height: 0;
+}
+.menu-mais button {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 14px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(transparent, var(--tecido) 45%);
+  color: var(--sobre-tecido);
+  cursor: pointer;
 }
 /* Gaveta com as telas do grupo. Sai do menu e fica por cima do conteúdo. */
 .menu-gaveta {
@@ -178,7 +189,7 @@ small {
   animation: chega-da-esquerda var(--rapido) var(--saida);
 }
 .menu-gaveta .menu-item {
-  min-height: 2.75rem;
+  height: 2.75rem;
   color: var(--texto);
 }
 .menu-gaveta .menu-item .icone {
@@ -194,32 +205,46 @@ small {
 .menu-gaveta :focus-visible {
   outline-color: var(--foco);
 }
+/* Uma linha: a cópia de segurança e o tema. Em atenção ou falha, a linha inteira muda de cor. */
 .menu-pe {
-  display: grid;
-  padding: 0.4rem 1.1rem 0.5rem 0.75rem;
+  display: flex;
+  gap: 2px;
+  padding: 4px 14px 4px 0.5rem;
   border-top: 1px solid var(--tecido-alto);
 }
 .menu-pe .menu-item {
-  font-size: 0.9375rem;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.15;
 }
 .menu-pe small {
-  color: var(--sobre-tecido-fraco);
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
-.menu-copia-erro small {
+.menu-pe .menu-tema {
+  flex-shrink: 0;
+  justify-content: center;
+  width: 2.5rem;
+  padding: 0;
+}
+.menu-pe:is(.menu-pe-atencao, .menu-pe-erro) :is(.menu-item, .icone) {
   color: inherit;
 }
-.menu-copia-atencao .icone {
-  color: var(--costura);
+.menu-pe:is(.menu-pe-atencao, .menu-pe-erro) .menu-item:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
 }
-.menu-copia-erro {
+.menu-pe:is(.menu-pe-atencao, .menu-pe-erro) :focus-visible {
+  outline-color: currentColor;
+}
+.menu-pe-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.menu-pe-erro {
   background: var(--erro);
   color: var(--sobre-erro);
-}
-.menu-copia-erro .icone {
-  color: inherit;
-}
-.menu-copia-erro:hover {
-  background: var(--erro-escuro);
 }
 
 /* Nome da loja: a etiqueta de papel presa no jeans */
@@ -374,13 +399,13 @@ small {
   transform: translateY(1px);
 }
 .botao-principal {
-  background: var(--marca);
-  border-color: var(--marca);
+  background: var(--botao);
+  border-color: var(--botao);
   color: var(--sobre-marca);
 }
 .botao-principal:hover {
-  background: var(--marca-escura);
-  border-color: var(--marca-escura);
+  background: var(--botao-em-cima);
+  border-color: var(--botao-em-cima);
 }
 .botao-perigo {
   background: var(--erro);
@@ -453,8 +478,9 @@ textarea {
   border-color: var(--marca);
 }
 :is(input:not([type='checkbox']), select, textarea):focus-visible {
+  outline-color: var(--marca);
   outline-offset: 0;
-  border-color: var(--foco);
+  border-color: var(--marca);
 }
 ::placeholder {
   color: var(--texto-fraco);
@@ -465,6 +491,9 @@ input[type='checkbox'] {
   height: 1.35rem;
   flex-shrink: 0;
   accent-color: var(--marca);
+}
+input[type='checkbox']:focus-visible {
+  outline-color: var(--marca);
 }
 input.numero {
   text-align: right;
@@ -552,6 +581,12 @@ option {
   align-items: center;
   gap: 0.6rem 1rem;
 }
+.tabela-com-titulo > h2 {
+  margin-right: auto;
+}
+.tabela-com-titulo input[type='search'] {
+  width: 20rem;
+}
 .tabela-filtros input[type='search'] {
   max-width: 24rem;
 }
@@ -625,21 +660,16 @@ option {
   text-align: center;
   border-bottom: 1px solid var(--linha);
 }
+.grade thead tr {
+  /* Desenhada uma vez, na linha inteira: por coluna, os risquinhos recomeçavam em cada uma. */
+  background: repeating-linear-gradient(to right, color-mix(in srgb, var(--etiqueta-texto) 50%, transparent) 0 1px, transparent 1px 10px) 0 100% / 100% 7px no-repeat,
+    var(--etiqueta);
+}
 .grade thead th {
-  position: relative;
   font: 700 1rem var(--letra-titulo);
   padding: 0.5rem 0.4rem 0.85rem;
-  background: var(--etiqueta);
   color: var(--etiqueta-texto);
   border-bottom-color: var(--etiqueta-borda);
-}
-.grade thead th::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 7px;
-  background: repeating-linear-gradient(to right, var(--etiqueta-texto) 0 1px, transparent 1px 10px);
-  opacity: 0.5;
 }
 .grade thead th:first-child,
 .grade tbody th,
@@ -758,8 +788,14 @@ option {
   color: var(--texto-fraco);
   font-weight: 500;
 }
-.regua-zero span {
-  text-decoration: line-through;
+.regua-falta b::after {
+  content: '';
+  position: absolute;
+  margin: 0.1rem 0 0 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--costura-no-papel);
 }
 .regua-baixo b {
   color: var(--atencao);
@@ -795,6 +831,394 @@ option {
   font: 500 0.875rem var(--letra);
   opacity: 0.85;
   margin-right: 0.4rem;
+}
+
+/* Trabalho e papel. A tela fica do tamanho da janela; rola a lista, nunca a busca nem o total. */
+.com-papel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 1.75rem;
+}
+.papel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--papel);
+  border-radius: 6px 6px 0 0;
+  box-shadow: var(--sombra-papel);
+}
+/* A barra picotada. */
+.papel::after {
+  content: '';
+  flex-shrink: 0;
+  height: 7px;
+  margin-bottom: -7px;
+  background: conic-gradient(from -45deg at bottom, var(--papel) 90deg, transparent 0) 50% 0 / 14px 100%;
+}
+.papel-miolo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 1.1rem 1.25rem;
+}
+.papel-miolo > * {
+  min-width: 0;
+}
+.papel-pe {
+  display: grid;
+  gap: 0.6rem;
+  margin-inline: 1.25rem;
+  padding-block: 0.8rem 0.9rem;
+  border-top: 2px dashed var(--linha-forte);
+}
+.papel-pe .acoes {
+  display: grid;
+}
+.papel-pe .acoes .botao-principal {
+  order: -1;
+}
+.papel-pe .botao-principal {
+  min-height: 3.25rem;
+  font-size: 1.15rem;
+}
+.papel-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.6rem;
+  font: 700 1.2rem/1.1 var(--letra-titulo);
+}
+.papel-total strong {
+  font-size: 2.25rem;
+  letter-spacing: -0.025em;
+  color: var(--marca);
+  white-space: nowrap;
+}
+.com-papel-esquerda,
+.com-papel-trabalho {
+  min-width: 0;
+}
+.com-papel-esquerda {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+}
+.com-papel-trabalho {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+@media (min-width: 981px) {
+  .conteudo:has(> .pagina > .com-papel, > .pagina > .formulario > .com-papel) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 1.25rem;
+  }
+  .pagina:has(> .com-papel, > .formulario > .com-papel),
+  .pagina > .formulario:has(> .com-papel) {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .com-papel {
+    flex: 1;
+    /* Com avisos demais no alto, a tela volta a rolar em vez de espremer a lista. */
+    min-height: 22rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .com-papel-trabalho {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* Espaço para o contorno de foco, que a rolagem cortaria. */
+    margin: -4px;
+    padding: 4px;
+  }
+}
+@media (min-width: 981px) and (max-width: 1180px) {
+  .com-papel {
+    grid-template-columns: minmax(0, 1fr) 296px;
+    gap: 1.1rem;
+  }
+  .papel-miolo {
+    padding-inline: 1rem;
+  }
+  .papel-pe {
+    margin-inline: 1rem;
+  }
+  .papel-total strong {
+    font-size: 2rem;
+  }
+}
+@media (max-width: 980px) {
+  .com-papel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .papel-pe {
+    position: sticky;
+    bottom: 0;
+    background: var(--papel);
+  }
+}
+
+/* Peças para arrumar a tela */
+.linha-peca {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.linha-peca > span:last-child {
+  min-width: 0;
+  line-height: 1.3;
+}
+.linha-peca b {
+  font-weight: 650;
+}
+.linha-peca-detalhe {
+  display: block;
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.trocador {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  align-self: start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--trilho);
+}
+.trocador button {
+  min-height: 2.5rem;
+  padding: 0.2rem 0.9rem;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--texto-fraco);
+  font: 600 0.9375rem/1.25 var(--letra);
+  cursor: pointer;
+}
+.trocador button:hover {
+  color: var(--texto);
+}
+.trocador button[aria-pressed='true'] {
+  background: var(--trilho-escolhido);
+  color: var(--marca-escura);
+  box-shadow: var(--sombra-escolhido);
+}
+.trocador small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.numeros {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.8rem 0;
+}
+.numeros > div {
+  padding-inline: 1.4rem;
+  border-left: 1px solid var(--linha-forte);
+}
+.numeros > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.numeros dt {
+  color: var(--texto-fraco);
+  font-weight: 500;
+}
+.numeros dd {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.numeros .numero-grande {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--texto);
+}
+.numeros > div:first-child .numero-grande {
+  font-size: 2.5rem;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+}
+.numeros .numeros-alerta {
+  color: var(--erro);
+}
+.dados {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.9rem 1.4rem;
+}
+.dados dt {
+  color: var(--texto-fraco);
+}
+.dados dd {
+  margin: 0;
+  font-size: 1.0625rem;
+  overflow-wrap: anywhere;
+}
+/* No papel, rótulo de um lado e valor do outro, como numa nota. */
+.papel .dados {
+  grid-template-columns: 1fr;
+  gap: 0.35rem;
+}
+.papel .dados > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.papel .dados dd {
+  text-align: right;
+}
+.recolhido {
+  border-block: 1px solid var(--linha);
+}
+.recolhido + .recolhido {
+  border-top: 0;
+  margin-top: -1px;
+}
+.recolhido > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0;
+  list-style: none;
+}
+.recolhido > summary b {
+  font-weight: 650;
+}
+.recolhido > summary:hover b {
+  color: var(--marca);
+}
+.recolhido > summary .icone {
+  color: var(--marca);
+  transition: transform var(--rapido);
+}
+.recolhido[open] > summary .icone {
+  transform: rotate(90deg);
+}
+.recolhido-resumo {
+  margin-left: 0.4rem;
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.recolhido[open] .recolhido-resumo {
+  display: none;
+}
+.recolhido-dentro {
+  display: grid;
+  gap: 0.9rem;
+  padding: 0.3rem 0 1.1rem;
+}
+.passos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.passos li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--raio);
+  color: var(--texto-fraco);
+}
+.passos b {
+  font-weight: 600;
+}
+.passos small {
+  display: block;
+}
+.passos .passo-atual {
+  background: var(--marca-clara);
+  color: var(--texto);
+}
+.passo-numero {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 2px solid var(--borda);
+  font-weight: 700;
+}
+.passo-atual .passo-numero {
+  border-color: var(--marca);
+  background: var(--marca);
+  color: var(--sobre-marca);
+}
+.passo-feito .passo-numero {
+  border-color: var(--sucesso);
+  color: var(--sucesso);
+}
+.passos-em-linha {
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+/* A linha de quem tem a barra vira coluna flexível: num grid, a barra ficaria presa só na própria linha. */
+:is(.pagina, .formulario):has(> .barra-presa) {
+  display: flex;
+  flex-direction: column;
+}
+.pagina > .formulario:has(> .barra-presa) {
+  gap: 1.1rem;
+}
+.barra-presa {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.6rem 0.7rem 0.6rem 1.1rem;
+  background: var(--papel);
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio-grande);
+  box-shadow: var(--sombra-alta);
+}
+.situacao {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border-radius: 5px;
+  font-size: var(--letra-rotulo);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.situacao-neutro {
+  background: var(--desligado);
+  color: var(--texto);
+}
+.situacao-certo {
+  background: var(--sucesso-claro);
+  color: var(--sucesso);
+}
+.situacao-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.situacao-erro {
+  background: var(--erro-claro);
+  color: var(--erro);
 }
 
 /* Explicação que só aparece quando a pessoa pede */
@@ -1001,9 +1425,26 @@ summary {
     transition: none !important;
   }
 }
+@media (max-height: 719px) {
+  .loja-etiqueta {
+    margin-block: 0.5rem 0.35rem;
+    padding-block: 0.3rem;
+    min-height: 3rem;
+  }
+  .loja-etiqueta b {
+    font-size: 1.0625rem;
+  }
+}
+@media (min-width: 1181px) {
+  .so-na-estreita {
+    display: none;
+  }
+}
 @media (max-width: 1180px) {
+  .so-na-larga {
+    display: none;
+  }
   :root {
-    --largura-menu: 236px;
     --margem: 20px;
   }
 }

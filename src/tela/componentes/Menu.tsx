@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import type { SituacaoBackup } from '../../compartilhado/backup';
 import type { ModuloTela, RotaTela } from '../modulo';
@@ -36,11 +36,34 @@ const ICONES: Record<string, NomeIcone> = {
   '/configuracoes/backup': 'copiaOk',
 };
 const ICONES_GRUPO: Record<string, NomeIcone> = { Estoque: 'caixas', Cadastros: 'pasta', Rotinas: 'calendario', Configurações: 'ajustes' };
-/** O dia a dia do balcão fica sempre à vista. Os outros grupos abrem uma gaveta ao lado. */
-const SEMPRE_ABERTO = 'Vendas';
-const ALTURA_ITEM = 44;
+/** O dia a dia da loja, sempre à vista e nesta ordem. A tela que não estiver aqui vai para a gaveta do grupo dela: nunca some. */
+const A_VISTA = [
+  '/',
+  '/vendas/nova',
+  '/vendas/trocas',
+  '/vendas/feitas',
+  '/vendas/caixa',
+  '/vendas/clientes',
+  '/estoque/produtos',
+  '/estoque/consulta',
+  '/rotinas/fiado',
+  '/rotinas/condicional',
+  '/relatorios',
+];
+/** Tela que mora na gaveta de outro grupo. */
+const OUTRA_GAVETA: Record<string, string> = { '/vendas/vendedores': 'Cadastros' };
+const GAVETAS = ['Estoque', 'Cadastros', 'Rotinas', 'Configurações'];
+const ALTURA_NA_GAVETA = 44;
 
-const doMenu = (modulo: ModuloTela) => modulo.rotas.filter((r) => r.caminho !== '/' && !r.foraDoMenu);
+function separar(telas: readonly ModuloTela[]) {
+  const todas = telas.flatMap((t) => t.rotas.filter((r) => !r.foraDoMenu).map((rota) => ({ rota, grupo: OUTRA_GAVETA[rota.caminho] ?? t.grupo })));
+  const aVista = A_VISTA.flatMap((caminho) => todas.filter((t) => t.rota.caminho === caminho).map((t) => t.rota));
+  const resto = todas.filter((t) => !A_VISTA.includes(t.rota.caminho));
+  const nomes = [...new Set([...GAVETAS, ...resto.map((t) => t.grupo)])];
+  const gavetas = nomes.map((grupo) => ({ grupo, rotas: resto.filter((t) => t.grupo === grupo).map((t) => t.rota) }));
+  return { aVista, gavetas: gavetas.filter((g) => g.rotas.length > 0) };
+}
+
 const estaEm = (pathname: string, r: RotaTela) => pathname === r.caminho || pathname.startsWith(`${r.caminho}/`);
 
 function Item({ rota, aoEscolher }: { rota: RotaTela; aoEscolher?: () => void }) {
@@ -54,10 +77,32 @@ function Item({ rota, aoEscolher }: { rota: RotaTela; aoEscolher?: () => void })
   );
 }
 
+/** Verdadeiro enquanto houver item escondido embaixo. */
+function useTemMais(): [RefObject<HTMLDivElement | null>, boolean] {
+  const lista = useRef<HTMLDivElement>(null);
+  const [temMais, setTemMais] = useState(false);
+  useEffect(() => {
+    const el = lista.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const medir = () => {
+      setTemMais(el.scrollHeight - el.clientHeight - el.scrollTop > 8);
+    };
+    const olho = new ResizeObserver(medir);
+    olho.observe(el);
+    el.addEventListener('scroll', medir, { passive: true });
+    return () => {
+      olho.disconnect();
+      el.removeEventListener('scroll', medir);
+    };
+  }, []);
+  return [lista, temMais];
+}
+
 export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; loja: string; backup: SituacaoBackup }) {
   const [aberto, setAberto] = useState<{ grupo: string; topo: number } | null>(null);
   const { pathname } = useLocation();
-  const inicio = telas.flatMap((t) => t.rotas).find((r) => r.caminho === '/');
+  const [lista, temMais] = useTemMais();
+  const { aVista, gavetas } = useMemo(() => separar(telas), [telas]);
   const fechar = () => {
     setAberto(null);
   };
@@ -73,13 +118,13 @@ export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; lo
     };
   }, [aberto]);
 
-  const gaveta = (modulo: ModuloTela, rotas: RotaTela[]) => {
-    const deste = aberto?.grupo === modulo.grupo;
-    const atual = rotas.find((r) => estaEm(pathname, r));
-    const id = `menu-${modulo.grupo}`;
+  const gaveta = ({ grupo, rotas }: { grupo: string; rotas: RotaTela[] }) => {
+    const deste = aberto?.grupo === grupo;
+    const aqui = rotas.some((r) => estaEm(pathname, r));
+    const id = `menu-${grupo}`;
     return (
       <div
-        key={modulo.grupo}
+        key={grupo}
         className={deste ? 'menu-grupo-aberto' : undefined}
         onKeyDown={(e) => {
           if (e.key !== 'Escape' || !deste) return;
@@ -93,24 +138,22 @@ export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; lo
       >
         <button
           type="button"
-          className={atual ? 'menu-item menu-item-aqui' : 'menu-item'}
+          className={aqui ? 'menu-item menu-item-aqui' : 'menu-item'}
           aria-expanded={deste}
           aria-controls={id}
+          aria-current={aqui || undefined}
           onClick={(e) => {
-            const altura = rotas.length * ALTURA_ITEM + 22;
+            const altura = rotas.length * ALTURA_NA_GAVETA + 22;
             const topo = Math.max(8, Math.min(e.currentTarget.getBoundingClientRect().top - 10, window.innerHeight - altura - 8));
-            setAberto(deste ? null : { grupo: modulo.grupo, topo });
+            setAberto(deste ? null : { grupo, topo });
           }}
         >
-          <Icone nome={ICONES_GRUPO[modulo.grupo] ?? 'etiqueta'} />
-          <span>
-            {modulo.grupo}
-            {atual && <small>{atual.titulo}</small>}
-          </span>
+          <Icone nome={ICONES_GRUPO[grupo] ?? 'etiqueta'} />
+          <span>{grupo}</span>
           <Icone nome="direita" tamanho={16} className="menu-seta" />
         </button>
         {deste && (
-          <ul id={id} className="menu-gaveta" aria-label={modulo.grupo} style={{ top: aberto.topo }}>
+          <ul id={id} className="menu-gaveta" aria-label={grupo} style={{ top: aberto.topo }}>
             {rotas.map((r) => (
               <Item key={r.caminho} rota={r} aoEscolher={fechar} />
             ))}
@@ -123,37 +166,22 @@ export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; lo
   return (
     <nav className="menu" aria-label="Menu principal">
       <EtiquetaDaLoja nome={loja} />
-      <div className="menu-rolagem">
-        {inicio && (
-          <ul>
-            <Item rota={inicio} />
-          </ul>
-        )}
-        {telas.map((modulo) => {
-          const rotas = doMenu(modulo);
-          const [unica] = rotas;
-          if (!unica) return null;
-          if (modulo.grupo === SEMPRE_ABERTO) {
-            return (
-              <section key={modulo.grupo}>
-                <h2>{modulo.grupo}</h2>
-                <ul>
-                  {rotas.map((r) => (
-                    <Item key={r.caminho} rota={r} />
-                  ))}
-                </ul>
-                <div className="menu-separa" />
-              </section>
-            );
-          }
-          if (rotas.length > 1) return gaveta(modulo, rotas);
-          return (
-            <ul key={modulo.grupo}>
-              <Item rota={unica} />
-            </ul>
-          );
-        })}
+      <div className="menu-rolagem" ref={lista}>
+        <ul>
+          {aVista.map((r) => (
+            <Item key={r.caminho} rota={r} />
+          ))}
+        </ul>
+        <div className="menu-gavetas">{gavetas.map(gaveta)}</div>
       </div>
+      {temMais && (
+        // Só para o mouse: com Tab, o navegador já rola até o item.
+        <div className="menu-mais" aria-hidden="true">
+          <button type="button" tabIndex={-1} onClick={() => lista.current?.scrollTo({ top: lista.current.scrollHeight })}>
+            <Icone nome="baixo" tamanho={18} />
+          </button>
+        </div>
+      )}
       <Pe backup={backup} />
     </nav>
   );
@@ -167,14 +195,9 @@ function Pe({ backup }: { backup: SituacaoBackup }) {
   const tema = useTema();
   const outro = tema === 'claro' ? 'escuro' : 'claro';
   return (
-    <div className="menu-pe">
-      <button
-        type="button"
-        className={`menu-item menu-copia-${backup.nivel}`}
-        title={backup.mensagem ?? undefined}
-        onClick={() => void navegar('/configuracoes/backup')}
-      >
-        <Icone nome={backup.nivel === 'ok' ? 'copiaOk' : 'copiaAtencao'} />
+    <div className={`menu-pe menu-pe-${backup.nivel}`}>
+      <button type="button" className="menu-item" title={backup.mensagem ?? undefined} onClick={() => void navegar('/configuracoes/backup')}>
+        <Icone nome={backup.nivel === 'ok' ? 'copiaOk' : 'copiaAtencao'} tamanho={18} />
         <span>
           Cópia de segurança
           <small>{TEXTO_COPIA[backup.nivel]}</small>
@@ -182,13 +205,14 @@ function Pe({ backup }: { backup: SituacaoBackup }) {
       </button>
       <button
         type="button"
-        className="menu-item"
+        className="menu-item menu-tema"
+        aria-label={`Usar tema ${outro}`}
+        title={`Usar tema ${outro}`}
         onClick={() => {
           aplicarTema(outro);
         }}
       >
         <Icone nome={tema === 'claro' ? 'lua' : 'sol'} />
-        <span>Usar tema {outro}</span>
       </button>
     </div>
   );

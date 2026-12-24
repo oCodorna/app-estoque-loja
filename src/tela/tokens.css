@@ -20,6 +20,12 @@
   --marca-clara: #e5edf6;
   --marca-suave: #a9c1dc;
   --sobre-marca: #ffffff;
+  /* Botão principal */
+  --botao: #26507f;
+  --botao-em-cima: #1b3c62;
+  /* Colunas de gráfico: a comum é suave; a viva é a de hoje ou a que está sendo lida */
+  --coluna: #7a98bd;
+  --coluna-viva: #26507f;
   /* Menu, a peça de jeans */
   --tecido: #1f4069;
   --tecido-alto: #2d5483;
@@ -30,6 +36,7 @@
   /* Linha de costura */
   --costura: #e09f3e;
   --costura-no-papel: #c07c17;
+  --pesponto: rgb(224 159 62 / 0.45); /* a costura na beira do menu: calma, para não chamar mais que o texto */
   /* Etiqueta de preço */
   --etiqueta: #f4ecdb;
   --etiqueta-borda: #dccfb2;
@@ -51,6 +58,10 @@
   --foco: #b8590a;
   --veu: rgb(20 30 45 / 0.5);
   --desligado: #e6e4e0;
+  /* Trocador: o trilho e a opção escolhida */
+  --trilho: #e8e5e0;
+  --trilho-escolhido: #ffffff;
+  --sombra-escolhido: 0 1px 3px rgb(0 0 0 / 0.16);
   --dica: #1a2433;
   --sobre-dica: #ffffff;
   /* Sombra só no que está solto por cima do balcão */
@@ -87,6 +98,10 @@
   --marca-clara: #25384f;
   --marca-suave: #46668b;
   --sobre-marca: #0f1c2d;
+  --botao: #6faaf0;
+  --botao-em-cima: #92bbea;
+  --coluna: #54779f;
+  --coluna-viva: #a5cbf7;
   --tecido: #182c47;
   --tecido-alto: #28456a;
   --tecido-trama: rgb(255 255 255 / 0.03);
@@ -95,6 +110,7 @@
   --menu-aqui: #2f4d75;
   --costura: #dc9c3f;
   --costura-no-papel: #e4a94f;
+  --pesponto: rgb(220 156 63 / 0.45);
   --etiqueta: #e9dfca;
   --etiqueta-borda: #e9dfca;
   --etiqueta-texto: #182c47;
@@ -113,6 +129,8 @@
   --foco: #f5b453;
   --veu: rgb(5 9 15 / 0.66);
   --desligado: #2a3442;
+  --trilho: #0d131b;
+  --trilho-escolhido: #2b3a4e;
   --dica: #f2efe9;
   --sobre-dica: #121923;
   --sombra-papel: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 24px -12px rgb(0 0 0 / 0.55);
