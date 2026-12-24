@@ -90,8 +90,8 @@ export const cenas = [
     nome: 'inicio-sem-venda-hoje', endereco: '#/',
     passos: async (a) => {
       const hoje = (await a.chamar('relatorios.painel.ler')).hoje;
-      const { vendas } = await a.chamar('vendas.feitas.listar', { inicio: hoje, fim: hoje });
-      for (const v of vendas) if (!v.canceladaEm) await a.chamar('vendas.feitas.cancelar', { vendaId: v.id, motivo: 'Teste da tela' });
+      const { vendas } = await a.chamar('vendas.feitas.listar', { de: hoje, ate: hoje });
+      for (const v of vendas) if (v.situacao !== 'cancelada') await a.chamar('vendas.feitas.cancelar', { vendaId: v.id, motivo: 'Teste da tela' });
       await a.pagina.reload();
       await a.pagina.locator('.relatorios-hoje').waitFor();
     },
