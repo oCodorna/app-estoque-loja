@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { formatarDinheiro } from '../../compartilhado/dinheiro';
 import type { ClienteResumo, Peca } from '../../modulos/comum/contrato';
 import { chamar } from '../ponte';
@@ -18,17 +19,23 @@ export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Pec
   useEffect(() => {
     escolher.current = aoEscolher;
   });
+  // Desenha já: em computador lento, a leitura seguinte da fila agiria com a tela de antes desta.
+  const entregar = (peca: Peca) => {
+    flushSync(() => {
+      escolher.current(peca);
+    });
+  };
   const lerCodigo = useFilaDeLeitura(async (codigo) => {
     const peca = await chamar('comum.pecas.porCodigo', { codigo });
     if (peca) {
-      escolher.current(peca);
+      entregar(peca);
       return null;
     }
     // Referência só de números também é digitada aqui.
     const [achada, outra] = (await chamar('comum.pecas.buscar', { texto: codigo, limite: 100 })).filter((p) => p.referencia === codigo);
     if (!achada) return codigoDesconhecido(codigo);
     if (outra) return codigoRepetido(codigo);
-    escolher.current(achada);
+    entregar(achada);
     return null;
   });
   return (
