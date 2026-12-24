@@ -66,12 +66,27 @@ casos.push({ nome: 'queda de luz no meio da troca, e instalar de novo sem espaç
 casos.push({ nome: 'temporários em outro disco, com 520 MB no do programa', cima: false, mb: 520, tempFora: true, certo: true });
 casos.push({ nome: 'temporários em outro disco, com 100 MB nele', cima: false, mb: 100, tempFora: 'pequeno', falha: true });
 
+// Sobras de antes: nenhuma pode travar a instalação seguinte.
+const resto = (pasta, ...nomes) => { mkdirSync(join(pasta, 'locales'), { recursive: true }); for (const n of nomes) writeFileSync(join(pasta, n), 'resto'); };
+const sobra = (nome, cima, antesDe, mais = {}) => casos.push({ nome: `sobra: ${nome}`, cima, mb: 5000, antesDe, certo: true, ...mais });
+sobra('.antigo pela metade, sem o .exe', true, (p) => resto(`${p}.antigo`, 'ffmpeg.dll', 'locales/pt-BR.pak'));
+sobra('.antigo vazia', true, (p) => mkdirSync(`${p}.antigo`));
+sobra('arquivo solto em estoque-loja, e instalar duas vezes', false, (p) => resto(p, 'ffmpeg.dll'), { vezes: 2 });
+sobra('arquivo preso em .antigo', true, (p) => resto(`${p}.antigo`, 'ffmpeg.dll', 'preso.dll'), { extra: { DISCO_PRESO: '.antigo/preso.dll' }, fica: 'estoque-loja.antigo' });
+casos.push({ nome: 'queda de luz no meio da troca, com um .exe preso em .antigo', cima: true, mb: 300, falha: true, fica: 'estoque-loja.antigo', extra: { DISCO_PRESO: '.antigo/Estoque da Loja.exe' },
+  antesDe: (p) => { execFileSync('mv', [p, `${p}.antigo2`]); resto(`${p}.antigo`, 'Estoque da Loja.exe'); } });
+casos.push({ nome: 'antivírus segura a leitura do app.asar por instantes', cima: true, mb: 5000, extra: { DISCO_ILEGIVEL: '.novo/resources/app.asar', DISCO_VEZES: '3' }, certo: true, leitura: true });
+casos.push({ nome: 'antivírus nunca solta o app.asar', cima: true, mb: 5000, extra: { DISCO_ILEGIVEL: '.novo/resources/app.asar', DISCO_VEZES: '999999' }, falha: true, fica: 'estoque-loja.novo' }); // preso, nem o instalador consegue apagar; sai na próxima vez
+casos.push({ nome: 'desinstalar com sobras de .novo, .antigo e .antigo2', desinstalar: ['/S'], cima: true, mb: 5000 });
+casos.push({ nome: 'desinstalador chamado por uma atualização não apaga as sobras', desinstalar: ['/S', '--updated'], cima: true, mb: 5000 });
+
 async function testar(caso, i) {
   const prefixo = join(tmp, `${rodada}-${i}`);
   preparar(prefixo, caso.cima ? base : join(tmp, 'prefixo-modelo'));
   const l = lugares(prefixo);
   const antes = { programa: retrato(l.programa), dados: retrato(l.dados), atalho: existsSync(l.atalho) };
   if (caso.interrompida) execFileSync('mv', [l.programa, `${l.programa}.antigo`]);
+  caso.antesDe?.(l.programa);
   const extra = { ...caso.extra };
   let pasta = join(prefixo, 'drive_c'); // o disco inteiro: no Windows, os temporários ficam no mesmo disco do programa
   if (caso.tempFora) {
@@ -84,17 +99,28 @@ async function testar(caso, i) {
     parar(ambiente(prefixo), '-w');
   }
   const conta = join(prefixo, 'conta');
-  writeFileSync(conta, Buffer.alloc(8));
+  writeFileSync(conta, Buffer.alloc(16));
   const env = ambiente(prefixo, { LD_PRELOAD: so, DISCO_PASTA: pasta, DISCO_MB: String(caso.mb), DISCO_CONTA: conta, ...extra });
   const inicio = Date.now();
-  const codigo = await rodar([novo, '/S'], env);
+  let codigo = await rodar([novo, '/S'], env);
   parar(env, '-w');
+  for (let v = 1; v < (caso.vezes ?? 1) && codigo === 0; v++) { codigo = await rodar([novo, '/S'], env); parar(env, '-w'); }
+  if (caso.desinstalar) {
+    for (const s of ['novo', 'antigo', 'antigo2']) resto(`${l.programa}.${s}`, 'ffmpeg.dll');
+    codigo = await rodar([join(l.programa, 'Uninstall Estoque da Loja.exe'), ...caso.desinstalar], env);
+    parar(env, '-w');
+    const ficou = readdirSync(l.programas);
+    const certo = codigo === 0 && ficou.filter((n) => n !== 'estoque-loja').length === (caso.desinstalar.length === 1 ? 0 : 3) && !existsSync(join(l.programa, 'Estoque da Loja.exe')) && retrato(l.dados) === antes.dados;
+    console.log(`${certo ? 'ok   ' : 'FALHA'} ${caso.nome} | código ${codigo}, ficou: ${ficou.join(', ') || 'nada'}`);
+    rmSync(prefixo, { recursive: true, force: true });
+    return certo;
+  }
   const inteiro = arquivos(esperado).every((a) => existsSync(join(l.programa, a)) && statSync(join(l.programa, a)).size === statSync(join(esperado, a)).size) && existsSync(l.atalho);
   const igual = retrato(l.programa) === antes.programa && existsSync(l.atalho) === antes.atalho;
-  const sobras = existsSync(l.programas) ? readdirSync(l.programas).filter((n) => /\.(novo|antigo)$/.test(n)) : [];
+  const sobras = existsSync(l.programas) ? readdirSync(l.programas).filter((n) => /\.(novo|antigo\d*)$/.test(n) && n !== caso.fica) : [];
   const dadosIntactos = retrato(l.dados) === antes.dados;
   const deuCerto = codigo === 0;
-  const certo = (deuCerto ? inteiro && !caso.falha : igual && !caso.certo && caso.mb !== 5000 || (caso.falha && igual)) && !sobras.length && dadosIntactos;
+  const certo = (deuCerto ? inteiro && !caso.falha : igual && !caso.certo && caso.mb !== 5000 || (caso.falha && igual)) && !sobras.length && dadosIntactos && (!caso.leitura || readFileSync(conta).readBigInt64LE(8) >= 3n);
   console.log(`${certo ? 'ok   ' : 'FALHA'} ${caso.cima ? 'por cima' : 'do zero '} | ${caso.nome} | código ${codigo}, programa ${inteiro ? 'novo inteiro' : igual ? (caso.cima ? 'antigo como estava' : 'não instalado, nada sobrou') : 'QUEBRADO'}${dadosIntactos ? '' : ', DADOS MEXIDOS'}${sobras.length ? `, sobrou ${sobras}` : ''} (${Math.round((Date.now() - inicio) / 1000)} s)`);
   rmSync(prefixo, { recursive: true, force: true });
   return certo;

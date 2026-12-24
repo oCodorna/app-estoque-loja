@@ -14,6 +14,7 @@ Var pid
   Var antigo
   Var faltaMB
   Var defeito
+  Var esperas
   !define FOLGA_MB 150 ; para o banco, as cópias e o próprio Windows
   !define TEMPORARIOS_MB 50
 
@@ -58,20 +59,53 @@ Var pid
     ${endif}
   !macroend
 
+  ; Apaga as pastas que guardaram o programa antigo: .antigo, .antigo2 ... .antigo9. Se algo estiver preso, a sobra fica para a próxima
+  ; vez e não atrapalha: $antigo sai com o primeiro nome livre.
+  Function limparAntigos
+    StrCpy $antigo ""
+    ${for} $R4 1 9
+      StrCpy $R5 "$INSTDIR.antigo$R4"
+      ${if} $R4 == 1
+        StrCpy $R5 "$INSTDIR.antigo"
+      ${endif}
+      RMDir /r "$R5"
+      ${ifNot} ${FileExists} "$R5\*.*"
+      ${andIf} $antigo == ""
+        StrCpy $antigo "$R5"
+      ${endif}
+    ${next}
+    ClearErrors
+  FunctionEnd
+
+  ; A instalação anterior parou no meio da troca (queda de luz): o programa antigo volta. Só serve pasta com o .exe e o app.asar;
+  ; com um só, é resto de uma limpeza. Enquanto houver uma pasta boa que não voltou, nada é apagado.
+  !macro recuperarAntigo
+    ${for} $R4 1 9
+      StrCpy $R5 "$INSTDIR.antigo$R4"
+      ${if} $R4 == 1
+        StrCpy $R5 "$INSTDIR.antigo"
+      ${endif}
+      ${ifNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ${andIf} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
+      ${andIf} ${FileExists} "$R5\resources\app.asar"
+        RMDir "$INSTDIR"
+        ClearErrors
+        Rename "$R5" "$INSTDIR"
+        ${if} ${Errors}
+          Goto fimRecuperar
+        ${endif}
+      ${endif}
+    ${next}
+    Call limparAntigos
+    fimRecuperar:
+  !macroend
+
   !macro customInit
     StrCpy $novo "$INSTDIR.novo"
-    StrCpy $antigo "$INSTDIR.antigo"
     SetOutPath $TEMP
     ; Sobras de uma instalação interrompida (queda de luz). Se ela parou no meio da troca, o programa antigo volta.
     RMDir /r "$novo"
-    ${if} ${FileExists} "$antigo\${APP_EXECUTABLE_FILENAME}"
-      ${ifNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-        RMDir "$INSTDIR"
-        Rename "$antigo" "$INSTDIR"
-      ${else}
-        !insertmacro removerAntigo
-      ${endif}
-    ${endif}
+    !insertmacro recuperarAntigo
 
     ${GetParent} "$INSTDIR" $5
     CreateDirectory "$5"
@@ -93,9 +127,22 @@ Var pid
   !macroend
 
   ; Entram a pasta em $R9, o arquivo em $R8 e o tamanho em $R7. Marca $defeito se faltar ou tiver outro tamanho.
+  ; Arquivo que existe e não abre pode estar com o antivírus: insiste, por até 20 s na conferência toda ($esperas).
   Function conferirArquivo
-    ClearErrors
-    FileOpen $0 "$R9\$R8" r
+    ${do}
+      ClearErrors
+      FileOpen $0 "$R9\$R8" r
+      ${ifNot} ${Errors}
+        ${break}
+      ${endif}
+      ${ifNot} ${FileExists} "$R9\$R8"
+      ${orIf} $esperas >= 20
+        SetErrors
+        ${break}
+      ${endif}
+      IntOp $esperas $esperas + 1
+      Sleep 1000
+    ${loop}
     ${if} ${Errors}
       StrCpy $defeito "$R8"
     ${else}
@@ -140,6 +187,7 @@ Var pid
     SetOutPath $PLUGINSDIR
     Delete "$PLUGINSDIR\programa.7z"
     StrCpy $defeito ""
+    StrCpy $esperas 0
     StrCpy $R9 "$novo"
     !insertmacro conferirArquivos
     ${if} $defeito != ""
@@ -148,7 +196,7 @@ Var pid
 
     RMDir "$INSTDIR" ; vazia, numa instalação nova
     ${if} ${FileExists} "$INSTDIR\*.*"
-      !insertmacro removerAntigo
+      Call limparAntigos
       !insertmacro renomearPasta "$INSTDIR" "$antigo"
       ${if} ${Errors}
         !insertmacro desistir "O Windows não deixou trocar o programa antigo pelo novo.$\r$\n$\r$\nFeche o ${PRODUCT_NAME}, reinicie o computador e abra este instalador de novo."
@@ -156,27 +204,30 @@ Var pid
     ${endif}
     !insertmacro renomearPasta "$novo" "$INSTDIR"
     ${if} ${Errors}
-      Rename "$antigo" "$INSTDIR"
+      !insertmacro renomearPasta "$antigo" "$INSTDIR"
       !insertmacro desistir "O Windows não deixou gravar o programa novo.$\r$\n$\r$\nReinicie o computador e abra este instalador de novo."
-    ${endif}
-  !macroend
-
-  ; Só apaga o que é nosso: a pasta tem que ter o programa ou o pacote dele.
-  !macro removerAntigo
-    ${if} ${FileExists} "$antigo\${APP_EXECUTABLE_FILENAME}"
-    ${orIf} ${FileExists} "$antigo\resources\app.asar"
-      RMDir /r "$antigo"
     ${endif}
   !macroend
 
   !macro customInstall
     SetOutPath $INSTDIR
-    !insertmacro removerAntigo
+    Call limparAntigos
     ; Cópia do instalador que o modelo guardava para atualização pela internet, que este programa não tem.
     Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
     ClearErrors
   !macroend
 !endif
+
+; No desinstalador. Numa atualização a pasta .antigo pode ser a única cópia boa do programa, então ali não se apaga.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    RMDir /r "$INSTDIR.novo"
+    RMDir /r "$INSTDIR.antigo"
+    ${for} $R4 2 9
+      RMDir /r "$INSTDIR.antigo$R4"
+    ${next}
+  ${endif}
+!macroend
 
 ; O modelo chama isto depois de incluir as macros dele e antes de remover a versão antiga: é o único ponto que serve para a troca.
 ; Depois da troca, o desinstalador antigo já não está na pasta, e o modelo segue sem rodá-lo; registro e atalhos são refeitos por ele.

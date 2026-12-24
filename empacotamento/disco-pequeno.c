@@ -1,11 +1,14 @@
 // Só para testar-disco.mjs: finge que a pasta DISCO_PASTA é um disco com DISCO_MB livres. Carregado no Wine por LD_PRELOAD.
 // Conta os blocos gravados por todos os processos num arquivo compartilhado (DISCO_CONTA, começa zerado).
 // DISCO_MENTE=1: o sistema diz que há espaço de sobra, mas a gravação falha no limite.
+// DISCO_PRESO=fim do caminho: esse arquivo não pode ser apagado (como se outro programa o usasse).
+// DISCO_ILEGIVEL=fim do caminho: esse arquivo não abre para leitura nas primeiras DISCO_VEZES tentativas (antivírus).
 // DISCO_RECUSA=nome: a pasta com esse nome não pode ser renomeada.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +30,7 @@ __attribute__((constructor)) static void comecar(void) {
   if (fd < 0) return;
   tam = strlen(pasta);
   limite = atoll(getenv("DISCO_MB")) * 1048576;
-  void *m = mmap(0, 8, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  void *m = mmap(0, 16, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
   close(fd);
   if (m != MAP_FAILED) conta = m;
 }
@@ -70,7 +73,21 @@ static void soltar(const char *p) {
   struct stat s; char real[4096];
   if (caminhoDentro(p, real) && !lstat(p, &s) && S_ISREG(s.st_mode) && s.st_nlink == 1) __sync_fetch_and_sub(conta, (long long)s.st_blocks * 512);
 }
-int unlink(const char *p) { soltar(p); return REAL(unlink)(p); }
+static int termina(const char *p, const char *variavel) {
+  const char *f = getenv(variavel);
+  return f && *f && strlen(p) >= strlen(f) && !strcmp(p + strlen(p) - strlen(f), f);
+}
+static int recusarLeitura(const char *p, int modo) {
+  if (!conta || (modo & O_ACCMODE) != O_RDONLY || !termina(p, "DISCO_ILEGIVEL") || __sync_fetch_and_add(conta + 1, 1) >= atoll(getenv("DISCO_VEZES"))) return 0;
+  errno = EACCES;
+  return 1;
+}
+#define ABRIR(nome) int nome(const char *p, int modo, ...) { \
+  va_list v; va_start(v, modo); int m = va_arg(v, int); va_end(v); \
+  return recusarLeitura(p, modo) ? -1 : REAL(nome)(p, modo, m); }
+ABRIR(open)
+ABRIR(open64)
+int unlink(const char *p) { if (termina(p, "DISCO_PRESO")) { errno = EACCES; return -1; } soltar(p); return REAL(unlink)(p); }
 int rename(const char *de, const char *para) {
   const char *recusa = getenv("DISCO_RECUSA"), *nome = strrchr(de, '/');
   if (recusa && *recusa && nome && !strcmp(nome + 1, recusa)) { errno = EACCES; return -1; }
