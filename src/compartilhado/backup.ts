@@ -8,9 +8,15 @@ export const ROTULO_BACKUP: Record<TipoBackup, string> = {
   'antes-atualizar': 'Guardada antes de atualizar o programa',
 };
 
-export interface ResultadoPasta {
+/** Uma linha da tabela "Onde as cópias são guardadas". */
+export interface LugarDaCopia {
+  /** O caminho não serve para identificar: dois pendrives podem estar com a mesma letra. */
+  id: string;
   pasta: string;
-  ok: boolean;
+  /** Pendrive ou pasta que a pessoa escolheu. Falso = neste computador. */
+  extra: boolean;
+  /** null = ainda não copiou. */
+  ok: boolean | null;
   /** Motivo da falha, em português. */
   mensagem: string | null;
   /** O Windows mudou a letra: como a pessoa tinha escolhido. */
@@ -26,7 +32,7 @@ export interface SituacaoBackup {
   /** Pasta dentro dos dados do programa, em uso porque a pastaLocal não aceitou a cópia. */
   pastaReserva?: string;
   pastasExtras: string[];
-  ultimosResultados: ResultadoPasta[];
+  lugares: LugarDaCopia[];
 }
 
 export interface CopiaDisponivel {

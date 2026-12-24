@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { insistirSync, renomearSync } from '../nucleo/disco';
 import { z } from '../nucleo/validacao';
@@ -9,7 +10,7 @@ import { z } from '../nucleo/validacao';
 export interface Lugar {
   /** normal = Documentos; reserva = dentro dos dados do programa; extra = pendrive ou pasta que a pessoa escolheu. */
   readonly tipo: 'normal' | 'reserva' | 'extra';
-  /** Como a pessoa escolheu. Identifica o lugar na lista e não muda. */
+  /** Como a pessoa escolheu. Dois lugares podem ter o mesmo caminho: quem identifica é o `id`. */
   readonly escolhida: string;
   /** Onde está agora: o Windows pode ter mudado a letra do pendrive. */
   readonly atual: string;
@@ -20,8 +21,8 @@ export interface Lugar {
   readonly devendo: boolean;
   /** Código no arquivo de identificação que está lá. null = ainda não tem. */
   readonly marca: string | null;
-  /** Código só deste lugar, no mesmo arquivo: não confunde dois pendrives da mesma loja. null = ainda não tem. */
-  readonly id: string | null;
+  /** Identifica o lugar aqui, na tela e no arquivo de identificação que está lá. Não muda, nem quando a letra muda. */
+  readonly id: string;
 }
 
 /**
@@ -51,7 +52,7 @@ const GRAVADO = z.object({
         falha: z.string().nullable(),
         devendo: z.boolean(),
         marca: z.string().nullable().default(null),
-        id: z.string().nullable().default(null),
+        id: z.string().nullish().transform((id) => id ?? randomUUID()),
       }),
     )
     .optional(),
@@ -66,7 +67,7 @@ const GRAVADO = z.object({
 type Gravado = z.infer<typeof GRAVADO>;
 
 export const novoLugar = (tipo: Lugar['tipo'], pasta: string): Lugar => ({
-  tipo, escolhida: pasta, atual: pasta, ultimaBoa: null, falha: null, devendo: tipo !== 'reserva', marca: null, id: null,
+  tipo, escolhida: pasta, atual: pasta, ultimaBoa: null, falha: null, devendo: tipo !== 'reserva', marca: null, id: randomUUID(),
 });
 
 const reservaDo = (arquivo: string) => `${arquivo}.anterior`;

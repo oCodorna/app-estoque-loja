@@ -14,7 +14,7 @@ export const BACKUP_OK: SituacaoBackup = {
   ultimoSucessoEm: '2026-12-23 09:00:00',
   pastaLocal: '/x',
   pastasExtras: [],
-  ultimosResultados: [],
+  lugares: [],
 };
 
 export function comoOperacao(

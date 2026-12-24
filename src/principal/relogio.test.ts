@@ -65,6 +65,21 @@ describe('data do computador', () => {
     expect(tipo()).toBe('pulou');
   });
 
+  it('ano errado e confirmado na pressa: a limpeza também espera dois dias', async () => {
+    const pasta = join(raiz, 'copias');
+    mkdirSync(pasta, { recursive: true });
+    for (let i = 1; i <= 30; i++) writeFileSync(join(pasta, nomeDaCopia(`${somarDias('2026-12-23', -i)} 18:00:00`, 'diario')), 'x');
+    const antes = readdirSync(pasta);
+    await reabrir('2028-02-02 10:00:00');
+    expect(tipo()).toBe('pulou');
+    app.relogio.confirmar();
+    await app.backup.copiar('diario');
+    expect(readdirSync(pasta)).toEqual(expect.arrayContaining(antes));
+    await reabrir('2028-02-04 10:00:00');
+    await app.backup.copiar('diario');
+    expect(readdirSync(pasta).length).toBeLessThan(antes.length);
+  });
+
   it('mês adiantado por um dia: copia, mas não apaga cópia nenhuma; usado uns dias com a data nova, volta a limpar', async () => {
     const pasta = join(raiz, 'copias');
     mkdirSync(pasta, { recursive: true });
