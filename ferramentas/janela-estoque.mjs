@@ -66,7 +66,7 @@ try {
   await pagina.getByRole('navigation').waitFor();
 
   await menu('Produtos');
-  await pagina.getByRole('cell', { name: /Camiseta básica/ }).waitFor();
+  await pagina.getByRole('cell', { name: /Camiseta básica/ }).first().waitFor();
   await foto('produtos');
   await botao('Novo produto').click();
   await pagina.getByLabel('Nome', { exact: true }).fill('Blusa de tricô');

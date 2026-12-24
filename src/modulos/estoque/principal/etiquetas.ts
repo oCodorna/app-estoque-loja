@@ -130,7 +130,7 @@ export function prepararEtiquetas(ctx: Contexto, p: PedidoEtiquetas) {
 export async function gerarEtiquetas(ctx: ContextoOperacao, p: PedidoEtiquetas) {
   const { html, folhas, pagina, etiquetas } = prepararEtiquetas(ctx, p);
   const dados = await ctx.plataforma.gerarPdf(html, pagina);
-  const nome = `etiquetas-${ctx.agora().replace(/\D/g, '')}.pdf`;
+  const nome = `etiquetas-${ctx.agora().replace(/\D/g, '')}${p.parte ? `-parte-${p.parte}` : ''}.pdf`;
   if (p.destino === 'salvar') {
     const caminho = await ctx.plataforma.salvarArquivo({
       nomeSugerido: nome,

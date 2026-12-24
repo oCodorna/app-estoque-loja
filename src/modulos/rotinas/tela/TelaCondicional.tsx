@@ -168,7 +168,7 @@ export function TelaCondicional() {
           </div>
         )}
         {c.observacao && (
-          <div>
+          <div className="rotinas-quem-observacao">
             <dt>Observação</dt>
             <dd>{c.observacao}</dd>
           </div>
@@ -501,7 +501,7 @@ function Acerto({
           </div>
           <Pagamentos totalCentavos={total} formas={FORMAS} linhas={linhas} aoMudar={guardar('linhas')} />
           {temFiado && (
-            <div className="rotinas-dois-campos">
+            <div className="rotinas-campo-em-linha rotinas-combinado">
               <CampoNumero
                 rotulo="Parcelas do fiado"
                 nome="fiado"
