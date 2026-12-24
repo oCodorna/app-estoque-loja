@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { criarPeca, plataformaFalsa } from '../../../testes/apoio';
 import { criarAplicacao, type Aplicacao } from '../aplicacao';
 import { criarEncerramento } from '../encerramento';
-import { copiasDispensaveis, nomeDaCopia } from './arquivos';
+import { copiasDispensaveis, copiasPorFalta, nomeDaCopia } from './arquivos';
 
 /** Imita disco cheio, arquivo com defeito e pendrive lento. codigo = erro a dar; esperar = segura a cópia. */
 const disco = vi.hoisted(() => ({
@@ -253,6 +253,50 @@ describe('disco cheio', () => {
     expect(copias('E')).toEqual(['estoque-2026-12-22_120000-diario.db', 'estoque-2026-12-23_090000-manual.db', 'estoque-2026-12-24_090000-diario.db']);
   });
 
+  it('pendrive onde cabem 8 cópias, 65 dias seguidos: a do dia entra sempre', async () => {
+    disco.codigo = (acao, c) => (acao === 'copiar' && dirname(c) === em('E') && copias('E').length >= 8 ? 'ENOSPC' : null);
+    for (let i = 1; i <= 65; i++) {
+      momento = `${new Date(Date.UTC(2026, 11, 23 + i)).toISOString().slice(0, 10)} 09:00:00`;
+      app.relogio.conferir(); // o programa faz isso sozinho; sem uso por 45 dias, a data é suspeita e nada é apagado
+      await app.backup.copiar('diario');
+      expect([momento, situacao().mensagem]).toEqual([momento, null]);
+      expect(copias('E').at(-1)).toBe(nomeDaCopia(momento, 'diario'));
+      expect(copias('E').length).toBeLessThanOrEqual(8);
+    }
+  }, 90_000);
+
+  it('nem tirando tudo cabe: pede um pendrive maior e deixa a mais nova', async () => {
+    for (const d of ['20', '21', '22']) writeFileSync(em('E', nomeDaCopia(`2026-12-${d} 10:00:00`, 'diario')), 'x');
+    disco.codigo = (acao, c) => (acao === 'copiar' && dirname(c) === em('E') ? 'ENOSPC' : null);
+    momento = '2026-12-24 09:00:00';
+    await app.backup.verificarDiaria();
+    expect(situacao().mensagem).toContain('Este pendrive ficou pequeno para os dados da loja. Use um maior.');
+    expect(copias('E')).toEqual(['estoque-2026-12-23_090000-manual.db']);
+  });
+
+  it('enquanto o Windows diz que não cabe, tira mais uma sem gravar tudo de novo', async () => {
+    for (const d of ['19', '20', '21', '22']) writeFileSync(em('E', nomeDaCopia(`2026-12-${d} 10:00:00`, 'diario')), 'x');
+    let tentativas = 0;
+    // Cabe com duas cópias lá: até então o espaço cresce, mas não chega.
+    await reabrir({ espaco: async (p) => ({ livre: p !== em('E') || copias('E').length <= 2 ? 50e9 : 1000 - copias('E').length, total: 100e9 }) });
+    disco.codigo = (acao, c) => {
+      if (acao !== 'copiar' || dirname(c) !== em('E')) return null;
+      tentativas += 1;
+      return copias('E').length > 2 ? 'ENOSPC' : null;
+    };
+    momento = '2026-12-24 09:00:00';
+    await app.backup.verificarDiaria();
+    expect(situacao().nivel).toBe('ok');
+    expect(tentativas).toBe(2);
+    expect(copias('E')).toHaveLength(3);
+  });
+
+  it('ordem de saída: depois das dispensáveis, da mais velha para a mais nova, que não entra', () => {
+    const nomes = ['2026-10-31', '2026-12-21', '2026-12-22'].map((d) => nomeDaCopia(`${d} 09:00:00`, 'diario'));
+    const repetida = nomeDaCopia('2026-12-21 08:00:00', 'diario');
+    expect(copiasPorFalta([...nomes, repetida, 'foto.jpg'], '2026-12-23 09:00:00')).toEqual([repetida, nomes[0], nomes[1]]);
+  });
+
   it('disco ficando sem folga: guarda só a mais nova e as de datas espaçadas', async () => {
     const encher = () => { for (const h of ['10', '11', '12']) writeFileSync(em('copias', nomeDaCopia(`2026-12-22 ${h}:00:00`, 'diario')), 'x'); };
     encher();
@@ -358,6 +402,55 @@ describe('estado de cada pasta', () => {
     expect(situacao().nivel).toBe('ok');
   });
 
+  it('dois pendrives que se revezam na mesma letra: fechar sem nada novo manda a cópia para o que está ligado', async () => {
+    cpSync(em('E'), em('outro'), { recursive: true });
+    momento = '2026-12-23 18:00:00';
+    vender();
+    await app.backup.copiar('diario');
+    expect(app.backup.copiaPendente()).toBe(false);
+    renameSync(em('E'), em('gaveta'));
+    expect(app.backup.copiaPendente()).toBe(false); // fora do computador, já com a cópia
+    renameSync(em('outro'), em('E'));
+    expect(app.backup.copiaPendente()).toBe(true);
+    await app.backup.concluir();
+    expect(copias('E')).toContain('estoque-2026-12-23_180000-diario.db');
+    expect(app.backup.copiaPendente()).toBe(false);
+  });
+
+  it('a cópia foi para o clone e o pendrive voltou antes de fechar: ele também recebe', async () => {
+    cpSync(em('E'), em('D'), { recursive: true });
+    renameSync(em('E'), em('gaveta'));
+    momento = '2026-12-23 18:00:00';
+    vender();
+    await app.backup.copiar('diario');
+    renameSync(em('gaveta'), em('E'));
+    await app.backup.concluir();
+    expect(copias('E')).toContain('estoque-2026-12-23_180000-diario.db');
+  });
+
+  it.each(['', '\0\0\0\0', '{"lugares":[{"ti', 'null', '{"lugares":[{}]}'])('registro estragado (%j): vale o de antes', async (texto) => {
+    app.gerente.fechar();
+    writeFileSync(em('dados', 'backup.json'), texto);
+    app = await abrir();
+    expect(situacao().pastasExtras).toEqual([em('E')]);
+    momento = '2026-12-24 09:00:00';
+    await app.backup.verificarDiaria();
+    expect(copias('E')).toContain('estoque-2026-12-24_090000-diario.db');
+    await reabrir();
+    expect(situacao()).toMatchObject({ nivel: 'ok', pastasExtras: [em('E')] });
+  });
+
+  it('os dois registros estragados: vermelho pedindo o pendrive, que entra sem pergunta', async () => {
+    app.gerente.fechar();
+    for (const n of ['backup.json', 'backup.json.anterior']) writeFileSync(em('dados', n), '');
+    app = await abrir();
+    await app.backup.copiar('manual');
+    await reabrir();
+    expect(situacao()).toMatchObject({ nivel: 'erro', pastasExtras: [] });
+    expect(situacao().mensagem).toMatch(/perdeu a lista dos pendrives.*Adicionar pendrive ou pasta/);
+    expect(await app.backup.adicionarPasta(em('E'))).toMatchObject({ nivel: 'ok', pastasExtras: [em('E')] });
+  });
+
   it('lê o registro da versão 1.0.0', async () => {
     app.gerente.fechar();
     writeFileSync(em('dados', 'backup.json'), JSON.stringify({
@@ -388,20 +481,22 @@ describe('pendrive que vem com cópias', () => {
     await app.backup.copiar('manual');
     await computadorNovo();
     const r = await app.backup.adicionarPasta(em('E'));
-    expect(r.restaurar?.criadaEm).toBe('2026-12-24 09:00:00');
+    expect(r.outraLoja?.copia.criadaEm).toBe('2026-12-24 09:00:00');
     await app.backup.adicionarPasta(em('E'), true);
     const lista = await app.backup.listar();
     expect(lista.at(-1)).toMatchObject({ criadaEm: errada, dataErrada: true });
     expect(lista[0]?.dataErrada).toBeUndefined();
   });
 
-  it('cópias de outro computador: pergunta mesmo com algo já cadastrado', async () => {
+  it('cópias de outra loja: pergunta mesmo com algo já cadastrado, e não oferece a cópia mais velha', async () => {
+    momento = '2026-12-23 12:00:00';
     await computadorNovo();
     vender('Teste');
-    momento = '2026-12-23 12:00:00';
     const antes = copias('E');
     const r = await app.backup.adicionarPasta(em('E'));
-    expect(r).toMatchObject({ pastasExtras: [], restaurar: { criadaEm: '2026-12-23 09:00:00' } });
+    expect(r).toMatchObject({ pastasExtras: [], outraLoja: {
+      copia: { criadaEm: '2026-12-23 09:00:00' }, copiaAte: '2026-12-23 09:00:00', dadosAte: '2026-12-23 12:00:00', podeRestaurar: false,
+    } });
     expect(copias('E')).toEqual(antes);
     expect(await app.backup.adicionarPasta(em('E'), true)).toMatchObject({ nivel: 'ok', pastasExtras: [em('E')] });
     expect(produtos()).toEqual(['Teste']);
@@ -409,7 +504,48 @@ describe('pendrive que vem com cópias', () => {
 
   it('pasta deste mesmo computador volta sem pergunta', async () => {
     app.backup.removerPasta(em('E'));
-    expect((await app.backup.adicionarPasta(em('E'))).restaurar).toBeUndefined();
+    expect((await app.backup.adicionarPasta(em('E'))).outraLoja).toBeUndefined();
     expect(situacao().pastasExtras).toEqual([em('E')]);
+  });
+
+  it.each(['com', 'sem'])('restaurou no computador novo e vendeu: a pasta antiga (%s a marca) entra sem pergunta', async (marca) => {
+    const [boa] = copias('E');
+    await computadorNovo();
+    await app.backup.restaurar(em('E', boa ?? ''));
+    for (const dia of ['24', '25', '26']) {
+      momento = `2026-12-${dia} 18:00:00`;
+      vender(`Dia${dia}`);
+    }
+    if (marca === 'sem') rmSync(em('E', 'estoque-da-loja.txt'));
+    const r = await app.backup.adicionarPasta(em('E'));
+    expect(r).toMatchObject({ nivel: 'ok', pastasExtras: [em('E')] });
+    expect(r.outraLoja).toBeUndefined();
+    expect(produtos()).toEqual(['Saia', 'Dia24', 'Dia25', 'Dia26']);
+  });
+
+  it('a cópia é mais nova que o teste feito aqui: pode restaurar, mesmo sem a marca na pasta', async () => {
+    momento = '2026-12-24 18:00:00';
+    vender('Ultima');
+    await app.backup.copiar('manual');
+    rmSync(em('E', 'estoque-da-loja.txt'));
+    momento = '2026-12-24 08:00:00';
+    await computadorNovo();
+    vender('Teste');
+    momento = '2026-12-25 08:00:00';
+    expect((await app.backup.adicionarPasta(em('E'))).outraLoja).toMatchObject({ podeRestaurar: true, copiaAte: '2026-12-24 18:00:00', dadosAte: '2026-12-24 08:00:00' });
+  });
+
+  it('restaurar outra loja troca o código da marca, e o pendrive continua recebendo', async () => {
+    const antes = readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8');
+    momento = '2026-12-23 12:00:00';
+    await computadorNovo();
+    vender('Teste');
+    await app.backup.adicionarPasta(em('E'), true);
+    expect(readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8')).not.toBe(antes);
+    await app.backup.restaurar(em('E', 'estoque-2026-12-23_090000-manual.db'));
+    momento = '2026-12-24 09:00:00';
+    await app.backup.copiar('manual');
+    expect(situacao().nivel).toBe('ok');
+    expect(readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8')).toBe(antes);
   });
 });
