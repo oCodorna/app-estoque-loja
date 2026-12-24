@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { mensagemDoErro } from '../ponte';
 import { Botao } from './Botao';
+import { Icone } from './Icone';
 
 interface Aviso {
   id: number;
@@ -41,12 +42,20 @@ export function ProvedorAvisos({ children }: { children: ReactNode }) {
       },
     };
   }, [fechar]);
+  // A tela ganha esta folga embaixo: dá para rolar o fim da lista para cima dos avisos.
+  const pilha = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const raiz = document.documentElement;
+    if (avisos.length > 0 && pilha.current) raiz.style.setProperty('--altura-dos-avisos', `${pilha.current.offsetHeight + 12}px`);
+    else raiz.style.removeProperty('--altura-dos-avisos');
+  }, [avisos]);
   return (
     <Contexto value={valor}>
       {children}
-      <div className="avisos" role="status" aria-live="polite">
+      <div ref={pilha} className="avisos" role="status" aria-live="polite">
         {avisos.map((a) => (
           <div key={a.id} className={`aviso aviso-${a.tipo}`} role={a.tipo === 'erro' ? 'alert' : undefined}>
+            <Icone nome={a.tipo === 'erro' ? 'alerta' : 'feito'} />
             <span>{a.mensagem}</span>
             <Botao
               tipo="discreto"

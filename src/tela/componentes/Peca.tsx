@@ -1,5 +1,5 @@
 /** A peça como peça: foto ou desenho na cor dela, bolinhas das cores, régua de tamanhos e etiqueta de preço. */
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import { formatarDinheiro } from '../../compartilhado/dinheiro';
 import { normalizar } from '../../compartilhado/texto';
 
@@ -21,8 +21,8 @@ const DESENHOS = {
     costuras: 'M32 15v41M24 8l3 11 5-5 5 5 3-11M5 41l9 2M59 41l-9 2',
   },
   calca: {
-    corpo: 'M18 7h28l5 50H37l-5-30-5 30H13Z',
-    costuras: 'M17.5 13h29M32 13v10M20 14c0 4-1 6-4 7M44 14c0 4 1 6 4 7M14 53h13M37 53h13',
+    corpo: 'M20 3h24l4 58H36.5L32 23l-4.5 38H16Z',
+    costuras: 'M19.5 9h25M32 9v9M22 10c0 4-1 5-4 6M42 10c0 4 1 5 4 6M17 57h10.500M36.5 57H47',
   },
   short: {
     corpo: 'M17 14h30l6 34H36l-4-14-4 14H11Z',
@@ -83,9 +83,23 @@ function desenhoDe(nome: string, categoria?: string | null): Desenho {
   return DESENHOS.outra;
 }
 
-const tecidoEscuro = (hex: string) => {
+/** O que o nome da peça diz da estampa. Sem palavra conhecida, tecido liso. */
+const ESTAMPAS: [RegExp, 'flores' | 'listras' | 'xadrez' | 'pontos'][] = [
+  [/flora|flor(es|ido|ida)?\b/, 'flores'],
+  [/listra/, 'listras'],
+  [/xadrez/, 'xadrez'],
+  [/estampad|\bpoa\b|bolinha/, 'pontos'],
+];
+const TRACOS_DA_ESTAMPA = {
+  flores: <path d="M4 1.200v5.600M1.2 4h5.600M10 7.200v5.600M7.2 10h5.6" strokeWidth="2.1" />,
+  listras: <path d="M0 3.500h14M0 10.500h14" strokeWidth="2.2" />,
+  xadrez: <path d="M0 3.500h14M0 10.500h14M3.5 0v14M10.5 0v14" strokeWidth="1.3" />,
+  pontos: <path d="M3.5 3.500h.01M10.5 10.500h.01" strokeWidth="3.4" />,
+};
+
+const luz = (hex: string) => {
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return r * 0.299 + g * 0.587 + b * 0.114 < 140;
+  return r * 0.299 + g * 0.587 + b * 0.114;
 };
 
 export function Miniatura({
@@ -107,16 +121,34 @@ export function Miniatura({
 }) {
   const desenho = desenhoDe(nome, categoria);
   const cor = corHex ?? 'var(--peca-neutra)';
+  const claro = corHex ? luz(corHex) >= 140 : false;
+  const limpo = normalizar(nome);
+  const estampa = ESTAMPAS.find(([palavra]) => palavra.test(limpo))?.[1];
+  const idEstampa = useId();
   return (
     <span className="peca-mini" style={lado ? ({ '--lado': `${lado}px` } as CSSProperties) : undefined} aria-hidden="true">
       {foto ? (
         <img src={foto} alt="" />
       ) : (
         <svg viewBox="0 0 64 64" fill="none" strokeLinejoin="round" strokeLinecap="round">
-          <path d={desenho.corpo} fill={cor} fillRule="evenodd" stroke={`color-mix(in oklab, ${cor} 55%, var(--traco))`} strokeWidth="1.8" />
+          <path d={desenho.corpo} fill={cor} fillRule="evenodd" />
+          {estampa && (
+            <>
+              <pattern id={idEstampa} width="14" height="14" patternUnits="userSpaceOnUse" stroke={claro ? 'rgb(0 0 0 / 0.3)' : 'rgb(255 255 255 / 0.5)'}>
+                {TRACOS_DA_ESTAMPA[estampa]}
+              </pattern>
+              <path d={desenho.corpo} fill={`url(#${idEstampa})`} fillRule="evenodd" />
+            </>
+          )}
+          {/* Peça quase branca some no fundo claro: o contorno dela leva mais do traço. */}
+          <path
+            d={desenho.corpo}
+            stroke={`color-mix(in oklab, ${cor} ${corHex && luz(corHex) > 215 ? 32 : 55}%, var(--traco))`}
+            strokeWidth="1.8"
+          />
           <path
             d={desenho.costuras}
-            stroke={corHex && !tecidoEscuro(corHex) ? 'rgb(0 0 0 / 0.42)' : 'rgb(255 255 255 / 0.62)'}
+            stroke={claro ? 'rgb(0 0 0 / 0.42)' : 'rgb(255 255 255 / 0.62)'}
             strokeWidth="1.3"
             strokeDasharray="2.6 2.2"
           />

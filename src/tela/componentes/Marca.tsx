@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 /** Símbolo do programa: uma etiqueta de roupa presa pela linha, com o pesponto atravessando o papel. */
@@ -25,16 +25,59 @@ export function EtiquetaDaLoja({ nome }: { nome: string }) {
   );
 }
 
-/** Explicação curta que aparece ao passar o mouse ou chegar com o teclado. */
+/**
+ * Explicação curta no "i". Aparece ao passar o mouse ou chegar com o teclado; o clique prende aberta, outro clique, um clique
+ * fora ou Esc fecham. O leitor de tela lê o texto junto do botão.
+ */
 export function Dica({ sobre, children, lado = 'centro' }: { sobre: string; children: ReactNode; lado?: 'centro' | 'esquerda' }) {
+  // null: vale o mouse e o foco. Depois do clique ou do Esc, vale o que a pessoa pediu, até ela sair dali.
+  const [presa, setPresa] = useState<boolean | null>(null);
+  const caixa = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!presa) return;
+    const fora = (e: PointerEvent) => {
+      if (!caixa.current?.contains(e.target as Node)) setPresa(null);
+    };
+    document.addEventListener('pointerdown', fora);
+    return () => {
+      document.removeEventListener('pointerdown', fora);
+    };
+  }, [presa]);
+  const estado = presa === null ? '' : presa ? ' dica-aberta' : ' dica-fechada';
   return (
-    <span className={lado === 'esquerda' ? 'dica dica-esquerda' : 'dica'}>
-      <button type="button" aria-label={`O que é: ${sobre}`}>
+    <span
+      ref={caixa}
+      className={`${lado === 'esquerda' ? 'dica dica-esquerda' : 'dica'}${estado}`}
+      onMouseLeave={() => {
+        if (presa === false) setPresa(null);
+      }}
+      onBlur={() => {
+        setPresa(null);
+      }}
+    >
+      <button
+        type="button"
+        aria-label={`O que é: ${sobre}`}
+        aria-describedby={id}
+        onClick={() => {
+          setPresa(presa ? false : true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || presa === false) return;
+          // Dentro de um diálogo, o Esc fecha só a explicação.
+          e.preventDefault();
+          e.stopPropagation();
+          setPresa(false);
+        }}
+      >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 16.5v-5M12 8h.01" />
         </svg>
       </button>
-      <span role="note">{children}</span>
+      <span role="tooltip" id={id}>
+        {children}
+      </span>
     </span>
   );
 }

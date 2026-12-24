@@ -4,7 +4,7 @@
 //   node ferramentas/janela-telas.mjs vendas --so=700,escuro      só alguns tamanhos: 700, escuro, 125, 1920
 //   node ferramentas/janela-telas.mjs vendas --lista              diz os nomes, sem abrir nada
 //   node ferramentas/janela-telas.mjs todos                       todos os lotes
-// Na VPS: flock /tmp/app-estoque-verificar.lock nice -n 10 node ferramentas/janela-telas.mjs ...
+// Na VPS: flock -o /tmp/app-estoque-verificar.lock nice -n 10 node ferramentas/janela-telas.mjs ...
 //
 // Saída: .cache/telas-<lote>/<cena>[-escuro|-125|-1920].png. Falha se uma cena não abrir, se houver erro no console ou se algo
 // passar da largura. Usa uma cópia dos dados em pasta temporária: nada mexe em .dados-dev nem no programa de outro workspace.

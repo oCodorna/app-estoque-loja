@@ -95,15 +95,6 @@ export function Tabela<T>({
     }
   };
 
-  if (linhas === undefined) {
-    return (
-      <div className="tabela-area">
-        {titulo && <h2>{titulo}</h2>}
-        <p className="carregando">{carregando ? 'Carregando…' : ''}</p>
-      </div>
-    );
-  }
-
   return (
     <div className="tabela-area" aria-busy={carregando}>
       {(titulo || textoBusca || extra) && (
@@ -131,10 +122,15 @@ export function Tabela<T>({
           {extra}
         </div>
       )}
-      {linhas.length === 0 ? (
+      {linhas === undefined ? (
+        // O texto e as linhas de mentira só aparecem se demorar: num computador bom, a lista vem antes.
+        <div className={carregando ? 'tabela-esperando' : undefined}>
+          <p className="carregando">{carregando ? 'Carregando…' : ''}</p>
+        </div>
+      ) : linhas.length === 0 ? (
         (vazio ?? <EstadoVazio titulo="Nada por aqui ainda." />)
       ) : visiveis.length === 0 ? (
-        <EstadoVazio titulo={`Nada encontrado para "${busca}".`}>Confira a escrita ou busque por outra palavra.</EstadoVazio>
+        <EstadoVazio icone="busca" titulo={`Nada encontrado para "${busca}".`}>Confira a escrita ou busque por outra palavra.</EstadoVazio>
       ) : (
         <>
           <div className="tabela-rolagem">

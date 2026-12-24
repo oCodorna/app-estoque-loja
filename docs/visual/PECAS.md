@@ -28,7 +28,7 @@ As propriedades e um exemplo estão no comentário de cada peça, em `src/tela/c
 
 ```
 npm run dados:ficticios     # uma vez por workspace
-flock /tmp/app-estoque-verificar.lock nice -n 10 sh -c 'npm run build && node ferramentas/janela-telas.mjs vendas vender --so=700,125'
+flock -o /tmp/app-estoque-verificar.lock nice -n 10 sh -c 'npm run build && node ferramentas/janela-telas.mjs vendas vender --so=700,125'
 ```
 Lote: `vendas`, `estoque`, `rotinas`, `inicio` ou `comum`. Depois dele, pedaços do nome das cenas (nenhum: todas). `--lista` mostra os
 nomes sem abrir nada. As cenas ficam em `ferramentas/cenas/<lote>.mjs` e são de quem cuida do lote; como escrever uma está no alto de
