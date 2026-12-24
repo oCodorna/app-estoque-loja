@@ -100,6 +100,18 @@ describe('importação', () => {
     expect(conferirSaldos(ctx)).toEqual([]);
   });
 
+  it('P a G3 em três cores: usa os tamanhos que já vêm prontos, na ordem, sem criar nenhum', async () => {
+    const nomes = ['P', 'M', 'G', 'GG', 'G1', 'g2', 'G3'];
+    const linhas = ['Preto', 'Branco', 'Azul'].flatMap((cor) => nomes.map((t) => `Blusa;${t};${cor};2;59,90`));
+    const p = await csv(['Produto;Tamanho;Cor;Quantidade;Preço', ...linhas].join('\n'));
+    const previa = previaImportacao(ctx, p);
+    expect(previa).toMatchObject({ comErro: 0, resumo: { produtosNovos: 1, variacoesNovas: 21, pecas: 42 } });
+    expect(previa.novos.filter((n) => n.rotulo === 'Tamanhos')).toEqual([]);
+    aplicarImportacao(ctx, p);
+    const blusa = lerProduto(ctx, listarProdutos(ctx, {})[0]?.id ?? 0);
+    expect([...new Set(blusa.variacoes.map((v) => v.tamanhoNome))]).toEqual(['P', 'M', 'G', 'GG', 'G1', 'G2', 'G3']);
+  });
+
   it('não importa a mesma planilha duas vezes, nem com outro nome ou outra ordem', async () => {
     aplicarImportacao(ctx, await csv(BOA));
     const [titulo = '', ...linhas] = BOA.split('\n');

@@ -160,7 +160,7 @@ it('atualização com fotos antigas: os dados ficam, a página sai com as que de
   migrar(banco, antigas, () => '2026-12-23 10:00:00');
   ctx = { ...ctx, banco };
   const ids = [11, 12, 13].map((n) => salvarProduto(ctx, novo({ nome: `Peça ${n}`, foto: foto(n, 0, 0) })));
-  expect(migrar(banco, migracoes, () => '2026-12-23 11:00:00')).toEqual([500, 501, 502]);
+  expect(migrar(banco, migracoes, () => '2026-12-23 11:00:00')).toEqual([500, 501, 502, 503]);
   expect(banco.valor('SELECT COUNT(*) FROM produto_fotos')).toBe(3);
 
   vi.useFakeTimers();

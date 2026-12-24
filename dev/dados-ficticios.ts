@@ -27,17 +27,17 @@ export const MARCA_DADOS_FICTICIOS = 'LOJA-FICTICIA-SO-PARA-DESENVOLVIMENTO';
 const CATEGORIAS = ['Camisetas', 'Calças', 'Vestidos', 'Camisas', 'Saias', 'Shorts', 'Casacos', 'Acessórios'];
 const MARCAS = ['Flor de Lis', 'Porto Azul', 'Trama', 'Dona Rita', 'Básico & Cia'];
 const COLECOES = ['Inverno 2026', 'Primavera/Verão 2027'];
-/** nome, categoria (posição), custo, preço, letras ou números */
-const MODELOS: [string, number, number, number, 'letras' | 'numeros' | 'unico'][] = [
-  ['Camiseta básica', 0, 1800, 4990, 'letras'],
+/** nome, categoria (posição), custo, preço, letras ou números. ateG3 = P a GG e G1 a G3, em três cores. */
+const MODELOS: [string, number, number, number, 'letras' | 'ateG3' | 'numeros' | 'unico'][] = [
+  ['Camiseta básica', 0, 1800, 4990, 'ateG3'],
   ['Camiseta estampada', 0, 2400, 6990, 'letras'],
   ['Regata canelada', 0, 1500, 3990, 'letras'],
   ['Calça jeans reta', 1, 6500, 15990, 'numeros'],
   ['Calça jeans skinny', 1, 6900, 16990, 'numeros'],
   ['Calça alfaiataria', 1, 7200, 18990, 'numeros'],
-  ['Vestido midi floral', 2, 7800, 19990, 'letras'],
+  ['Vestido midi floral', 2, 7800, 19990, 'ateG3'],
   ['Vestido curto liso', 2, 5900, 14990, 'letras'],
-  ['Camisa social', 3, 5200, 12990, 'letras'],
+  ['Camisa social', 3, 5200, 12990, 'ateG3'],
   ['Camisa de linho', 3, 6800, 17990, 'letras'],
   ['Saia plissada', 4, 4800, 11990, 'letras'],
   ['Saia jeans', 4, 4500, 10990, 'numeros'],
@@ -48,7 +48,7 @@ const MODELOS: [string, number, number, number, 'letras' | 'numeros' | 'unico'][
   ['Cinto de couro', 7, 2200, 5990, 'unico'],
   ['Bolsa de lona', 7, 4100, 9990, 'unico'],
 ];
-const GRADES = { letras: [3, 4, 5, 6], numeros: [9, 10, 11, 12, 13], unico: [1] };
+const GRADES = { letras: ['P', 'M', 'G', 'GG'], ateG3: ['P', 'M', 'G', 'GG', 'G1', 'G2', 'G3'], numeros: ['36', '38', '40', '42', '44'], unico: ['Único'] };
 const CLIENTES = ['Ana Exemplo', 'Bruno Exemplo', 'Carla Exemplo', 'Diego Exemplo', 'Elisa Exemplo', 'Fábio Exemplo',
   'Gabriela Exemplo', 'Heitor Exemplo', 'Íris Exemplo', 'Júlio Exemplo', 'Karina Exemplo', 'Lúcia Exemplo'];
 
@@ -103,6 +103,8 @@ export function popular(banco: Banco, opcoes: { hoje: string; dias?: number; sem
 
     // Produtos com grade
     const pecas: number[] = [];
+    // Num banco de versão antiga, sem G1 a G3, o produto fica só com os tamanhos que há.
+    const tamanhos = new Map(banco.todos<{ id: number; nome: string }>('SELECT id, nome FROM tamanhos').map((t) => [t.nome, t.id]));
     MODELOS.forEach(([nome, categoria, custo, preco, grade], i) => {
       const produto = inserir('produtos', {
         referencia: `REF${String(i + 1).padStart(3, '0')}`,
@@ -118,9 +120,9 @@ export function popular(banco: Banco, opcoes: { hoje: string; dias?: number; sem
         criado_em: momento,
         atualizado_em: momento,
       });
-      const cores = grade === 'unico' ? [2, 12] : [2 + sorteio(4), 7 + sorteio(5)];
+      const cores = grade === 'unico' ? [2, 12] : [2 + sorteio(4), 7 + sorteio(5), ...(grade === 'ateG3' ? [6] : [])];
       for (const cor of cores) {
-        for (const tamanho of GRADES[grade]) {
+        for (const tamanho of GRADES[grade].flatMap((nome) => tamanhos.get(nome) ?? [])) {
           const variacao = inserir('variacoes', {
             produto_id: produto,
             tamanho_id: tamanho,

@@ -50,11 +50,18 @@ it('loja da versão 1.0.0 com dados: as migrações novas rodam em ordem, com c�
   try {
     const { banco } = app.ctx;
     const novas = todas.map((m) => m.numero).filter((n) => n >= 500).sort((a, b) => a - b);
-    expect(novas.slice(0, 3)).toEqual([500, 501, 502]);
+    expect(novas.slice(0, 4)).toEqual([500, 501, 502, 503]);
     expect(banco.todos<{ numero: number }>('SELECT numero FROM migracoes ORDER BY aplicada_em, numero').map((m) => m.numero)).toEqual([...DA_PRIMEIRA, ...novas]);
     expect(banco.valor('PRAGMA integrity_check')).toBe('ok');
     expect(banco.todos('PRAGMA foreign_key_check')).toEqual([]);
-    expect(conteudo(banco)).toMatchObject(antes);
+    const { tamanhos, ...resto } = conteudo(banco);
+    const { tamanhos: eram = [], ...restoAntes } = antes;
+    expect(resto).toMatchObject(restoAntes);
+    // A 503 só acrescenta os que faltam: os da loja ficam com o mesmo nome, ordem e situação.
+    expect(tamanhos?.slice(0, eram.length)).toEqual(eram);
+    if (!process.env.BANCO_ANTIGO) {
+      expect(banco.todos<{ nome: string }>('SELECT nome FROM tamanhos ORDER BY ordem, id').map((t) => t.nome).slice(5, 11)).toEqual(['GG', 'XG', 'G1', 'G2', 'G3', '34']);
+    }
     expect(antes.entradas?.length).toBeGreaterThan(0);
     expect(banco.valor('SELECT COUNT(*) FROM entradas WHERE contas_guardadas IS NOT NULL')).toBe(0); // coluna da 502: nasce vazia
     expect(banco.valor<string>('SELECT codigo FROM loja')).toMatch(/^loja-\d{14}$/); // o mesmo que as cópias antigas dela dão

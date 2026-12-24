@@ -72,6 +72,10 @@ export const cenas = [
   relatorio('nada', 'lucro?busca=zzz', { passos: pronto }),
   relatorio('parcelas', 'fiado?agrupar=parcela', { passos: pronto }),
   relatorio('contas-pagas', 'contas?situacao=pagas', { passos: pronto }),
+  relatorio('grade-furada-ate-g3', 'grade-furada?busca=vestido', {
+    repetir: true,
+    passos: async (a) => { await pronto(a); await a.pagina.locator('.relatorios-tabela .tabela').evaluate((e) => e.scrollIntoView({ block: 'start' })); },
+  }),
   relatorio('significados', 'caixas', { passos: async (a) => { await pronto(a); await a.pagina.getByText('O que significa cada coluna').click(); } }),
   { nome: 'relatorio-vazio', dados: 'vazia', endereco: '#/relatorios/vendas-periodo', passos: pronto },
   { nome: 'categorias', grande: true, endereco: '#/cadastros/categorias' },

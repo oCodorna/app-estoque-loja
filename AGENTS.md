@@ -62,7 +62,7 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
 ## Banco e migrações
 - Tabelas em `src/principal/banco/migracoes/0001-inicial.ts` (comentadas). Já cobre os quatro módulos.
 - Faltou algo? Crie migração no **seu** módulo (`definirModulo({ migracoes })`), sem tocar na 0001.
-  Números: estoque 100–199, vendas 200–299, rotinas 300–399, relatórios 400–499; 500+ depois da primeira entrega (numa sequência só: 500 estoque, 501 código da loja).
+  Números: estoque 100–199, vendas 200–299, rotinas 300–399, relatórios 400–499; 500+ depois da primeira entrega (numa sequência só: 500 estoque, 501 código da loja, 502 estoque, 503 tamanhos G1 a G3).
 - Migração já entregue à loja nunca é editada. Antes de atualizar um banco com dados o programa faz uma cópia sozinho.
 
 ## Arquivos compartilhados: como não dar conflito

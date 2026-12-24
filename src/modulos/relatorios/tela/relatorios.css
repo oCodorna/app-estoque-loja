@@ -620,6 +620,18 @@
   flex-wrap: wrap;
   gap: 0.3rem;
 }
+/* Produto que vai até o G3: em tela estreita a régua continua na linha de baixo, em vez de empurrar a tabela para fora. */
+@media (max-width: 1180px) {
+  .relatorios-tabela .regua {
+    flex-wrap: wrap;
+    row-gap: 0.4rem;
+    min-width: 8.4rem;
+    border-top: 0;
+  }
+  .relatorios-tabela .regua li {
+    border-top: 1.5px solid var(--linha-forte);
+  }
+}
 .relatorios-classe {
   display: inline-grid;
   place-items: center;

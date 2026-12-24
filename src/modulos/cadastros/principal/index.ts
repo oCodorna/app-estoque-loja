@@ -2,6 +2,7 @@ import { id, idOpcional, textoObrigatorio, z } from '../../../principal/nucleo/v
 import { consulta, definirModulo, gravacao } from '../../../principal/registro';
 import type { ContratoCadastros } from '../contrato';
 import { definirGradeAtiva, listarCores, listarTamanhos, ordenarTamanhos, salvarCor, salvarTamanho } from './grade';
+import { migracoesCadastros } from './migracoes';
 import { definirAtivo, listarItens, salvarItem } from './servico';
 
 const lista = z.enum(['categorias', 'marcas', 'colecoes']);
@@ -11,6 +12,7 @@ const ativar = z.object({ id, ativo: z.boolean() });
 /** Aqui só entram validação e ligação com o serviço. A regra fica em servico.ts e grade.ts, onde os testes chamam direto. */
 export const cadastros = definirModulo<ContratoCadastros>({
   nome: 'cadastros',
+  migracoes: migracoesCadastros,
   operacoes: {
     'cadastros.itens.listar': consulta(z.object({ lista, incluirInativos: z.boolean().optional() }), (ctx, e) =>
       listarItens(ctx, e.lista, e.incluirInativos ?? false),
