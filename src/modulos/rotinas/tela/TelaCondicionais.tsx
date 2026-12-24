@@ -288,24 +288,26 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
         </div>
       )}
       <hr className="rotinas-corte" />
-      <CampoData
-        rotulo="Devolver até"
-        nome="retornoPrevisto"
-        valor={retorno}
-        aoMudar={(novo) => {
-          mudar({ retorno: novo });
-        }}
-      />
-      <CampoSelecao
-        rotulo="Vendedor"
-        nome="vendedorId"
-        vazio={vendedores.dados?.length ? 'Escolha…' : 'Sem vendedor'}
-        opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
-        valor={vendedorId}
-        aoMudar={(novo) => {
-          mudar({ vendedorId: novo });
-        }}
-      />
+      <div className="rotinas-campo-em-linha rotinas-combinado">
+        <CampoData
+          rotulo="Devolver até"
+          nome="retornoPrevisto"
+          valor={retorno}
+          aoMudar={(novo) => {
+            mudar({ retorno: novo });
+          }}
+        />
+        <CampoSelecao
+          rotulo="Vendedor"
+          nome="vendedorId"
+          vazio={vendedores.dados?.length ? 'Escolha…' : 'Sem vendedor'}
+          opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
+          valor={vendedorId}
+          aoMudar={(novo) => {
+            mudar({ vendedorId: novo });
+          }}
+        />
+      </div>
       <CampoTexto
         rotulo="Observação"
         nome="observacao"

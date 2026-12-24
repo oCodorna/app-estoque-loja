@@ -56,8 +56,8 @@ export const cenas = [
   {
     nome: 'condicional-nova-cheia', endereco: '#/rotinas/condicional/nova',
     passos: async (a) => {
-      await a.pagina.getByRole('combobox', { name: 'Cliente' }).fill('ana');
-      await a.pagina.getByRole('option').first().click();
+      await a.pagina.getByRole('combobox', { name: 'Cliente', exact: true }).fill('ana');
+      await a.pagina.locator('.campo-busca-lista [role=option]').first().click();
       await lerPecas(a, 5);
     },
   },
@@ -132,7 +132,7 @@ export const cenas = [
   { nome: 'fiado-caderno', endereco: '#/rotinas/fiado', passos: abrir('Lançar dívida do caderno') },
   { nome: 'fiado-caderno-cheio', endereco: '#/rotinas/fiado', passos: async (a) => {
     await abrir('Lançar dívida do caderno')(a);
-    await a.pagina.getByRole('combobox', { name: 'Cliente' }).fill('ana');
+    await a.pagina.getByRole('combobox', { name: 'Cliente', exact: true }).fill('ana');
     await a.pagina.getByRole('option').first().click();
     await a.campo('Valor total que falta pagar').fill('12345,67');
     await a.campo('Parcelas').fill('5');
