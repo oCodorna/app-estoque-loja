@@ -128,6 +128,8 @@ try {
   await pagina.keyboard.press('Escape');
 
   await menu('Consultar estoque');
+  // Tamanho, cor e situação ficam numa gaveta.
+  await pagina.getByText('Tamanho, cor e situação').click();
   await pagina.getByLabel('Situação').selectOption({ label: 'Abaixo do mínimo' });
   await pagina.waitForTimeout(500);
   await foto('consulta-abaixo-minimo');
