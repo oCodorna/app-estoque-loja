@@ -38,7 +38,7 @@ import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
 import type { EntradaCompleta, EntradaParaSalvar, ParcelaCompra, ProdutoCompleto, ProdutoLinha } from '../contrato';
-import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
+import { dinheiroInvalido, erroDeValor, Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
 import { MAXIMO_POR_PECA } from './ler-peca';
 import { FormularioProduto } from './FormularioProduto';
 
@@ -56,6 +56,7 @@ type Achado = { tipo: 'peca'; peca: Peca } | { tipo: 'produto'; produto: Produto
 
 const celula = (v: { corId: number; tamanhoId: number }) => chaveGrade(v.corId, v.tamanhoId);
 const MAXIMO_PARCELAS = 60;
+const nomeDoCusto = (produtoId: number) => `custo:${produtoId}`;
 const temPeca = (b: Bloco) => Object.values(b.quantidades).some((q) => q > 0);
 
 function itensDosBlocos(blocos: Bloco[]) {
@@ -67,7 +68,16 @@ function itensDosBlocos(blocos: Bloco[]) {
   );
 }
 
-export function FormularioEntrada({ rascunho, produtoInicial }: { rascunho: EntradaCompleta | null; produtoInicial: number | null }) {
+export function FormularioEntrada({
+  rascunho,
+  produtoInicial,
+  aoConcluir,
+}: {
+  rascunho: EntradaCompleta | null;
+  produtoInicial: number | null;
+  /** Entrada que já tinha número: o endereço não muda ao concluir, e quem abriu precisa ler de novo. */
+  aoConcluir?: () => void;
+}) {
   const idsIniciais = rascunho ? [...new Set(rascunho.itens.map((i) => i.produtoId))] : produtoInicial ? [produtoInicial] : [];
   const [carregados, setCarregados] = useState<ProdutoCompleto[] | null>(idsIniciais.length === 0 ? [] : null);
   const [erro, setErro] = useState<string | null>(null);
@@ -104,10 +114,18 @@ export function FormularioEntrada({ rascunho, produtoInicial }: { rascunho: Entr
       aberto: carregados.length <= 2,
     };
   });
-  return <Editar rascunho={rascunho} blocosIniciais={blocos} />;
+  return <Editar rascunho={rascunho} blocosIniciais={blocos} aoConcluir={aoConcluir} />;
 }
 
-function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null; blocosIniciais: Bloco[] }) {
+function Editar({
+  rascunho,
+  blocosIniciais,
+  aoConcluir,
+}: {
+  rascunho: EntradaCompleta | null;
+  blocosIniciais: Bloco[];
+  aoConcluir: (() => void) | undefined;
+}) {
   const navegar = useNavigate();
   const avisos = useAvisos();
   const confirmar = useConfirmar();
@@ -122,23 +140,30 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     observacao: rascunho?.observacao ?? '',
   });
   const [blocos, setBlocos] = useState(blocosIniciais);
-  const [comContas, setComContas] = useState(false);
-  const [quantasParcelas, setQuantasParcelas] = useState<number | null>(1);
-  const [primeiroVencimento, setPrimeiroVencimento] = useState(() => somarMeses(hoje, 1));
+  const contas = rascunho?.contasGuardadas ?? null;
+  const [comContas, setComContas] = useState(contas !== null);
+  const [quantasParcelas, setQuantasParcelas] = useState<number | null>(contas?.vezes ?? 1);
+  const [primeiroVencimento, setPrimeiroVencimento] = useState(() => contas?.primeiroVencimento ?? somarMeses(hoje, 1));
   /** null = divididas pelo programa. */
-  const [parcelasEditadas, setParcelasEditadas] = useState<ParcelaCompra[] | null>(null);
+  const [parcelasEditadas, setParcelasEditadas] = useState<ParcelaCompra[] | null>(contas?.parcelas ?? null);
   const [cadastrando, setCadastrando] = useState(false);
+  const [mexeu, setMexeu] = useState(false);
 
   const mudar = <K extends keyof typeof cabecalho>(chave: K, valor: (typeof cabecalho)[K]) => {
+    setMexeu(true);
     setCabecalho((c) => ({ ...c, [chave]: valor }));
   };
   const itens = itensDosBlocos(blocos);
   const quantidadeTotal = itens.reduce((s, i) => s + i.quantidade, 0);
   const totalPecas = itens.reduce((s, i) => s + i.quantidade * i.custoCentavos, 0);
   const total = totalPecas + cabecalho.freteCentavos - cabecalho.descontoCentavos;
-  const dados: EntradaParaSalvar = { ...cabecalho, id: rascunho?.id ?? null, itens };
-
   const numeroParcelas = Math.min(MAXIMO_PARCELAS, Math.max(1, quantasParcelas ?? 1));
+  const dados: EntradaParaSalvar = {
+    ...cabecalho,
+    id: rascunho?.id ?? null,
+    itens,
+    contas: comContas ? { vezes: numeroParcelas, primeiroVencimento, parcelas: parcelasEditadas } : null,
+  };
   const parcelas =
     parcelasEditadas ??
     dividirEmParcelas(Math.max(0, total), numeroParcelas).map((valorCentavos, i) => ({
@@ -149,7 +174,6 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
 
   // Saiu da tela sem concluir nem guardar: guarda sozinho, para ninguém perder meia hora de digitação.
   const aoSair = useRef<EntradaParaSalvar | null>(null);
-  const [mexeu, setMexeu] = useState(false);
   /** Já está sendo gravada ou apagada: não grava de novo, nem no segundo clique nem ao sair da tela. */
   const encerrada = useRef(false);
   const [ocupado, setOcupado] = useState(false);
@@ -226,8 +250,21 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     lerCodigo(codigo);
   });
 
+  /** Campo com um texto que não é valor: seria gravado como zero. Abre o produto dele, se estiver fechado. */
+  const valorInvalido = () => {
+    const campo = dinheiroInvalido(busca.current?.closest('form') ?? null);
+    if (campo) setBlocos((lista) => lista.map((b) => (campo.name === nomeDoCusto(b.produto.id) ? { ...b, aberto: true } : b)));
+    return campo;
+  };
+
+  /** Volta para a lista só depois de guardar. Se o programa recusar, a tela fica, com tudo o que foi digitado. */
   const guardar = async () => {
     if (encerrada.current) return;
+    const invalido = valorInvalido();
+    if (invalido) {
+      avisos.erro(`A entrada não foi guardada. Em "${invalido.labels?.[0]?.textContent ?? ''}", digite um valor como 19,90.`);
+      return;
+    }
     encerrar(true);
     try {
       const id = await chamar('estoque.entradas.guardarRascunho', dados);
@@ -237,6 +274,10 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       encerrar(false);
       avisos.erro(erro);
     }
+  };
+  const voltar = async () => {
+    if (mexeu && itens.length > 0) await guardar();
+    else void navegar('/estoque/entradas');
   };
   const apagar = async (id: number) => {
     const sim = await confirmar({
@@ -257,6 +298,8 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     }
   };
   const concluir = async () => {
+    const invalido = valorInvalido();
+    if (invalido) throw erroDeValor(invalido);
     const semCusto = itens.filter((i) => i.custoCentavos === 0).length;
     if (itens.length > 0) {
       const sim = await confirmar({
@@ -290,7 +333,8 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       confirmar: 'Fazer etiquetas',
       cancelar: 'Agora não',
     });
-    void navegar(etiquetas ? `/estoque/etiquetas?entrada=${id}` : `/estoque/entradas/${id}`);
+    if (!etiquetas && aoConcluir) aoConcluir();
+    else void navegar(etiquetas ? `/estoque/etiquetas?entrada=${id}` : `/estoque/entradas/${id}`);
   };
 
   return (
@@ -298,7 +342,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
       titulo={rascunho ? `Entrada nº ${rascunho.id} (para terminar)` : 'Nova entrada de mercadoria'}
       acoes={
         <>
-          <Voltar aoVoltar={() => void navegar('/estoque/entradas')} />
+          <Voltar aoVoltar={() => void voltar()} />
           {rascunho && (
             <Botao tipo="discreto" disabled={ocupado} onClick={() => void apagar(rascunho.id)}>
               Apagar
@@ -352,7 +396,14 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                 />
               </div>
               <Grupo titulo="Pagamento ao fornecedor" nome="parcelas">
-                <CampoCaixa rotulo="Criar as contas a pagar desta compra" marcado={comContas} aoMudar={setComContas} />
+                <CampoCaixa
+                  rotulo="Criar as contas a pagar desta compra"
+                  marcado={comContas}
+                  aoMudar={(sim) => {
+                    setMexeu(true);
+                    setComContas(sim);
+                  }}
+                />
                 {comContas && (
                   <>
                     <div className="estoque-vezes">
@@ -360,6 +411,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                         rotulo="Em quantas vezes"
                         valor={quantasParcelas}
                         aoMudar={(v) => {
+                          setMexeu(true);
                           setQuantasParcelas(v === null ? null : Math.min(MAXIMO_PARCELAS, v));
                           setParcelasEditadas(null);
                         }}
@@ -368,6 +420,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                         rotulo="Primeiro vencimento"
                         valor={primeiroVencimento}
                         aoMudar={(v) => {
+                          setMexeu(true);
                           setPrimeiroVencimento(v);
                           setParcelasEditadas(null);
                         }}
@@ -376,6 +429,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                     <ol className="estoque-parcelas" aria-label="Parcelas">
                       {parcelas.map((p, i) => {
                         const mudarParcela = (parte: Partial<ParcelaCompra>) => {
+                          setMexeu(true);
                           setParcelasEditadas(parcelas.map((x, j) => (j === i ? { ...x, ...parte } : x)));
                         };
                         return (
@@ -524,6 +578,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
             }}
           >
             <FormularioProduto
+              onde="janela"
               produto={null}
               opcoes={opcoes.dados}
               aoRecarregarOpcoes={opcoes.recarregar}
@@ -604,6 +659,7 @@ function BlocoProduto({
         <div className="estoque-bloco-topo">
           <CampoDinheiro
             rotulo="Custo de cada peça"
+            nome={nomeDoCusto(produto.id)}
             valor={custo}
             aoMudar={(v) => {
               aoMudar({ custo: v, custosPorPeca: {} });

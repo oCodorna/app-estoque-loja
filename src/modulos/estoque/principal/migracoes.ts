@@ -58,4 +58,12 @@ BEGIN
   DELETE FROM produto_miniaturas WHERE produto_id = NEW.produto_id;
 END;`,
   },
+  {
+    numero: 502,
+    nome: 'contas-da-entrada-guardada',
+    // Só acrescenta uma coluna vazia: nada do que já existe muda.
+    aplicar: `
+-- Entrada para terminar: como a pessoa montou as contas a pagar (ContasGuardadas, em JSON). Ao concluir fica nulo.
+ALTER TABLE entradas ADD COLUMN contas_guardadas TEXT CHECK (contas_guardadas IS NULL OR json_valid(contas_guardadas));`,
+  },
 ];

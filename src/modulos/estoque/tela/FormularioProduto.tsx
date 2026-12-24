@@ -20,10 +20,11 @@ import {
   type ValoresGrade,
 } from '../../../tela/componentes';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar } from '../../../tela/ponte';
 import { formatarPontosInteiros, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
 import type { Opcoes, ProdutoCompleto, VariacaoParaSalvar } from '../contrato';
-import { CampoPorcentagem, DialogoNome, Grupo, paraEscolher, SelecaoComNovo, SEM_GRADE } from './comum';
+import { CampoPorcentagem, DialogoNome, dinheiroInvalido, erroDeValor, Grupo, paraEscolher, SelecaoComNovo, SEM_GRADE } from './comum';
 import { reduzirFoto } from './foto';
 
 interface Detalhe {
@@ -60,6 +61,7 @@ function gradeInicial(produto: ProdutoCompleto | null, copia: boolean) {
 export function FormularioProduto({
   produto,
   copia = false,
+  onde = 'tela',
   opcoes,
   aoRecarregarOpcoes,
   aoSalvar,
@@ -68,12 +70,17 @@ export function FormularioProduto({
   /** O que editar ou copiar; null = em branco. */
   produto: ProdutoCompleto | null;
   copia?: boolean;
+  /** 'janela' quando o cadastro abre por cima de outra tela. */
+  onde?: 'tela' | 'janela';
   opcoes: Opcoes;
   aoRecarregarOpcoes: () => void;
   aoSalvar: (id: number, nome: string) => void;
   aoCancelar: () => void;
 }) {
   const avisos = useAvisos();
+  useLeitorNaQuantidade((codigo) => {
+    avisos.erro(`O código ${codigo} foi lido num campo de número, e o campo ficou como estava. Ponha o cursor em "Código de barras" para usar o leitor.`);
+  }, onde);
   const editando = produto !== null && !copia;
   const [campos, setCampos] = useState({
     nome: produto ? `${produto.nome}${copia ? ' (cópia)' : ''}` : '',
@@ -97,6 +104,7 @@ export function FormularioProduto({
   const [faltavaPeca] = useState(grade.fora.size > 0);
   const [criando, setCriando] = useState<'tamanho' | 'cor' | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
+  const cadastro = useRef<HTMLDivElement>(null);
 
   const mudar = <K extends keyof typeof campos>(chave: K, valor: (typeof campos)[K]) => {
     setCampos((c) => ({ ...c, [chave]: valor }));
@@ -154,6 +162,8 @@ export function FormularioProduto({
   const fotoAtual = foto === undefined ? (produto?.foto ?? null) : foto;
 
   const salvar = async () => {
+    const invalido = dinheiroInvalido(cadastro.current);
+    if (invalido) throw erroDeValor(invalido);
     const variacoes: VariacaoParaSalvar[] = celulas.map(({ cor, tamanho, chave }) => ({
       corId: cor.id,
       tamanhoId: tamanho.id,
@@ -173,7 +183,7 @@ export function FormularioProduto({
 
   const categoria = opcoes.categorias.find((c) => c.id === campos.categoriaId)?.nome ?? null;
   return (
-    <div className="estoque-cadastro">
+    <div className="estoque-cadastro" ref={cadastro}>
     <Formulario aoSalvar={salvar} aoCancelar={aoCancelar} textoSalvar="Salvar produto" acoesNoPapel>
       <Grupo titulo="Produto">
  <div className="estoque-nome-e-referencia">
@@ -393,6 +403,7 @@ export function FormularioProduto({
                       <td>
                         <CampoDinheiro
                           rotulo={`Preço de ${peca}`}
+                          nome={`preco:${chave}`}
                           valor={d.precoCentavos}
                           aoMudar={(v) => {
                             mudarDetalhe(chave, { precoCentavos: v });
