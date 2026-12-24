@@ -358,8 +358,9 @@ describe('cópia durante o dia', () => {
     momento = '2026-12-23 18:00:00';
     const caixaId = app.ctx.banco.valor<number>('SELECT id FROM caixas');
     expect(await app.executar('vendas.caixa.fechar', { caixaId, contado: { dinheiro: 1000 } })).toMatchObject({ ok: true });
-    await vi.waitFor(() => { expect(copias()).toContain('estoque-2026-12-23_180000-diario.db'); });
-    await vi.waitFor(() => { expect(app.backup.copiaPendente()).toBe(false); });
+    await app.backup.esperarFila();
+    expect(copias()).toContain('estoque-2026-12-23_180000-diario.db');
+    expect(app.backup.copiaPendente()).toBe(false);
     vender();
     expect(app.backup.copiaPendente()).toBe(true);
   });

@@ -332,7 +332,7 @@
   padding: 0 calc(0.9rem + 1px) 0.5rem;
 }
 .relatorios-grupo h2 .icone {
-  color: var(--costura-no-papel);
+  color: var(--texto-fraco);
 }
 .relatorios-grupo ul,
 .relatorios-alertas ul {
@@ -483,7 +483,7 @@
   position: relative;
 }
 .relatorios-passos a {
-  color: var(--texto);
+  color: var(--marca);
   text-decoration: none;
 }
 .relatorios-passos a::after {
@@ -493,7 +493,6 @@
   border-radius: var(--raio);
 }
 .relatorios-passos a:hover {
-  color: var(--marca);
   text-decoration: underline;
 }
 .relatorios-passos a:focus-visible {

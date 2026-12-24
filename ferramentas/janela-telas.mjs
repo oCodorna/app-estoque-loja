@@ -16,6 +16,7 @@
 //     repetir: true,                                // refazer os passos em cada tamanho (o que fecha quando a janela muda)
 //     escuro: true,                                 // também no tema escuro
 //     grande: true,                                 // também em 1920x1080
+//     mouse: true,                                  // a foto é do que aparece com o mouse em cima: não tirar o mouse da frente
 //     so125: false,                                 // false: não tirar em 125% (o padrão é tirar)
 //     papel: '#conteudo',                          // imagem do manual: só este pedaço, em docs/imagens, sem as outras variantes
 //     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
@@ -111,6 +112,8 @@ async function rodar(tipo, lista) {
       erros = [];
       const reclamar = (o) => problemas.push(`${c.lote}/${c.nome}: ${o}`);
       const foto = async (sufixo) => {
+        // O mouse fica no meio da tela virtual e acenderia o que estivesse embaixo dele: vai para a margem do alto.
+        if (!c.mouse) await pagina.mouse.move(await pagina.evaluate(() => innerWidth - 40), 1);
         await pagina.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
         for (const corte of await medirCortes(pagina)) reclamar(`${sufixo || '700'}: ${corte}`);
         // Direto pelo protocolo: a foto do Playwright corta a janela com zoom, e o capturePage() do Electron pode devolver o quadro anterior.

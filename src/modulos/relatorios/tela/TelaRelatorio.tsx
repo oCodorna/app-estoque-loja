@@ -39,7 +39,7 @@ function Aberto({ id }: { id: IdRelatorio }) {
       acoes={
         <>
           <Botao onClick={() => void navegar('/relatorios')}>
-            <Icone nome="direita" tamanho={18} className="relatorios-para-tras" /> Outros relatórios
+            <Icone nome="igual" tamanho={18} className="relatorios-para-tras" /> Outros relatórios
           </Botao>
           {def.acao && <Botao onClick={() => void navegar(destinoDaAcao(id, filtros))}>{def.acao.rotulo}</Botao>}
         </>

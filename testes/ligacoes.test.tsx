@@ -2,7 +2,7 @@
 /** Botões e avisos que levam de um módulo a outro, com as telas e os serviços de verdade juntos. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { matchPath, MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -17,7 +17,6 @@ import { executarOperacao, montarRegistro } from '../src/principal/registro';
 import { ProvedorAvisos, ProvedorConfirmacao } from '../src/tela/componentes';
 import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from './apoio';
 
-configure({ asyncUtilTimeout: 8000 });
 const rotas = telas.flatMap((t) => t.rotas);
 let ctx: ContextoTeste;
 

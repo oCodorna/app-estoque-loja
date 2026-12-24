@@ -72,14 +72,16 @@ const segurar = (pasta: string) => {
   return { inicio, soltar: () => { soltar(); } };
 };
 const encerrar = () => {
-  const sair = vi.fn();
+  let avisar: () => void = () => undefined;
+  const saiu = new Promise<void>((ok) => { avisar = ok; });
+  const sair = vi.fn(() => { avisar(); });
   const perguntar = vi.fn(async () => true);
   const e = criarEncerramento({
     dadosAbertos: () => true, esperarFila: () => app.backup.esperarFila(), copiar: () => app.backup.concluir(),
     copiaPendente: () => app.backup.copiaPendente(), anotarInacabada: () => { app.backup.anotarInacabada(); },
     avisarTela: () => undefined, perguntar, sair,
   });
-  return { ...e, sair, perguntar };
+  return { ...e, sair, saiu, perguntar };
 };
 const fecharCaixa = async () => {
   await app.executar('vendas.caixa.abrir', { trocoInicialCentavos: 1000 });
@@ -96,7 +98,7 @@ describe('desligar e fechar', () => {
     const e = encerrar();
     expect(e.desligar(['shutdown'])).toBe(true);
     envio.soltar();
-    await vi.waitFor(() => { expect(e.sair).toHaveBeenCalled(); });
+    await e.saiu;
     // Uma cópia só: o X ou o desligamento logo depois do caixa não faz outra igual.
     expect(copias('E')).toEqual(['estoque-2026-12-23_090000-manual.db', 'estoque-2026-12-23_180000-diario.db']);
     expect(copias('copias')).toHaveLength(2);
@@ -110,7 +112,7 @@ describe('desligar e fechar', () => {
     renameSync(em('gaveta'), em('E'));
     const e = encerrar();
     expect(e.desligar(['shutdown'])).toBe(true);
-    await vi.waitFor(() => { expect(e.sair).toHaveBeenCalled(); });
+    await e.saiu;
     expect(copias('E')).toContain('estoque-2026-12-23_180000-diario.db');
     expect(app.backup.copiaPendente()).toBe(false);
   });
