@@ -127,7 +127,8 @@ export function NomeDaPeca({ peca: { descricao, aparencia: a }, children }: { pe
     <>
       <strong className="vendas-peca-nome">{a?.produtoNome ?? descricao}</strong>
       <div className="secundario">
-        {a && `${a.corNome} ${a.tamanhoNome} · `}
+        {a && `${a.corNome} ${a.tamanhoNome}`}
+        {a && children && ' · '}
         {children}
       </div>
     </>
@@ -398,7 +399,7 @@ export function BuscaBalcao({
           <>
             <span>{o.modelo.produtoNome}</span>
             <span className="secundario">
-              {formatarDinheiro(o.modelo.precoCentavos)} · escolher entre {o.pecas} tamanhos e cores
+              {formatarDinheiro(o.modelo.precoCentavos)} · {o.pecas} tamanhos e cores
             </span>
           </>
         )
