@@ -101,7 +101,7 @@ export const cenas = [
       await a.campo('Nome').fill('Vestido midi de linho');
       await a.campo('Custo').fill('80');
       await a.campo('Lucro sobre o custo').fill('120');
-      for (const nome of ['P', 'M', 'G', 'GG', 'Preto', 'Bege']) await a.campo(nome).check();
+      for (const nome of ['P', 'M', 'G', 'GG', 'G1', 'G2', 'G3', 'Preto', 'Branco', 'Bege']) await a.campo(nome).check();
     },
   },
   { nome: 'produto', endereco: async (a) => `#/estoque/produtos/${await produto(a)}` },
@@ -135,6 +135,10 @@ export const cenas = [
   {
     nome: 'entrada-concluir', escuro: true, endereco: '#/estoque/entradas/nova',
     passos: async (a) => { await lancarPeloTeclado(a); await a.botao('Concluir entrada').click(); },
+  },
+  {
+    nome: 'entrada-ate-g3', endereco: async (a) => `#/estoque/entradas/nova?produto=${await produto(a)}`, repetir: true,
+    passos: (a) => pagina(a).getByRole('table').last().evaluate((e) => e.scrollIntoView({ block: 'end' })),
   },
   { nome: 'entrada-oitenta', endereco: async (a) => `#/estoque/entradas/nova?produto=${await chamadaDe(a, 'Calça de dez tamanhos e oito cores')}` },
   { nome: 'entrada-produto-novo', endereco: '#/estoque/entradas/nova', passos: (a) => a.botao('Cadastrar produto novo').click() },

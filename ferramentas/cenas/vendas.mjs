@@ -174,6 +174,16 @@ export const cenas = [
     },
   },
   {
+    nome: 'dialogo-tamanho-ate-g3', endereco: '#/vendas/nova',
+    passos: async (a) => {
+      await busca(a).fill('Vestido midi floral');
+      await a.tecla('Enter');
+      await a.dialogo().getByRole('table').or(a.pagina.getByRole('listbox')).first().waitFor();
+      if (await a.pagina.getByRole('listbox').count()) await a.tecla('Enter');
+      await a.dialogo().getByRole('table').waitFor();
+    },
+  },
+  {
     nome: 'dialogo-limpar', endereco: '#/vendas/nova', escuro: true,
     passos: async (a) => {
       await lerPecas(a, 2);

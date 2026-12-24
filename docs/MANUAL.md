@@ -14,6 +14,8 @@ A tela **Início** mostra o resumo do dia e os avisos. Clique num aviso para ir 
 3. **Cadastros** → **Vendedores** → **Novo vendedor**, se quiser saber quem vendeu.
 
 ### 2. Cadastre as peças
+Os tamanhos já vêm prontos: PP a XG, G1 a G3 e 34 a 50. Para criar outro, use **Cadastros** → **Tamanhos** → **Novo tamanho**, ou **Outro tamanho** no cadastro do produto.
+
 Uma por uma:
 1. **Produtos** → **Novo produto**: preencha nome, custo e preço. Marque os tamanhos e as cores.
 2. Em **Peças que existem**, deixe marcado só o que existe. Clique em **Salvar produto**.

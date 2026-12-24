@@ -106,6 +106,17 @@ describe('grade furada e sugestão de compra', () => {
     expect(linhaDe(gerar('grade-furada'), 'nome', 'Furada')).toMatchObject({ faltam: 'M, G', situacao: 'Acabou tudo' });
   });
 
+  it('até o G3: os tamanhos que faltam saem na ordem da loja', () => {
+    comCaixaAberto(ctx);
+    const id = (nome: string) => ctx.banco.um<{ id: number }>('SELECT id FROM tamanhos WHERE nome = ?', [nome])?.id ?? 0;
+    const p = criarPeca(ctx, { nome: 'Vai até G3', saldo: 2, tamanhoId: id('P'), corId: 2 });
+    for (const nome of ['G3', 'GG', 'G1', 'M']) outraVariacao(ctx, p, id(nome), 2);
+    outraVariacao(ctx, p, id('G2'), 2, 3);
+    outraVariacao(ctx, p, id('G'), 2, 1);
+    vender(p);
+    expect(linhaDe(gerar('grade-furada'), 'nome', 'Vai até G3')).toMatchObject({ faltam: 'M, GG, G1, G3', tem: 'P: 1, G: 1, G2: 3' });
+  });
+
   it('sugere pelo ritmo de venda e respeita o mínimo', () => {
     comCaixaAberto(ctx);
     const boa = criarPeca(ctx, { nome: 'Boa', custo: 2000, saldo: 10 });
