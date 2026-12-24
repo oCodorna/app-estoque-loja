@@ -131,6 +131,7 @@ export function CampoBusca<T>({
             {...p}
             type="text"
             role="combobox"
+            data-le-codigo={aoLerCodigo ? '' : undefined}
             autoComplete="off"
             aria-expanded={aberta}
             aria-controls={idLista}

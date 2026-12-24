@@ -94,7 +94,7 @@ export function TelaContagem() {
   const [digitando, setDigitando] = useState<Alvo | null>(null);
   const b = balanco.dados;
   // Contagem guardada: o cursor volta para onde a pessoa está trabalhando. Quem procura pelo nome continua na busca; nos outros
-  // casos vai para o leitor, porque na busca a próxima leitura abriria a janela em vez de somar.
+  // casos vai para o leitor. Etiqueta lida na busca também soma 1.
   const guardou = useRef(false);
   const busca = useRef<HTMLDivElement>(null);
   const peloNome = useRef(false);
@@ -115,6 +115,8 @@ export function TelaContagem() {
       apitar();
     }
   };
+  // Uma de cada vez, na ordem em que foram lidas.
+  const filaDaBusca = useRef<Promise<void>>(Promise.resolve());
   const cancelar = () =>
     acao.executar(async () => {
       const sim = await confirmar({
@@ -206,6 +208,9 @@ export function TelaContagem() {
           >
             <BuscaPeca
               rotulo="Peça sem etiqueta, ou para digitar a quantidade"
+              aoLerEtiqueta={(codigo) => {
+                filaDaBusca.current = filaDaBusca.current.then(() => ler(codigo));
+              }}
               aoEscolher={(p) => {
                 // Leitura que chegou com a janela da anterior aberta não pode tomar o lugar dela.
                 if (digitando) {

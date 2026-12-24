@@ -92,7 +92,7 @@ describe('leitura com o computador lento', () => {
     expect(await screen.findByLabelText(/Quantidade: Blusa/)).toBeTruthy();
   });
 
-  it('balanço: contar pelo leitor soma cada leitura, e na busca vale a primeira até ela ser guardada', async () => {
+  it('balanço: contar pelo leitor soma cada leitura, e na busca por referência vale a primeira até ela ser guardada', async () => {
     const [a, b] = [criarPeca(ctx, { nome: 'Calça', saldo: 2 }), criarPeca(ctx, { nome: 'Blusa', saldo: 2 })];
     const id = criarBalanco(ctx, {});
     abrir(`/rotinas/balanco/${id}`);
@@ -103,8 +103,12 @@ describe('leitura com o computador lento', () => {
       expect(ctx.banco.valor('SELECT SUM(quantidade_contada) FROM balanco_itens')).toBe(2);
     });
     const busca = await screen.findByLabelText('Peça sem etiqueta, ou para digitar a quantidade');
-    for (const v of [a, b]) {
-      fireEvent.change(busca, { target: { value: codigo(v) } });
+    const referencia = (v: number, r: string) => {
+      ctx.banco.executar('UPDATE produtos SET referencia = ? WHERE id = (SELECT produto_id FROM variacoes WHERE id = ?)', [r, v]);
+      return r;
+    };
+    for (const texto of [referencia(a, '100001'), referencia(b, '100002')]) {
+      fireEvent.change(busca, { target: { value: texto } });
       fireEvent.keyDown(busca, { key: 'Enter' });
     }
     const janela = await screen.findByRole('dialog', { name: /Calça/ });
@@ -558,6 +562,20 @@ describe('leitura no lugar errado', () => {
       await screen.findByText('Dívida perdoada.');
     });
 
+    it.each(['102030', '999871234'])('com Perdoar dívida aberta, %s digitado pela pessoa fica no motivo', async (numero) => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Perdoar dívida' }));
+      await userEvent.type(screen.getByLabelText('Motivo'), 'Venda ');
+      for (const tecla of numero) {
+        passarTempo(150);
+        await userEvent.keyboard(tecla);
+      }
+      passarTempo(150);
+      await userEvent.keyboard('{Enter}');
+      expect(valor('Motivo')).toBe(`Venda ${numero}`);
+      expect(screen.queryByText(/código lido não foi usado/)).toBeNull();
+      expect(dividaDoCliente(ctx, cliente)).toBe(10000);
+    });
+
     it('com o troco na tela, a janela não fecha', async () => {
       await userEvent.click(await screen.findByRole('button', { name: /^Receber 1 parcela/ }));
       await userEvent.type(screen.getByLabelText('Cliente entregou'), '120');
@@ -646,9 +664,10 @@ describe('balanço', () => {
     expect(ctx.banco.valor('SELECT quantidade_contada FROM balanco_itens')).toBe(3);
   });
 
-  it('contagem à mão: guardada a peça achada pelo nome, o cursor volta para a busca; achada pelo código, para o leitor', async () => {
+  it('contagem à mão: guardada a peça achada pelo nome, o cursor fica na busca, e as etiquetas lidas ali somam 1 cada', async () => {
     const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
-    criarPeca(ctx, { nome: 'Saia', saldo: 5 });
+    const saia = criarPeca(ctx, { nome: 'Saia', saldo: 5 });
+    const calca = criarPeca(ctx, { nome: 'Calça', saldo: 5 });
     abrir(`/rotinas/balanco/${criarBalanco(ctx, {})}`);
     const busca = await screen.findByLabelText('Peça sem etiqueta, ou para digitar a quantidade');
     busca.focus();
@@ -663,9 +682,12 @@ describe('balanço', () => {
       expect(document.activeElement).toBe(busca);
     }
     expect(ctx.banco.valor('SELECT SUM(quantidade_contada) FROM balanco_itens')).toBe(6);
-    await userEvent.keyboard(`${codigo(blusa)}{Enter}`);
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Guardar contagem' }));
-    await waitFor(() => { expect(document.activeElement).toBe(screen.getByLabelText('Passe o leitor em cada peça')); });
+    await userEvent.keyboard(`${codigo(saia)}{Enter}${codigo(saia)}{Enter}${codigo(calca)}{Enter}`);
+    const contadas = (v: number) => ctx.banco.valor('SELECT SUM(quantidade_contada) FROM balanco_itens WHERE variacao_id = ?', [v]);
+    await waitFor(() => { expect([contadas(blusa), contadas(saia), contadas(calca)]).toEqual([3, 5, 1]); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(busca);
+    expect(busca).toHaveProperty('value', '');
   });
 
   it('confere, pergunta e acerta o estoque', async () => {
