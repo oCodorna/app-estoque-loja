@@ -360,6 +360,7 @@
   top: 2rem;
   margin-top: 1.9rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 0.5rem;
   padding: 3.1rem 1.1rem 1.3rem;

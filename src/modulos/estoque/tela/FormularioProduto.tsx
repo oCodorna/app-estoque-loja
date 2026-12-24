@@ -529,14 +529,16 @@ function EtiquetaDaPeca({
   tamanhos: { nome: string }[];
   total: number;
 }) {
+  const mostradas = foto ? [] : cores.slice(0, 3);
+  const lado = mostradas.length > 2 ? 68 : mostradas.length > 1 ? 84 : 132; // três lado a lado têm que caber na etiqueta
   return (
     <aside className="estoque-previa" aria-label="Como a peça vai ficar">
       <svg className="estoque-previa-fio" width="60" height="56" viewBox="0 0 60 56" aria-hidden="true">
         <path className="fio" d="M30 54C22 40 12 22 22 10S44 4 40 16 34 40 30 54" />
       </svg>
       <div className="estoque-previa-pecas">
-        {(cores.length > 0 && !foto ? cores.slice(0, 3) : [null]).map((c) => (
-          <Miniatura key={c?.id ?? 0} nome={nome} categoria={categoria} foto={foto} corHex={c?.hex} lado={cores.length > 1 && !foto ? 84 : 132} />
+        {(mostradas.length > 0 ? mostradas : [null]).map((c) => (
+          <Miniatura key={c?.id ?? 0} nome={nome} categoria={categoria} foto={foto} corHex={c?.hex} lado={lado} />
         ))}
       </div>
       <div className="estoque-previa-texto">
