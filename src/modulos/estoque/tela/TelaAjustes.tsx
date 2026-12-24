@@ -27,6 +27,7 @@ import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { MOTIVOS_SO_SAIDA, type AjusteLinha } from '../contrato';
 import { Contador, DialogoMotivo, Grupo, pecas } from './comum';
+import { useLeitorNaQuantidade, useLerPeca } from './leitor-na-quantidade';
 
 interface Item {
   peca: Peca;
@@ -207,6 +208,7 @@ function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoL
         : [...lista, { peca, quantidade: 1 }],
     );
   };
+  useLeitorNaQuantidade(useLerPeca(acrescentar));
   useEffect(() => {
     if (!codigo) return;
     let vale = true;

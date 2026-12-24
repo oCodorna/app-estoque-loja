@@ -37,6 +37,7 @@ import type { Peca } from '../../comum/contrato';
 import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
 import type { EntradaCompleta, EntradaParaSalvar, ParcelaCompra, ProdutoCompleto, ProdutoLinha } from '../contrato';
 import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
+import { MAXIMO_POR_PECA, useLeitorNaQuantidade } from './leitor-na-quantidade';
 import { FormularioProduto } from './FormularioProduto';
 
 /** Um produto na entrada: um custo e a grade com o que chegou. */
@@ -216,6 +217,8 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
     await acrescentar(achado.id, null);
     return null;
   });
+
+  useLeitorNaQuantidade(lerCodigo);
 
   const guardar = async () => {
     if (encerrada.current) return;
@@ -619,6 +622,7 @@ function BlocoProduto({
           tamanhos={tamanhos}
           valores={quantidades}
           aoMudar={(v) => {
+            if (Object.entries(v).some(([c, q]) => q > Math.max(MAXIMO_POR_PECA, quantidades[c] ?? 0))) return;
             aoMudar({ quantidades: v });
           }}
           existe={(c, t) => porCelula.has(chaveGrade(c, t))}

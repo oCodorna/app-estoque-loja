@@ -402,8 +402,12 @@ export interface PedidoEtiquetas {
   mostrarPreco: boolean;
   mostrarLoja: boolean;
   destino: 'abrir' | 'salvar';
+  /** Quando o pedido não cabe num arquivo só: entra no nome do arquivo. */
+  parte?: number;
 }
 export const MAXIMO_ETIQUETAS = 3000;
+/** No rolo cada fileira é uma página, e o PDF demora cada vez mais: arquivos menores saem bem mais depressa. */
+export const MAXIMO_FILEIRAS_ROLO = 1000;
 
 // ===== Importação =====
 export const COLUNAS_PLANILHA = {
