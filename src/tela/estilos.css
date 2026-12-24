@@ -94,9 +94,18 @@ small {
   scrollbar-width: none;
   padding: 0 1.1rem 0 0.75rem;
 }
-/* Rolou: o item cortado no alto some aos poucos, em vez de aparecer pela metade. */
-.menu-rolou {
-  mask-image: linear-gradient(transparent, #000 1.75rem);
+/* Rolou: o item cortado no alto some aos poucos, em vez de aparecer pela metade.
+   Uma faixa por cima, e não mask-image: a máscara esconderia a gaveta, que é filha desta lista. */
+.menu-rolou::before {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: block;
+  height: 1.75rem;
+  margin-bottom: -1.75rem;
+  background: linear-gradient(var(--tecido), transparent);
+  pointer-events: none;
 }
 .menu ul {
   list-style: none;

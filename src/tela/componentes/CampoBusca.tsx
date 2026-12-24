@@ -100,7 +100,11 @@ export function CampoBusca<T>({
   const aberta = itens !== null;
   useLayoutEffect(() => {
     const campo = raiz.current?.querySelector('input');
-    if (aberta && campo) (lista.current as Partial<HTMLDivElement> | null)?.showPopover?.({ source: campo });
+    const caixa = lista.current;
+    // O jsdom dos testes não abre popover, e com o atributo esconderia a lista.
+    if (!caixa || !campo || !('showPopover' in caixa)) return;
+    caixa.popover = 'manual';
+    caixa.showPopover({ source: campo });
   }, [aberta]);
   const pedirNovo = () => {
     fechar();
@@ -179,7 +183,7 @@ export function CampoBusca<T>({
         )}
       </Campo>
       {itens && (
-        <div ref={lista} popover="manual" className="campo-busca-lista">
+        <div ref={lista} className="campo-busca-lista">
           {itens.length === 0 && (
             <p className="campo-busca-nada" role="status">
               Nada encontrado.
