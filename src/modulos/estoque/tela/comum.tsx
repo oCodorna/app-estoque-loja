@@ -255,19 +255,22 @@ export function DialogoMotivo({
   titulo,
   explicacao,
   acao,
+  semVolta = false,
   aoConfirmar,
   aoFechar,
 }: {
   titulo: string;
   explicacao: ReactNode;
   acao: string;
+  /** Não dá para desfazer: sinal de alerta e botão vermelho. */
+  semVolta?: boolean;
   aoConfirmar: (motivo: string) => Promise<void>;
   aoFechar: () => void;
 }) {
   const [motivo, setMotivo] = useState('');
   return (
-    <Dialogo titulo={titulo} aoFechar={aoFechar}>
-      <Formulario textoSalvar={acao} aoCancelar={aoFechar} aoSalvar={() => aoConfirmar(motivo)}>
+    <Dialogo titulo={titulo} aoFechar={aoFechar} icone={semVolta ? { nome: 'alerta', nivel: 'erro' } : undefined}>
+      <Formulario textoSalvar={acao} textoCancelar="Voltar" aoCancelar={aoFechar} aoSalvar={() => aoConfirmar(motivo)}>
         <p>{explicacao}</p>
         <CampoTextoLongo rotulo="Motivo" nome="motivo" valor={motivo} aoMudar={setMotivo} dica="Ex.: lancei errado" />
       </Formulario>
@@ -537,10 +540,10 @@ export function PrecoDoProduto({ p }: { p: ProdutoLinha }) {
   );
 }
 
-/** "Voltar" do alto da tela: sempre o primeiro, com a seta. */
+/** "Voltar à lista", no alto da tela: sempre o primeiro, com a seta. */
 export const Voltar = ({ aoVoltar }: { aoVoltar: () => void }) => (
   <Botao className="estoque-voltar" onClick={aoVoltar}>
-    <Icone nome="igual" tamanho={18} /> Voltar
+    <Icone nome="igual" tamanho={18} /> Voltar à lista
   </Botao>
 );
 

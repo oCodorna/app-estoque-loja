@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { mensagemDoErro } from '../ponte';
+import { Botao } from './Botao';
 import { Campo } from './Campos';
+import { Icone } from './Icone';
 
 const ESPERA_MS = 200;
 /** Só números, do tamanho de um código de barras. */
@@ -20,6 +22,7 @@ export function CampoBusca<T>({
   mostrar,
   aoEscolher,
   aoLerCodigo,
+  novo,
   autoFocus,
 }: {
   rotulo: string;
@@ -35,6 +38,11 @@ export function CampoBusca<T>({
    * Assim a próxima leitura não se mistura com a anterior.
    */
   aoLerCodigo?: (codigo: string) => void;
+  /**
+   * Cadastrar o que não existe. O botão fica embaixo do campo e, com a lista aberta, dentro dela: a lista nunca cobre
+   * a saída. Sem nada encontrado, Enter de novo também leva ao cadastro. Recebe o que foi digitado.
+   */
+  novo?: { rotulo: string; aoPedir: (texto: string) => void };
   autoFocus?: boolean;
 }) {
   const [texto, setTexto] = useState('');
@@ -42,6 +50,7 @@ export function CampoBusca<T>({
   const [ativo, setAtivo] = useState(0);
   const [erro, setErro] = useState<string | null>(null);
   const idLista = useId();
+  const raiz = useRef<HTMLDivElement>(null);
   const pedido = useRef(0);
   const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Texto a que a lista na tela se refere. */
@@ -86,9 +95,27 @@ export function CampoBusca<T>({
     }
   };
 
+  // Por cima de tudo: dentro do papel, a rolagem dele cortaria a lista. O campo é a âncora (estilos.css).
+  const lista = useRef<HTMLDivElement>(null);
   const aberta = itens !== null;
+  useLayoutEffect(() => {
+    const campo = raiz.current?.querySelector('input');
+    if (aberta && campo) (lista.current as Partial<HTMLDivElement> | null)?.showPopover?.({ source: campo });
+  }, [aberta]);
+  const pedirNovo = () => {
+    fechar();
+    // Ao desistir do cadastro, o cursor volta para o campo: o botão de dentro da lista já não existe.
+    raiz.current?.querySelector('input')?.focus();
+    novo?.aoPedir(texto.trim());
+  };
+  const cadastrar = novo && (
+    <Botao tipo="discreto" className="campo-busca-novo" onClick={pedirNovo}>
+      <Icone nome="mais" tamanho={18} /> {novo.rotulo}
+    </Botao>
+  );
   return (
     <div
+      ref={raiz}
       className="campo-busca"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) fechar();
@@ -134,6 +161,10 @@ export function CampoBusca<T>({
                   escolher(item);
                   return;
                 }
+                if (novo && itens?.length === 0 && buscado.current === e.currentTarget.value) {
+                  pedirNovo();
+                  return;
+                }
                 if (aoLerCodigo && CODIGO.test(codigo)) {
                   fechar();
                   setTexto('');
@@ -148,26 +179,35 @@ export function CampoBusca<T>({
         )}
       </Campo>
       {itens && (
-        <ul id={idLista} role="listbox" aria-label={rotulo} className="campo-busca-lista">
-          {itens.length === 0 && <li className="campo-busca-nada">Nada encontrado.</li>}
-          {itens.map((item, i) => (
-            <li
-              key={chave(item)}
-              id={`${idLista}-${i}`}
-              role="option"
-              aria-selected={i === ativo}
-              onMouseDown={(e) => {
-                e.preventDefault(); // não tirar o foco do campo antes do clique
-              }}
-              onClick={() => {
-                escolher(item);
-              }}
-            >
-              {mostrar(item)}
-            </li>
-          ))}
-        </ul>
+        <div ref={lista} popover="manual" className="campo-busca-lista">
+          {itens.length === 0 && (
+            <p className="campo-busca-nada" role="status">
+              Nada encontrado.
+            </p>
+          )}
+          <ul id={idLista} role="listbox" aria-label={rotulo}>
+            {itens.map((item, i) => (
+              <li
+                key={chave(item)}
+                id={`${idLista}-${i}`}
+                role="option"
+                aria-selected={i === ativo}
+                onMouseDown={(e) => {
+                  e.preventDefault(); // não tirar o foco do campo antes do clique
+                }}
+                onClick={() => {
+                  escolher(item);
+                }}
+              >
+                {mostrar(item)}
+              </li>
+            ))}
+          </ul>
+          {cadastrar}
+        </div>
       )}
+      {/* Com a lista aberta o lugar continua guardado, para nada pular embaixo dela. */}
+      {novo && (aberta ? <div className="campo-busca-novo-lugar" /> : cadastrar)}
     </div>
   );
 }

@@ -100,9 +100,20 @@ export function TelaVendedores() {
             titulo: 'Ações',
             alinhar: 'direita',
             conteudo: (v) => (
-              <Botao tipo="discreto" aria-label={`${v.ativo ? 'Desativar' : 'Reativar'} ${v.nome}`} onClick={() => void mudarAtivo(v)}>
-                {v.ativo ? 'Desativar' : 'Reativar'}
-              </Botao>
+              <span className="vendas-junto">
+                <Botao
+                  tipo="discreto"
+                  aria-label={`Editar ${v.nome}`}
+                  onClick={() => {
+                    setEditando(v);
+                  }}
+                >
+                  Editar
+                </Botao>
+                <Botao tipo="discreto" aria-label={`${v.ativo ? 'Desativar' : 'Reativar'} ${v.nome}`} onClick={() => void mudarAtivo(v)}>
+                  {v.ativo ? 'Desativar' : 'Reativar'}
+                </Botao>
+              </span>
             ),
           },
         ]}

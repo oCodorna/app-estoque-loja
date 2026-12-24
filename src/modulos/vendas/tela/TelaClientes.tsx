@@ -52,7 +52,7 @@ const COLUNAS: Coluna<ClienteLista>[] = [
     conteudo: (c) =>
       c.dividaCentavos > 0 ? (
         <>
-          <b className="vendas-deve">{formatarDinheiro(c.dividaCentavos)}</b>
+          <b>{formatarDinheiro(c.dividaCentavos)}</b>
           {c.vencidoCentavos > 0 && <div className="vendas-atrasado">{formatarDinheiro(c.vencidoCentavos)} atrasado</div>}
         </>
       ) : (
@@ -147,11 +147,17 @@ export function TelaCliente() {
       avisos.erro(erro);
     }
   };
+  const cadastro = [
+    ['CPF', c.documento],
+    ['Nascimento', c.nascimento && formatarDia(c.nascimento)],
+    ['Endereço', c.endereco],
+    ['E-mail', c.email],
+  ].filter((l): l is [string, string] => Boolean(l[1]));
   const deve = c.dividaCentavos > 0;
   const numeroDeve = {
     rotulo: 'Deve',
     valor: formatarDinheiro(c.dividaCentavos),
-    ...(c.vencidoCentavos > 0 ? { alerta: true, detalhe: `${formatarDinheiro(c.vencidoCentavos)} atrasado` } : {}),
+    ...(c.vencidoCentavos > 0 ? { detalhe: <span className="vendas-atrasado">{formatarDinheiro(c.vencidoCentavos)} atrasado</span> } : {}),
   };
   const numeroComprou = { rotulo: 'Já comprou', valor: formatarDinheiro(c.compradoCentavos) };
   const assuntos: { valor: Assunto; rotulo: string }[] = [
@@ -196,14 +202,7 @@ export function TelaCliente() {
         ]}
       />
       <Recolhido titulo="Cadastro" resumo="CPF, nascimento, endereço, e-mail e observação">
-        <Dados
-          itens={[
-            ['CPF', c.documento ?? '—'],
-            ['Nascimento', c.nascimento ? formatarDia(c.nascimento) : '—'],
-            ['Endereço', c.endereco ?? '—'],
-            ['E-mail', c.email ?? '—'],
-          ]}
-        />
+        {cadastro.length > 0 ? <Dados itens={cadastro} /> : !c.observacao && <p className="secundario">Nada preenchido ainda. Use “Editar cadastro”.</p>}
         {c.observacao && <p className="vendas-observacao">Observação: {c.observacao}</p>}
         {c.ativo && (
           <Botao tipo="discreto" className="vendas-cancelar" onClick={() => void mudarAtivo()}>

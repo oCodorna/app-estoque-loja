@@ -19,7 +19,6 @@ import {
   Numeros,
   Pagina,
   Papel,
-  Recolhido,
   Situacao,
   Tabela,
   TotalDoPapel,
@@ -65,6 +64,8 @@ export function TelaVendas() {
     situacao: null as SituacaoVenda | null,
   });
   const texto = useDeferredValue(filtro.texto);
+  const usados = [filtro.forma, filtro.vendedorId, filtro.situacao].filter(Boolean).length;
+  const [maisFiltros, setMaisFiltros] = useState(usados > 0);
   const vendedores = useConsulta('vendas.vendedores.listar', { incluirInativos: true });
   const lista = useConsulta('vendas.feitas.listar', {
     ...datasDoPeriodo(filtro.periodo),
@@ -76,11 +77,6 @@ export function TelaVendas() {
   const mudar = (mudanca: Partial<typeof filtro>) => {
     setFiltro((f) => ({ ...f, ...mudanca }));
   };
-  const escolhidos = [
-    filtro.forma && rotuloForma(filtro.forma),
-    vendedores.dados?.find((v) => v.id === filtro.vendedorId)?.nome,
-    SITUACOES.find((o) => o.valor === filtro.situacao)?.rotulo,
-  ].filter(Boolean);
   return (
     <Pagina titulo="Vendas feitas">
       <div className="vendas-filtros">
@@ -101,10 +97,17 @@ export function TelaVendas() {
             mudar({ periodo: p });
           }}
         />
-      </div>
-      <div className="vendas-mais-filtros">
-        <Recolhido titulo="Mais filtros" resumo={escolhidos.join(' · ') || 'Pagamento, vendedor e situação'}>
-          <div className="campos-lado-a-lado">
+        <Botao
+          tipo="discreto"
+          aria-expanded={maisFiltros}
+          onClick={() => {
+            setMaisFiltros((m) => !m);
+          }}
+        >
+          <Icone nome="filtros" tamanho={18} /> Mais filtros{usados > 0 && ` (${usados})`}
+        </Botao>
+        {maisFiltros && (
+          <div className="vendas-mais-filtros">
             <CampoSelecao
               rotulo="Pagamento"
               vazio="Todos"
@@ -133,7 +136,7 @@ export function TelaVendas() {
               }}
             />
           </div>
-        </Recolhido>
+        )}
       </div>
       {lista.erro && <EstadoErro aoTentarDeNovo={lista.recarregar}>{lista.erro}</EstadoErro>}
       {lista.dados && (
@@ -158,7 +161,7 @@ export function TelaVendas() {
         colunas={COLUNAS_VENDA}
         chave={(v) => v.id}
         aoAbrir={(v) => void navegar(`/vendas/feitas/${v.id}`)}
-        vazio={<EstadoVazio titulo="Nenhuma venda com esses filtros.">Mude o período ou a busca.</EstadoVazio>}
+        vazio={<EstadoVazio icone="busca" titulo="Nenhuma venda com esses filtros.">Mude o período ou a busca.</EstadoVazio>}
       />
     </Pagina>
   );
@@ -225,6 +228,16 @@ export function TelaVendaDetalhe() {
       acoes={
         <>
           {voltar}
+          {valida && !temDevolucao && v.veioDaTroca === null && (
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setCancelando(true);
+              }}
+            >
+              Cancelar venda
+            </Botao>
+          )}
           <BotoesImprimir documento={{ tipo: 'venda', id: v.id }} />
           {valida && (
             <Botao onClick={() => void navegar(`/vendas/trocas/${v.id}`)}>
@@ -295,17 +308,6 @@ export function TelaVendaDetalhe() {
           </>
         )}
         {valida && temDevolucao && <p className="secundario">Para cancelar esta venda, cancele antes a troca ou devolução desta lista.</p>}
-        {valida && !temDevolucao && v.veioDaTroca === null && (
-          <Botao
-            tipo="discreto"
-            className="vendas-cancelar"
-            onClick={() => {
-              setCancelando(true);
-            }}
-          >
-            <Icone nome="fechar" tamanho={18} /> Cancelar venda
-          </Botao>
-        )}
       </ComPapel>
       {cancelando && (
         <DialogoCancelar
@@ -367,7 +369,6 @@ function DialogoCancelar({ venda, aoFechar, aoCancelar }: { venda: VendaDetalhe;
   const devolver = venda.pagamentos.filter((p) => p.forma !== 'crediario' && p.forma !== 'troca');
   return (
     <Dialogo titulo={`Cancelar a venda nº ${venda.id}?`} aoFechar={aoFechar} icone={{ nome: 'alerta', nivel: 'erro' }}>
-      <div className="vendas-perigo">
       <Formulario
         textoSalvar="Cancelar a venda"
         textoCancelar="Voltar"
@@ -410,7 +411,6 @@ function DialogoCancelar({ venda, aoFechar, aoCancelar }: { venda: VendaDetalhe;
         )}
         <CampoTexto rotulo="Motivo" nome="motivo" valor={motivo} aoMudar={setMotivo} dica="Ex.: cliente desistiu" />
       </Formulario>
-      </div>
     </Dialogo>
   );
 }
