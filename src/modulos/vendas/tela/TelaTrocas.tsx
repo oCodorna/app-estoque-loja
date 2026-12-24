@@ -635,6 +635,16 @@ function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCance
       acoes={
         <>
           <Voltar para="/vendas/trocas">Ver trocas e devoluções</Voltar>
+          {d.situacao === 'concluida' && (
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setCancelando(true);
+              }}
+            >
+              Cancelar {nome.toLowerCase()}
+            </Botao>
+          )}
           <BotoesImprimir documento={{ tipo: 'troca', id: d.id }} />
         </>
       }
@@ -698,17 +708,6 @@ function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCance
             </ul>
           </section>
         )}
-        {d.situacao === 'concluida' && (
-          <Botao
-            tipo="discreto"
-            className="vendas-cancelar"
-            onClick={() => {
-              setCancelando(true);
-            }}
-          >
-            <Icone nome="fechar" tamanho={18} /> Cancelar {nome.toLowerCase()}
-          </Botao>
-        )}
       </ComPapel>
       {cancelando && (
         <CancelarTroca
@@ -733,7 +732,6 @@ function CancelarTroca(p: { id: number; nome: string; temPecaNova: boolean; aoFe
   const avisos = useAvisos();
   return (
     <Dialogo titulo={`Cancelar a ${p.nome.toLowerCase()} nº ${p.id}?`} aoFechar={p.aoFechar} icone={{ nome: 'alerta', nivel: 'erro' }}>
-      <div className="vendas-perigo">
       <Formulario
         textoSalvar={`Cancelar a ${p.nome.toLowerCase()}`}
         textoCancelar="Voltar"
@@ -753,7 +751,6 @@ function CancelarTroca(p: { id: number; nome: string; temPecaNova: boolean; aoFe
         </ul>
         <CampoTexto rotulo="Motivo" nome="motivo" valor={motivo} aoMudar={setMotivo} />
       </Formulario>
-      </div>
     </Dialogo>
   );
 }

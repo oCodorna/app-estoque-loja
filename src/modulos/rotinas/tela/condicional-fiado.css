@@ -275,9 +275,6 @@ p.rotinas-restante-nada {
 .rotinas-escolher > .campo-busca {
   width: 100%;
 }
-.rotinas-escolher > .botao {
-  margin-left: -0.6rem;
-}
 .rotinas-corte {
   width: 100%;
   margin: 0;
@@ -395,15 +392,6 @@ p.rotinas-restante-nada {
 }
 .dialogo-texto > p + .aviso-fixo {
   margin-top: 0.9rem;
-}
-.rotinas-sem-volta .botao-principal {
-  background: var(--erro);
-  border-color: var(--erro);
-  color: var(--sobre-erro);
-}
-.rotinas-sem-volta .botao-principal:hover {
-  background: var(--erro-escuro);
-  border-color: var(--erro-escuro);
 }
 .rotinas-divida {
   display: grid;

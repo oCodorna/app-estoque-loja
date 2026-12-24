@@ -1,3 +1,6 @@
+import { writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 // Cenas do lote 2. Como escrever uma: veja o alto de ferramentas/janela-telas.mjs.
 const LISTA = '#/estoque/produtos';
 const produto = async (a, nome = 'Vestido midi floral') => (await a.chamar('estoque.produtos.listar', {})).find((p) => p.nome === nome).id;
@@ -137,7 +140,7 @@ export const cenas = [
   { nome: 'entrada-produto-novo', endereco: '#/estoque/entradas/nova', passos: (a) => a.botao('Cadastrar produto novo').click() },
   { nome: 'entrada-feita', endereco: async (a) => `#/estoque/entradas/${(await a.chamar('estoque.entradas.listar')).find((e) => e.status === 'confirmada').id}` },
   {
-    nome: 'entrada-cancelar', endereco: async (a) => `#/estoque/entradas/${(await a.chamar('estoque.entradas.listar')).find((e) => e.status === 'confirmada').id}`,
+    nome: 'entrada-cancelar', escuro: true, endereco: async (a) => `#/estoque/entradas/${(await a.chamar('estoque.entradas.listar')).find((e) => e.status === 'confirmada').id}`,
     passos: (a) => a.botao('Cancelar entrada').click(),
   },
   { nome: 'ajustes', endereco: '#/estoque/ajustes' },
@@ -175,4 +178,18 @@ export const cenas = [
   { nome: 'fornecedor', endereco: '#/estoque/fornecedores', passos: (a) => pagina(a).getByRole('row').nth(1).click() },
   { nome: 'fornecedor-novo', endereco: '#/estoque/fornecedores', passos: (a) => a.botao('Novo fornecedor').click() },
   { nome: 'importar', endereco: '#/estoque/importar' },
+  {
+    // O aviso verde do modelo ainda está na tela quando a planilha abre: não pode cobrir a barra de baixo.
+    nome: 'importar-conferir', endereco: '#/estoque/importar',
+    passos: async (a) => {
+      const planilha = resolve('.cache/telas-estoque/planilha.csv');
+      await a.arquivo(resolve('.cache/telas-estoque/modelo.xlsx'));
+      await a.botao('Baixar o modelo').click();
+      await a.texto(/^Modelo salvo em/);
+      writeFileSync(planilha, 'Produto;Tamanho;Preço;Quantidade;Custo\nCamiseta da planilha;P;79,90;4;20\nCamiseta da planilha;M;79,90;2;20');
+      await a.arquivo(planilha);
+      await a.botao('Escolher a planilha').click();
+      await a.botao('Importar 6 peças').waitFor();
+    },
+  },
 ];

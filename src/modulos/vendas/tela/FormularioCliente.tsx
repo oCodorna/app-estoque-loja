@@ -6,14 +6,17 @@ import type { DadosCliente } from '../contrato';
 /** Cadastro do cliente. Usado na lista, no detalhe e no meio da venda. */
 export function DialogoCliente({
   cliente,
+  nomeInicial = '',
   aoFechar,
   aoSalvar,
 }: {
   cliente: DadosCliente | null;
+  /** Cliente novo: o que já foi digitado na busca. */
+  nomeInicial?: string;
   aoFechar: () => void;
   aoSalvar: (id: number, nome: string) => void;
 }) {
-  const [dados, setDados] = useState<DadosCliente>(cliente ?? { nome: '' });
+  const [dados, setDados] = useState<DadosCliente>(cliente ?? { nome: nomeInicial });
   const avisos = useAvisos();
   const texto = (campo: 'nome' | 'telefone' | 'documento' | 'email' | 'endereco' | 'observacao') => ({
     nome: campo,

@@ -46,20 +46,31 @@ export function TelaFornecedores() {
         </span>
       ),
     },
-    { titulo: 'Telefone', conteudo: (f) => f.telefone ?? <span className="secundario">–</span> },
+    { titulo: 'Telefone', conteudo: (f) => f.telefone ?? <span className="secundario">—</span> },
     { titulo: 'Produtos', alinhar: 'direita', ordenarPor: (f) => f.produtos, conteudo: (f) => f.produtos },
     {
       titulo: 'Última compra',
       ordenarPor: (f) => f.ultimaCompra ?? '',
-      conteudo: (f) => (f.ultimaCompra ? formatarDia(f.ultimaCompra) : '–'),
+      conteudo: (f) => (f.ultimaCompra ? formatarDia(f.ultimaCompra) : '—'),
     },
     {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (f) => (
-        <Botao tipo="discreto" aria-label={`${f.ativo ? 'Desativar' : 'Reativar'} ${f.nome}`} onClick={() => void mudarAtivo(f)}>
-          {f.ativo ? 'Desativar' : 'Reativar'}
-        </Botao>
+        <span className="estoque-numa-linha">
+          <Botao
+            tipo="discreto"
+            aria-label={`Editar ${f.nome}`}
+            onClick={() => {
+              setEditando(f);
+            }}
+          >
+            Editar
+          </Botao>
+          <Botao tipo="discreto" aria-label={`${f.ativo ? 'Desativar' : 'Reativar'} ${f.nome}`} onClick={() => void mudarAtivo(f)}>
+            {f.ativo ? 'Desativar' : 'Reativar'}
+          </Botao>
+        </span>
       ),
     },
   ];

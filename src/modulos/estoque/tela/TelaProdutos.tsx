@@ -8,8 +8,8 @@ import { ListaDeProdutos, useListaDeProdutos, type ColunaDeProduto } from './Lis
 
 const COLUNAS: ColunaDeProduto[] = [
   { titulo: 'Produto', ordem: 'nome', conteudo: (p) => <NomeDoProduto p={p} /> },
-  { titulo: 'Categoria', ordem: 'categoria', classe: 'so-na-larga', conteudo: (p) => p.categoria ?? '–' },
-  { titulo: 'Marca', ordem: 'marca', classe: 'so-na-larga', conteudo: (p) => p.marca ?? '–' },
+  { titulo: 'Categoria', ordem: 'categoria', classe: 'so-na-larga', conteudo: (p) => p.categoria ?? '—' },
+  { titulo: 'Marca', ordem: 'marca', classe: 'so-na-larga', conteudo: (p) => p.marca ?? '—' },
   { titulo: 'Cores e tamanhos', conteudo: (p) => <GradeDoProduto p={p} /> },
   { titulo: 'Preço', ordem: 'preco', classe: 'direita', conteudo: (p) => <PrecoDoProduto p={p} /> },
   {
