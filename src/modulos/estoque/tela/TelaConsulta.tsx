@@ -30,7 +30,9 @@ const COLUNAS: ColunaDeProduto[] = [
         <b className={p.disponivel > 0 ? 'estoque-quantos' : 'estoque-quantos secundario'}>{p.disponivel}</b>
         {p.condicional > 0 && <small className="so-na-estreita">+{p.condicional} em cond.</small>}
         {p.abaixoMinimo > 0 && (
-          <small className="estoque-falta">{p.variacoes === 1 ? 'Abaixo do mínimo' : `${p.abaixoMinimo} em falta`}</small>
+          <small className="estoque-falta" title={`${plural(p.abaixoMinimo, 'combinação', 'combinações')} abaixo do mínimo`}>
+            {p.variacoes > 1 && `${p.abaixoMinimo} `}abaixo<span className="so-leitor"> do mínimo</span>
+          </small>
         )}
       </span>
     ),
@@ -93,7 +95,7 @@ const Variou = ({ n }: { n: number }) =>
 /** "Entrada nº 3 (Malharia Modelo)" já diz que foi entrada; nos outros casos o tipo vem antes da origem. */
 function OQueAconteceu({ l, abrir }: { l: LinhaHistorico; abrir: (endereco: string) => void }) {
   const tipo = rotuloMovimentacao(l.tipo);
-  const origemDiz = l.origem.startsWith(tipo);
+  const origemDiz = l.origem.split(' ')[0] === tipo.split(' ')[0];
   const caminho = l.origemId === null ? undefined : ORIGENS[l.origemTipo];
   const origem = caminho ? (
     <button
@@ -121,8 +123,8 @@ function OQueAconteceu({ l, abrir }: { l: LinhaHistorico; abrir: (endereco: stri
 }
 
 const colunasHistorico = (abrir: (endereco: string) => void, umaPeca: boolean): Coluna<LinhaHistorico>[] => [
-  { titulo: 'Quando', conteudo: (l) => <span className="secundario">{formatarMomento(l.criadoEm)}</span> },
-  ...(umaPeca ? [] : [{ titulo: 'Peça', conteudo: (l: LinhaHistorico) => l.variacao }]),
+  { titulo: 'Quando', conteudo: (l) => <span className="secundario estoque-numa-linha">{formatarMomento(l.criadoEm)}</span> },
+  ...(umaPeca ? [] : [{ titulo: 'Peça', conteudo: (l: LinhaHistorico) => <span className="estoque-numa-linha">{l.variacao}</span> }]),
   { titulo: 'O que aconteceu', conteudo: (l) => <OQueAconteceu l={l} abrir={abrir} /> },
   { titulo: 'Na loja', alinhar: 'direita', conteudo: (l) => <Variou n={l.deltaDisponivel} /> },
   { titulo: 'Condicional', alinhar: 'direita', conteudo: (l) => <Variou n={l.deltaCondicional} /> },

@@ -147,7 +147,7 @@ export const cenas = [
       const busca = pagina(a).getByRole('combobox', { name: 'Procurar a peça' });
       for (const texto of ['vestido midi', 'calça jeans']) {
         await busca.fill(texto);
-        await pagina(a).getByRole('option').first().click();
+        await pagina(a).getByRole('listbox').getByRole('option').first().click();
       }
       await a.campo('Motivo').selectOption({ label: 'Acerto de quantidade' });
     },

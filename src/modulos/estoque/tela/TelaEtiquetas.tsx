@@ -297,7 +297,7 @@ function Etiquetas({
                   <thead>
                     <tr>
                       <th scope="col">Peça</th>
-                      <th scope="col" className="direita">
+                      <th scope="col" className="direita so-na-larga">
                         Preço
                       </th>
                       <th scope="col" className="estoque-coluna-numero">
@@ -375,9 +375,19 @@ const LinhaEtiqueta = memo(function LinhaEtiqueta({
   return (
     <tr>
       <th scope="row">
-        <LinhaDePeca nome={i.peca.descricao} detalhe={i.peca.codigoBarras} corHex={i.peca.corHex} tamanho={i.peca.tamanhoNome} />
+        <LinhaDePeca
+          nome={i.peca.descricao}
+          detalhe={
+            <>
+              {i.peca.codigoBarras}
+              <span className="so-na-estreita"> · {formatarDinheiro(i.peca.precoCentavos)}</span>
+            </>
+          }
+          corHex={i.peca.corHex}
+          tamanho={i.peca.tamanhoNome}
+        />
       </th>
-      <td className="direita">{formatarDinheiro(i.peca.precoCentavos)}</td>
+      <td className="direita so-na-larga">{formatarDinheiro(i.peca.precoCentavos)}</td>
       <td className="estoque-coluna-numero">
         <Contador
           rotulo={`Etiquetas de ${i.peca.descricao}`}
