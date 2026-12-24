@@ -170,7 +170,7 @@ function Organizar() {
           <Dados itens={[['Telefone', '(00) 90000-0000'], ['Já comprou', formatarDinheiro(250000)], ['Limite de fiado', 'Sem limite']]} />
         </Recolhido>
       </div>
-      <p className="pagina-acoes">
+      <p>
         <Situacao nivel="certo">Bateu</Situacao> <Situacao nivel="atencao">Vence hoje</Situacao> <Situacao nivel="erro">Atrasada 3 dias</Situacao> <Situacao>Desfeito</Situacao>
         <Regua rotulo="Com quantidade" tamanhos={[{ nome: 'P', quantidade: 0 }, { nome: 'M', quantidade: 2, baixo: true }, { nome: 'G', quantidade: 9, faltaEmCor: true }, { nome: 'GG', quantidade: 12 }]} />
         <Regua rotulo="Só os nomes" tamanhos={[{ nome: 'P' }, { nome: 'M' }, { nome: 'G' }]} />

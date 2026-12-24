@@ -1,6 +1,6 @@
 // Cenas do lote zero: menu, diálogos comuns e estados. Como escrever uma: veja o alto de ferramentas/janela-telas.mjs.
 const gaveta = (nome) => ({
-  nome: `gaveta-${nome.toLowerCase()}`, escuro: nome === 'Estoque', endereco: '#/vendas/clientes',
+  nome: `gaveta-${nome.toLowerCase()}`, escuro: nome === 'Estoque', endereco: '#/vendas/clientes', repetir: true,
   passos: (a) => a.pagina.getByRole('navigation').getByRole('button', { name: nome }).click(),
 });
 

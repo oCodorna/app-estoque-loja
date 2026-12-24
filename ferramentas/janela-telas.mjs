@@ -13,6 +13,7 @@
 //   { nome: 'venda-feita',                          // vira o nome do arquivo
 //     endereco: '#/vendas/feitas/1',                // ou async (a) => `#/vendas/feitas/${await a.id('vendas.feitas.listar', {...})}`
 //     passos: async (a) => { ... },                 // opcional: abrir diálogo, preencher. A foto sai no fim
+//     repetir: true,                                // refazer os passos em cada tamanho (o que fecha quando a janela muda)
 //     escuro: true,                                 // também no tema escuro
 //     grande: true,                                 // também em 1920x1080
 //     so125: false,                                 // false: não tirar em 125% (o padrão é tirar)
@@ -126,10 +127,12 @@ async function rodar(tipo, lista) {
         }
         if (c.so125 !== false && quer('125')) {
           await janela(1366, 700, 1.25);
+          if (c.repetir) await c.passos?.(a);
           await foto('-125');
         }
         if (c.grande && quer('1920')) {
           await janela(1920, 1080);
+          if (c.repetir) await c.passos?.(a);
           await foto('-1920');
         }
       } catch (e) {

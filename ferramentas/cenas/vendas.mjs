@@ -27,6 +27,7 @@ export const cenas = [
     nome: 'pagamento', endereco: '#/vendas/nova', escuro: true,
     passos: async (a) => {
       await lerPecas(a, 2);
+      await a.pagina.getByLabel('Vendedor (F6)').selectOption({ index: 1 });
       await a.tecla('F9');
       await a.dialogo().waitFor();
       await a.tecla('F1');
