@@ -25,7 +25,7 @@ function dataExcel(texto: string): Date {
 function celula(tipo: TipoValor, valor: Valor | undefined, negrito: boolean): Cell {
   if (valor === null || valor === undefined || valor === '') return null;
   const estilo = { ...(negrito ? { fontWeight: 'bold' as const } : {}), format: FORMATO_EXCEL[tipo] };
-  if (tipo === 'texto') return { value: String(valor), type: String, ...(negrito ? { fontWeight: 'bold' as const } : {}) };
+  if (tipo === 'texto') return { value: String(valor), type: String, ...(String(valor).includes('\n') ? { wrap: true } : {}), ...(negrito ? { fontWeight: 'bold' as const } : {}) };
   if (tipo === 'dia' || tipo === 'momento') return { value: dataExcel(String(valor)), type: Date, ...estilo };
   return { value: tipo === 'dinheiro' ? Number(valor) / 100 : Number(valor), type: Number, ...estilo };
 }
@@ -101,7 +101,7 @@ h1 { font-size: 16pt; margin: 0 0 2mm; } h2 { font-size: 11pt; margin: 6mm 0 1mm
 table { width: 100%; border-collapse: collapse; font-size: 9pt; }
 thead { display: table-header-group; } tr { break-inside: avoid; }
 th, td { text-align: left; padding: 1.2mm 1.5mm; border-bottom: 1px solid #ccc; vertical-align: top; }
-th { background: #e0eff1; } .n { text-align: right; } td.n { white-space: nowrap; }
+th { background: #e0eff1; } td { white-space: pre-line; } .n { text-align: right; } td.n { white-space: nowrap; }
 .subtotal td, .total td { font-weight: 700; border-top: 1px solid #333; } .informativo td { color: #444; }
 dl { margin: 0; font-size: 9pt; } dt { font-weight: 700; display: inline; } dd { display: inline; margin: 0; }
 dl div { margin-bottom: 0.8mm; break-inside: avoid; }`;

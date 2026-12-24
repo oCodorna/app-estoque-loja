@@ -188,7 +188,8 @@ function DialogoEncargos({ aoFechar }: { aoFechar: () => void }) {
 function CampoPorcento({ rotulo, ajuda, valor, aoMudar }: { rotulo: string; ajuda: string; valor: string; aoMudar: (v: string) => void }) {
   const lido = lerDinheiro(valor);
   const ruim = valor.trim() !== '' && (lido === null || lido < 0 || lido > 10_000);
-  return <CampoTexto rotulo={rotulo} ajuda={ajuda} valor={valor} aoMudar={aoMudar} erro={ruim ? 'Digite um número como 2 ou 2,5.' : null} />;
+  const invalido = ruim ? 'Digite um número como 2 ou 2,5.' : null;
+  return <CampoTexto rotulo={rotulo} ajuda={ajuda} valor={valor} aoMudar={aoMudar} erro={invalido} invalido={invalido} />;
 }
 
 function FormularioEncargos({ multaInicial, jurosInicial, aoFechar }: { multaInicial: number; jurosInicial: number; aoFechar: () => void }) {
@@ -205,7 +206,6 @@ function FormularioEncargos({ multaInicial, jurosInicial, aoFechar }: { multaIni
       aoCancelar={aoFechar}
       aoSalvar={async () => {
         const valores = { 'crediario.multa_pontos': ler(multa), 'crediario.juros_mes_pontos': ler(juros) };
-        if (Object.values(valores).some((v) => v < 0 || v > 10_000)) return; // a mensagem já está no campo
         await chamar('configuracoes.loja.gravar', valores);
         avisos.sucesso(multa === '' && juros === '' ? 'A loja não cobra multa nem juros.' : 'Multa e juros salvos.');
         aoFechar();
@@ -234,6 +234,9 @@ function FormularioEncargos({ multaInicial, jurosInicial, aoFechar }: { multaIni
   );
 }
 
+/** O mesmo do serviço (principal/index.ts). Acima disso ele recusa, e a prévia não aparece. */
+const MAXIMO_DE_PARCELAS = 120;
+
 function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (clienteId: number) => void }) {
   const [pedido] = useState(novoPedido);
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
@@ -243,7 +246,7 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
   const [observacao, setObservacao] = useState('');
   const [cadastrando, setCadastrando] = useState<string | null>(null);
   const avisos = useAvisos();
-  const divisao = valor && parcelas ? dividirEmParcelas(valor, Math.min(parcelas, 60)) : [];
+  const divisao = valor && parcelas && parcelas <= MAXIMO_DE_PARCELAS ? dividirEmParcelas(valor, parcelas) : [];
   const [primeira] = divisao;
   return (
     <>

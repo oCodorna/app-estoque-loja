@@ -41,7 +41,7 @@ export interface CopiaDisponivel {
 
 /** A pasta escolhida tem cópias de outra loja. */
 export interface OutraLoja {
-  /** A mais nova delas com alguma coisa dentro. */
+  /** A última que foi feita, com alguma coisa dentro. */
   copia: CopiaDisponivel;
   /** Último lançamento que está na cópia. */
   copiaAte: string;
@@ -49,6 +49,8 @@ export interface OutraLoja {
   dadosAte: string | null;
   /** Falso = os dados abertos são mais novos: restaurar jogaria fora o que já foi feito. */
   podeRestaurar: boolean;
+  /** Só quando a cópia tem data depois de hoje: o que o relógio deste computador mostra, para a pessoa conferir. */
+  dataDoComputador?: string;
 }
 
 /** Arquivo que não deu para ler fica fora das cópias, e a tela diz qual é. */

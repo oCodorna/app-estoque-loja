@@ -158,6 +158,8 @@ function DialogoFixa({ despesa, aoFechar, aoGravar }: { despesa: DespesaFixa | n
     fornecedorId: despesa?.fornecedorId ?? null,
   });
   const [proximo, setProximo] = useState(false);
+  // Pelo que a despesa tinha ao abrir: escolher "Sem categoria" não pode fechar a parte no meio do uso.
+  const jaClassificada = (despesa?.categoriaId ?? despesa?.fornecedorId ?? null) !== null;
   return (
     <Dialogo titulo={despesa ? 'Alterar despesa fixa' : 'Nova despesa fixa'} aoFechar={aoFechar}>
       <Formulario
@@ -182,7 +184,7 @@ function DialogoFixa({ despesa, aoFechar, aoGravar }: { despesa: DespesaFixa | n
           <CampoNumero rotulo="Dia do vencimento" nome="diaVencimento" ajuda="31 vira o último dia nos meses curtos" valor={dia} aoMudar={setDia} />
         </div>
         {!despesa && <CampoCaixa rotulo="A conta deste mês já foi paga: começar no mês que vem" marcado={proximo} aoMudar={setProximo} />}
-        <Recolhido titulo="Categoria e fornecedor" resumo="Opcional" aberto={classificacao.categoriaId !== null || classificacao.fornecedorId !== null}>
+        <Recolhido titulo="Categoria e fornecedor" resumo="Opcional" aberto={jaClassificada}>
           <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
         </Recolhido>
       </Formulario>

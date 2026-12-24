@@ -486,7 +486,8 @@ describe('um dia de loja, do cadastro ao fechamento', () => {
     expect(contado).toEqual({ dinheiro: 4000, pix: 0, debito: 0, credito: 12000 });
     await recusa('vendas.caixa.fechar', { caixaId, contado: { ...contado, dinheiro: 3900 } }, /faltam R\$\s1,00/);
     await pedir('vendas.caixa.fechar', { caixaId, contado });
-    expect(await doRelatorio('caixas', 'Diferença na contagem')).toBe(0);
+    expect(await doRelatorio('caixas', 'Faltou na contagem')).toBe(0);
+    expect(await doRelatorio('caixas', 'Sobrou na contagem')).toBe(0);
     expect(await doRelatorio('caixas', 'Vendas recebidas')).toBe(12000 + 10000 - 4000); // cartão + 2 à vista - fiado devolvido
     expect(await doRelatorio('caixas', 'Fiado recebido')).toBe(4000); // o recebimento original; o outro foi desfeito
     const relatorio = await pedir('relatorios.relatorio.gerar', { id: 'caixas' });
@@ -636,7 +637,8 @@ describe('um dia de loja, do cadastro ao fechamento', () => {
     expect(certo.caixa).toEqual({ dinheiro: 27000, pix: 12000 });
     const { aberto } = await pedir('vendas.caixa.situacao', undefined);
     await pedir('vendas.caixa.fechar', { caixaId: aberto?.id ?? 0, contado: { ...certo.caixa } });
-    expect(await doRelatorio('caixas', 'Diferença na contagem')).toBe(0);
+    expect(await doRelatorio('caixas', 'Faltou na contagem')).toBe(0);
+    expect(await doRelatorio('caixas', 'Sobrou na contagem')).toBe(0);
     expect(certo).toMatchObject({ vendas: 51000, fiado: 3000, credito: 0, saldos: { camP: [8, 0], camM: [7, 0], calca: [2, 0] } });
     await conferir();
   });

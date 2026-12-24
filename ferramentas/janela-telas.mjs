@@ -87,13 +87,21 @@ async function rodar(tipo, lista) {
       }, [nome, entrada]);
     if (tipo !== 'vazia') await chamar('configuracoes.loja.gravar', { 'loja.nome': 'Modas Exemplo' });
     const janela = async (largura, altura, zoom = 1) => {
-      await programa.evaluate(({ BrowserWindow }, [l, a, z]) => {
-        const j = BrowserWindow.getAllWindows()[0];
-        j.unmaximize();
-        j.setContentSize(l, a);
-        j.webContents.setZoomFactor(z);
-      }, [largura, altura, zoom]);
-      await pagina.waitForFunction((l) => Math.abs(innerWidth - l) <= 2, largura / zoom);
+      // Com o computador carregado, o tamanho pedido logo depois de desmaximizar às vezes se perde: pede de novo.
+      for (let vez = 1; ; vez++) {
+        await programa.evaluate(({ BrowserWindow }, [l, a, z]) => {
+          const j = BrowserWindow.getAllWindows()[0];
+          j.unmaximize();
+          j.setContentSize(l, a);
+          j.webContents.setZoomFactor(z);
+        }, [largura, altura, zoom]);
+        try {
+          await pagina.waitForFunction((l) => Math.abs(innerWidth - l) <= 2, largura / zoom);
+          return;
+        } catch (e) {
+          if (vez === 3) throw e;
+        }
+      }
     };
     const tema = (t) => pagina.evaluate((x) => { document.documentElement.dataset.tema = x; }, t);
     const a = {

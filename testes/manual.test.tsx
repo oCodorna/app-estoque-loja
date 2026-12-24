@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { MemoryRouter } from 'react-router';
 import ts from 'typescript';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 import type { SituacaoBackup } from '../src/compartilhado/backup';
 import { telas } from '../src/modulos/telas';
 import { Menu } from '../src/tela/componentes/Menu';
@@ -26,7 +26,7 @@ function textosDaTela() {
   const inteiros = new Set<string>();
   const padroes: RegExp[] = [];
   for (const arquivo of globSync('src/**/*.{ts,tsx}').filter((a) => !a.includes('.test.'))) {
-    const fonte = ts.createSourceFile(arquivo, readFileSync(arquivo, 'utf8'), ts.ScriptTarget.Latest, true);
+    const fonte = ts.createSourceFile(arquivo, readFileSync(arquivo, 'utf8'), ts.ScriptTarget.Latest);
     const visitar = (no: ts.Node): void => {
       if (ts.isImportDeclaration(no)) return;
       if (ts.isJsxText(no) || ts.isStringLiteral(no) || ts.isNoSubstitutionTemplateLiteral(no)) inteiros.add(limpar(no.text));
@@ -44,8 +44,12 @@ function textosDaTela() {
   return { inteiros, padroes };
 }
 
+// Ler o código inteiro é a parte demorada: uma vez só, para os dois guias.
+let daTela: ReturnType<typeof textosDaTela>;
+beforeAll(() => { daTela = textosDaTela(); }, 120_000);
+
 it.each(GUIAS)('%s: cada nome em negrito existe na tela, escrito igual', (guia) => {
-  const { inteiros, padroes } = textosDaTela();
+  const { inteiros, padroes } = daTela;
   const faltam = readFileSync(guia, 'utf8').split('\n').flatMap((linha, i) =>
     negritos(linha)
       .filter((n) => !DE_FORA.includes(n) && !inteiros.has(n) && !padroes.some((p) => p.test(n)))

@@ -27,7 +27,8 @@ import {
   type Coluna,
 } from '../../../tela/componentes';
 import { esquecer, useGuardado } from '../../../tela/guardado';
-import { useLeitorNaTela } from '../../../tela/leitor';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { Condicional, CondicionalItem } from '../contrato';
 import { AvisoCaixaFechado, CampoLeitor, hojeNaTela, novoPedido, plural, useAcao } from './comuns';
@@ -320,6 +321,11 @@ function Acerto({
       return { ...q, [item.id]: { voltou, comprou: Math.min(antes.comprou ?? 0, item.pendente - voltou) || null } };
     });
   };
+
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(leitor);
+    lerDevolvida(codigo);
+  });
 
   const pecasVoltaram = pendentes.reduce((s, i) => s + de(i).voltou, 0);
   const pecasCompradas = pendentes.reduce((s, i) => s + de(i).comprou, 0);

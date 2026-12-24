@@ -207,7 +207,12 @@ export function SeletorPeriodo({ valor, aoMudar }: { valor: Periodo; aoMudar: (p
   );
 }
 
-/** Percentual em centésimos: a pessoa digita "7,5" e a tela recebe 750. null = vazio ou inválido. */
+const lerPercentual = (texto: string) => {
+  const pontos = lerDinheiro(texto);
+  return pontos !== null && pontos >= 0 && pontos <= 10_000 ? pontos : null;
+};
+
+/** Percentual em centésimos: a pessoa digita "7,5" e a tela recebe 750. null = vazio ou inválido (com a mensagem no campo). */
 export function CampoPercentual({
   valor,
   aoMudar,
@@ -222,8 +227,10 @@ export function CampoPercentual({
   aoMudar: (pontos: number | null) => void;
 }) {
   const [texto, setTexto] = useState<string | null>(null);
+  const [saiu, setSaiu] = useState(false);
+  const invalido = texto !== null && texto.trim() !== '' && lerPercentual(texto) === null ? 'Digite um número de 0 a 100, como 7,5.' : null;
   return (
-    <Campo {...campo}>
+    <Campo {...campo} invalido={invalido} erro={saiu ? invalido : null}>
       {(p) => (
         <div className="campo-dinheiro">
           <input
@@ -239,12 +246,13 @@ export function CampoPercentual({
             }}
             onChange={(e) => {
               const digitado = e.target.value.replace('%', '');
-              const pontos = lerDinheiro(digitado);
               setTexto(digitado);
-              aoMudar(pontos !== null && pontos >= 0 && pontos <= 10_000 ? pontos : null);
+              setSaiu(false);
+              aoMudar(lerPercentual(digitado));
             }}
             onBlur={() => {
-              setTexto(null);
+              if (invalido) setSaiu(true);
+              else setTexto(null);
             }}
           />
           <span aria-hidden="true">%</span>

@@ -2,6 +2,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -27,9 +28,10 @@ beforeEach(async () => {
   window.loja = { chamar: (nome, entrada) => app.executar(nome, entrada), ouvir: () => () => true };
   window.location.hash = '#/configuracoes/backup';
 });
-afterEach(() => {
+afterEach(async () => {
   app.gerente.fechar();
-  rmSync(raiz, { recursive: true, force: true });
+  // Uma cópia ainda pode estar terminando de gravar no pendrive: sem travar o programa, apaga quando ela acabar.
+  await rm(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   vi.restoreAllMocks();
 });
 const clicar = async (nome: string) => userEvent.click(await screen.findByRole('button', { name: nome }));
@@ -76,6 +78,20 @@ it('computador novo: escolher o pendrive com cópias oferece restaurar; cancelar
   await clicar('Restaurar esta cópia');
   await waitFor(() => { expect(app.backup.situacao().pastasExtras).toEqual([join(raiz, 'pendrive')]); }, { timeout: 10_000 });
   expect(app.ctx.banco.valor('SELECT nome FROM produtos')).toBe('Saia');
+});
+
+it('computador novo com a data atrasada: avisa da data junto da oferta', async () => {
+  mkdirSync(join(raiz, 'pendrive'));
+  criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+  await app.backup.adicionarPasta(join(raiz, 'pendrive'));
+  app.gerente.fechar();
+  for (const p of ['dados', 'copias']) rmSync(join(raiz, p), { recursive: true });
+  momento = '2026-11-23 12:00:00';
+  app = await abrir();
+  render(<App />);
+  await clicar('Adicionar pendrive ou pasta');
+  await screen.findByRole('button', { name: 'Restaurar esta cópia' });
+  expect(screen.getByRole('dialog').textContent).toMatch(/data depois de hoje\. Confira a data do computador: ele está marcando 23\/11\/2026/);
 });
 
 it('cópias mais velhas de outra loja: mostra as duas datas e não oferece restaurar', async () => {

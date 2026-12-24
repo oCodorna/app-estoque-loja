@@ -30,8 +30,10 @@ import {
 } from '../../../tela/componentes';
 import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
 import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
+import { useLerPeca } from '../../estoque/tela/ler-peca';
 import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
 import type { CondicionalResumo } from '../contrato';
 import { hojeNaTela, novoPedido, plural } from './comuns';
@@ -195,6 +197,11 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
         : [...lista, { peca, quantidade: 1 }],
     );
   };
+  const lerPeca = useLerPeca(incluir);
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(leitor);
+    lerPeca(codigo);
+  });
   const total = itens.reduce((s, i) => s + (i.quantidade ?? 0) * i.peca.precoCentavos, 0);
   const pecas = itens.reduce((s, i) => s + (i.quantidade ?? 0), 0);
   const colunas: Coluna<Escolhida>[] = [
@@ -281,7 +288,7 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
         </div>
       )}
       <hr className="rotinas-corte" />
-      <div className="rotinas-campo-em-linha rotinas-combinado">
+      <div className="rotinas-campo-em-linha rotinas-combinado" onKeyDown={semGravarComEnter}>
         <CampoData
           rotulo="Devolver até"
           nome="retornoPrevisto"
@@ -301,14 +308,16 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
           }}
         />
       </div>
-      <CampoTexto
-        rotulo="Observação"
-        nome="observacao"
-        valor={observacao}
-        aoMudar={(novo) => {
-          mudar({ observacao: novo });
-        }}
-      />
+      <div onKeyDown={semGravarComEnter}>
+        <CampoTexto
+          rotulo="Observação"
+          nome="observacao"
+          valor={observacao}
+          aoMudar={(novo) => {
+            mudar({ observacao: novo });
+          }}
+        />
+      </div>
     </Papel>
   );
   return (

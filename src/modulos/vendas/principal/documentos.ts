@@ -248,7 +248,13 @@ export function resumoDoCaixa(ctx: Contexto, caixa: CaixaDetalhe): Linha[] {
     ]),
     ...(caixa.diferencaCentavos === null
       ? []
-      : [{ esquerda: 'Diferença total', direita: valor(caixa.diferencaCentavos), forte: true }]),
+      : caixa.diferencas.length === 0
+        ? [{ texto: 'O caixa bateu.' }]
+        : caixa.diferencas.map((d) => ({
+            esquerda: `Não bateu: ${FORMAS_PAGAMENTO[d.forma].rotulo}`,
+            direita: `${d.centavos < 0 ? 'faltam' : 'sobram'} ${valor(Math.abs(d.centavos))}`,
+            forte: true,
+          }))),
     ...(extras.length > 0 ? (['traco', { texto: 'Retiradas e reforços', estilo: 'centro' }] satisfies Linha[]) : []),
     ...extras.map((l) => ({ esquerda: `${l.criadoEm.slice(11, 16)} ${l.descricao}`, direita: valor(l.valorCentavos) })),
     ...(caixa.observacao ? (['traco', { texto: `Observação: ${caixa.observacao}` }] satisfies Linha[]) : []),

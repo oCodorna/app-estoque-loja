@@ -1,4 +1,6 @@
 import { somarDias } from '../../../compartilhado/datas';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { FORMAS_PAGAMENTO, type FormaPagamento } from '../../../compartilhado/dominio';
 import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import type { Coluna, Filtros, Linha } from '../contrato';
 import {
@@ -161,7 +163,6 @@ export function caixas(ctx: Contexto, _filtros: Filtros, periodo: Periodo): Corp
     retiradas: number;
     esperado: number;
     contado: number | null;
-    diferenca: number | null;
   }>(
     `SELECT c.id, c.aberto_em AS abertoEm, c.fechado_em AS fechadoEm, c.saldo_inicial_centavos AS inicial,
        COALESCE(SUM(CASE WHEN pg.venda_id IS NOT NULL THEN l.valor_centavos END), 0) AS vendas,
@@ -170,19 +171,33 @@ export function caixas(ctx: Contexto, _filtros: Filtros, periodo: Periodo): Corp
        COALESCE(SUM(CASE WHEN pg.conta_pagar_id IS NOT NULL THEN l.valor_centavos END), 0) AS contas,
        COALESCE(SUM(CASE WHEN l.id IS NOT NULL AND pg.id IS NULL THEN l.valor_centavos END), 0) AS retiradas,
        c.saldo_inicial_centavos + COALESCE(SUM(l.valor_centavos), 0) AS esperado,
-       (SELECT SUM(contado_centavos) FROM caixa_conferencias WHERE caixa_id = c.id) AS contado,
-       (SELECT SUM(contado_centavos - esperado_centavos) FROM caixa_conferencias WHERE caixa_id = c.id) AS diferenca
+       (SELECT SUM(contado_centavos) FROM caixa_conferencias WHERE caixa_id = c.id) AS contado
      FROM caixas c LEFT JOIN caixa_lancamentos l ON l.caixa_id = c.id LEFT JOIN pagamentos pg ON pg.id = l.pagamento_id
      WHERE c.aberto_em BETWEEN :de AND :ate GROUP BY c.id ORDER BY c.id DESC`,
     limites(periodo),
   );
-  const campos = ['vendas', 'fiado', 'devolucoes', 'contas', 'retiradas', 'diferenca'] as const;
-  const total = Object.fromEntries(campos.map((c) => [c, somar(lista, (l) => l[c] ?? 0)])) as Record<(typeof campos)[number], number>;
+  // Forma por forma: somando, o que falta no dinheiro e sobra no Pix se anula, e o caixa pareceria ter batido.
+  const naoBateram = ctx.banco.todos<{ caixaId: number; forma: FormaPagamento; centavos: number }>(
+    `SELECT f.caixa_id AS caixaId, f.forma, f.contado_centavos - f.esperado_centavos AS centavos
+     FROM caixa_conferencias f JOIN caixas c ON c.id = f.caixa_id
+     WHERE c.aberto_em BETWEEN :de AND :ate AND f.contado_centavos <> f.esperado_centavos`,
+    limites(periodo),
+  );
+  const ordem = Object.keys(FORMAS_PAGAMENTO);
+  const diferenca = (caixaId: number) =>
+    naoBateram
+      .filter((d) => d.caixaId === caixaId)
+      .sort((a, b) => ordem.indexOf(a.forma) - ordem.indexOf(b.forma))
+      .map((d) => `${FORMAS_PAGAMENTO[d.forma].rotulo}: ${d.centavos < 0 ? 'faltam' : 'sobram'} ${formatarDinheiro(Math.abs(d.centavos))}`)
+      .join('\n') || 'Bateu';
+  const campos = ['vendas', 'fiado', 'devolucoes', 'contas', 'retiradas'] as const;
+  const total = Object.fromEntries(campos.map((c) => [c, somar(lista, (l) => l[c])])) as Record<(typeof campos)[number], number>;
   return {
     resumo: [
       { rotulo: 'Vendas recebidas', valor: total.vendas, tipo: 'dinheiro', significado: 'Dinheiro, Pix e cartão das vendas, menos as canceladas. Venda no fiado não entra aqui.' },
       { rotulo: 'Fiado recebido', valor: total.fiado, tipo: 'dinheiro', significado: 'O que os clientes pagaram de compras antigas no fiado, com juros.' },
-      { rotulo: 'Diferença na contagem', valor: total.diferenca, tipo: 'dinheiro', significado: 'Contado menos esperado nos caixas fechados. Negativo quer dizer que faltou.' },
+      { rotulo: 'Faltou na contagem', valor: somar(naoBateram, (d) => Math.max(0, -d.centavos)), tipo: 'dinheiro', significado: 'O que faltou nos caixas fechados, somando cada forma de pagamento. O que sobrou não é descontado daqui.' },
+      { rotulo: 'Sobrou na contagem', valor: somar(naoBateram, (d) => Math.max(0, d.centavos)), tipo: 'dinheiro', significado: 'O que sobrou nos caixas fechados, somando cada forma de pagamento.' },
     ],
     colunas: [
       { chave: 'id', titulo: 'Caixa nº', tipo: 'inteiro' },
@@ -190,7 +205,7 @@ export function caixas(ctx: Contexto, _filtros: Filtros, periodo: Periodo): Corp
       { chave: 'fechadoEm', titulo: 'Fechamento', tipo: 'momento', significado: 'Vazio quer dizer que o caixa ainda está aberto.' },
       { chave: 'esperado', titulo: 'Esperado', tipo: 'dinheiro', significado: 'Troco inicial mais tudo que entrou, menos tudo que saiu.' },
       { chave: 'contado', titulo: 'Contado', tipo: 'dinheiro', significado: 'O que foi contado no fechamento, somando todas as formas.' },
-      { chave: 'diferenca', titulo: 'Diferença', tipo: 'dinheiro', significado: 'Contado menos esperado. Negativo quer dizer que faltou.' },
+      { chave: 'diferenca', titulo: 'Diferença', tipo: 'texto', significado: 'Cada forma de pagamento em que o contado não foi igual ao esperado.' },
       { chave: 'inicial', titulo: 'Troco inicial', tipo: 'dinheiro', significado: 'Dinheiro que já estava na gaveta ao abrir.' },
       { chave: 'vendas', titulo: 'Vendas', tipo: 'dinheiro', significado: 'Recebido nas vendas, em todas as formas, menos os cancelamentos.' },
       { chave: 'fiado', titulo: 'Fiado recebido', tipo: 'dinheiro', significado: 'Pagamento de compras antigas no fiado.' },
@@ -198,7 +213,7 @@ export function caixas(ctx: Contexto, _filtros: Filtros, periodo: Periodo): Corp
       { chave: 'contas', titulo: 'Contas pagas', tipo: 'dinheiro', significado: 'Contas pagas com o dinheiro do caixa.' },
       { chave: 'retiradas', titulo: 'Retiradas e reforços', tipo: 'dinheiro', significado: 'Sangrias (saem) e suprimentos (entram).' },
     ],
-    linhas: linhas(lista),
+    linhas: linhas(lista.map((c) => ({ ...c, diferenca: c.fechadoEm === null ? null : diferenca(c.id) }))),
     total,
   };
 }

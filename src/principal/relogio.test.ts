@@ -1,10 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { comCaixaAberto, criarPeca, plataformaFalsa } from '../../testes/apoio';
 import { somarDias } from '../compartilhado/datas';
 import { criarAplicacao, type Aplicacao } from './aplicacao';
+import { nomeDaCopia } from './backup/arquivos';
 
 let raiz: string;
 let momento: string;
@@ -62,6 +63,23 @@ describe('data do computador', () => {
     expect(tipo()).toBe('voltou');
     await reabrir('2036-12-23 10:00:00');
     expect(tipo()).toBe('pulou');
+  });
+
+  it('mês adiantado por um dia: copia, mas não apaga cópia nenhuma; usado uns dias com a data nova, volta a limpar', async () => {
+    const pasta = join(raiz, 'copias');
+    mkdirSync(pasta, { recursive: true });
+    for (let i = 1; i <= 30; i++) writeFileSync(join(pasta, nomeDaCopia(`${somarDias('2026-12-23', -i)} 18:00:00`, 'diario')), 'x');
+    const antes = readdirSync(pasta);
+    await reabrir('2027-01-23 10:00:00');
+    expect(tipo()).toBeNull();
+    await app.backup.copiar('diario');
+    expect(readdirSync(pasta)).toEqual(expect.arrayContaining(antes));
+    await reabrir('2027-01-24 10:00:00');
+    await app.backup.copiar('diario');
+    expect(readdirSync(pasta)).toEqual(expect.arrayContaining(antes));
+    await reabrir('2027-01-25 10:00:00');
+    await app.backup.copiar('diario');
+    expect(readdirSync(pasta).length).toBeLessThan(antes.length);
   });
 
   it.each([1, 15, 30, 45])('loja fechada %i dias abre sem perguntar nada', async (dias) => {

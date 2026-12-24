@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useAvisos } from './Avisos';
 
 /** Som curto de erro: quem passa o leitor olha para a peça, não para a tela. */
@@ -24,7 +24,7 @@ export function useFilaDeLeitura(ler: (codigo: string) => Promise<string | null>
   const avisos = useAvisos();
   const fila = useRef(Promise.resolve());
   const atual = useRef(ler);
-  useLayoutEffect(() => {
+  useEffect(() => {
     atual.current = ler;
   });
   return useCallback(

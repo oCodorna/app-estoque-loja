@@ -560,9 +560,30 @@
 .relatorios-tabela .tabela :is(th, td):last-child {
   padding-right: 1.4rem;
 }
+/* Caixas: uma linha para cada forma que não bateu. */
+.relatorios-diferenca-da-forma {
+  display: block;
+}
+@media (min-width: 1181px) {
+  .relatorios-diferenca-da-forma {
+    white-space: nowrap;
+  }
+}
 /* Com muitas colunas, mais junta. */
 .relatorios-tabela .tabela:has(th:nth-child(9)) :is(th, td):not(:first-child, :last-child) {
   padding-inline: 0.4rem;
+}
+/* Com a diferença numa linha só por forma, as doze colunas não cabem em 1366: fica o arranjo da tela estreita. */
+@media (max-width: 1599px) {
+  .relatorios-tabela-caixas .so-na-larga {
+    display: none;
+  }
+  .relatorios-tabela-caixas .so-na-estreita {
+    display: block;
+  }
+  .relatorios-tabela-caixas .tabela:has(th:nth-child(9)) :is(th, td):not(.so-na-larga):not(:has(~ :not(.so-na-larga))) {
+    padding-right: 1.4rem;
+  }
 }
 .relatorios-tabela .tabela td.direita {
   white-space: nowrap;

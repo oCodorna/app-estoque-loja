@@ -72,6 +72,7 @@ export async function criarAplicacao(opcoes: {
     agora,
     registrarErro,
     dataConfiavel: () => relogio.confiavel(),
+    podeLimpar: () => relogio.assentado(),
     aoTrocarDados: () => {
       relogio.considerar(gerente.atual());
     },

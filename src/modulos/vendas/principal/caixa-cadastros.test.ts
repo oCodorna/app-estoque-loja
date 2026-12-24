@@ -8,7 +8,7 @@ import { executarOperacao, montarRegistro } from '../../../principal/registro';
 import { vendas } from '.';
 import { fecharCaixaConferido, listarCaixas, obterCaixa, situacaoDoCaixa } from './caixa';
 import { definirClienteAtivo, listarClientes, obterCliente, salvarCliente } from './clientes';
-import { alturaDoCupom, comprovanteDaVenda, montarHtml } from './documentos';
+import { alturaDoCupom, comprovanteDaVenda, montarHtml, resumoDoCaixa } from './documentos';
 import { cancelarVenda, obterVenda } from './feitas';
 import { definirVendedorAtivo, listarVendedores, salvarVendedor } from './vendedores';
 
@@ -59,6 +59,18 @@ describe('caixa', () => {
     const hoje = comCaixaAberto(ctx, 0);
     expect(() => fecharCaixaConferido(ctx, { caixaId: ontem, contado: { dinheiro: 0 } })).toThrow(/já foi fechado/);
     expect(situacaoDoCaixa(ctx).aberto?.id).toBe(hoje);
+  });
+
+  it('resumo impresso diz cada forma que não bateu, em vez de uma soma que se anula', () => {
+    const caixaId = comCaixaAberto(ctx, 10000);
+    vender('dinheiro');
+    vender('credito');
+    const resumo = () => JSON.stringify(resumoDoCaixa(ctx, obterCaixa(ctx, caixaId))).replace(/\u00a0/g, ' ');
+    expect(resumo()).not.toMatch(/bateu/);
+    fecharCaixaConferido(ctx, { caixaId, contado: { dinheiro: 13000, credito: 7000 }, confirmacoes: ['diferenca_caixa'] });
+    expect(resumo()).toContain('{"esquerda":"Não bateu: Dinheiro","direita":"faltam R$ 20,00","forte":true}');
+    expect(resumo()).toContain('{"esquerda":"Não bateu: Cartão de crédito","direita":"sobram R$ 20,00","forte":true}');
+    expect(resumo()).not.toContain('Diferença total');
   });
 
   it('estorno de cartão de outro dia fecha sem diferença falsa', () => {

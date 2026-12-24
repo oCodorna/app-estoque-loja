@@ -33,7 +33,7 @@ Ou todas de uma vez, pelo Excel:
 Se forem mais de 3.000, o programa divide em partes: imprima uma de cada vez.
 
 ### 4. Lance o caderno de fiado
-1. **Fiado** → **Lançar dívida do caderno**. No primeiro uso, clique em **Cadastrar cliente novo** antes de digitar o nome. Depois, basta procurar o cliente.
+1. **Fiado** → **Lançar dívida do caderno**. Digite o nome do cliente. Se ele ainda não existe, clique em **Cadastrar cliente novo**, logo embaixo.
 2. Ponha quanto falta pagar, as parcelas e o primeiro vencimento. Clique em **Lançar dívida**.
 
 ## Todo dia
@@ -73,7 +73,7 @@ Se a compra foi no fiado, o programa desconta primeiro do que falta pagar.
 Combinou outra data? Escolha a parcela e use **Mudar vencimento**.
 
 ### Condicional (levar para provar em casa)
-1. **Condicional** → **Nova condicional**: escolha o cliente. Se ele é novo, clique em **Cadastrar cliente novo** antes de digitar o nome.
+1. **Condicional** → **Nova condicional**: escolha o cliente. Se ele é novo, digite o nome e clique em **Cadastrar cliente novo**.
 2. Passe o leitor nas peças e clique em **Gravar saída**. Elas saem do estoque da loja.
 3. Clique em **Comprovante em PDF**, escolha onde guardar, imprima e peça para o cliente assinar.
 

@@ -2,6 +2,7 @@ import readXlsxFile from 'read-excel-file/node';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { popular } from '../../../../dev/dados-ficticios';
 import { comCaixaAberto, criarContextoTeste, criarPeca, type ContextoTeste } from '../../../../testes/apoio';
+import { esperadoNoCaixa, fecharCaixa } from '../../../principal/nucleo/caixa';
 import { gravarConfig } from '../../../principal/nucleo/configuracoes';
 import { registrarVenda } from '../../../principal/nucleo/vendas';
 import { executarOperacao, montarRegistro } from '../../../principal/registro';
@@ -65,6 +66,23 @@ describe('exportar', () => {
   });
 });
 
+it('caixa que faltou no dinheiro e sobrou no Pix não aparece como se tivesse batido, nem na planilha nem no PDF', async () => {
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  const caixaId = comCaixaAberto(ctx);
+  for (const forma of ['dinheiro', 'pix'] as const) {
+    registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 1 }], pagamentos: [{ forma, valorCentavos: 5000 }] });
+  }
+  const esperado = esperadoNoCaixa(ctx, caixaId);
+  fecharCaixa(ctx, { contado: { dinheiro: (esperado.dinheiro ?? 0) - 2000, pix: 7000 } });
+  const r = gerarRelatorio(ctx, 'caixas', { periodo: 'hoje' });
+  const frase = 'Dinheiro: faltam R$ 20,00\nPix: sobram R$ 20,00';
+  expect(String(r.linhas[0]?.valores['diferenca']).replace(/\u00a0/g, ' ')).toBe(frase);
+  expect(cartao(r, 'Faltou na contagem')).toBe(2000);
+  expect(cartao(r, 'Sobrou na contagem')).toBe(2000);
+  expect(r.total).not.toHaveProperty('diferenca');
+  expect(html(r, 'Loja').replace(/\u00a0/g, ' ')).toContain(frase);
+});
+
 describe('com a loja fictícia inteira', () => {
   const periodos: Filtros[] = [{ periodo: 'mes' }, { periodo: 'mes_passado' }, { periodo: 'semana' }, { periodo: 'escolher', inicio: '2026-09-01', fim: '2026-12-23' }];
 
@@ -98,7 +116,7 @@ describe('com a loja fictícia inteira', () => {
       for (const { valores: c } of caixas.linhas) {
         const entrou = ['inicial', 'vendas', 'fiado', 'devolucoes', 'contas', 'retiradas'].reduce((s, k) => s + Number(c[k]), 0);
         expect(entrou).toBe(c.esperado);
-        if (c.contado !== null) expect(Number(c.contado) - Number(c.esperado)).toBe(c.diferenca);
+        if (c.contado !== null) expect(c.diferenca === 'Bateu').toBe(c.contado === c.esperado);
       }
     }
   });

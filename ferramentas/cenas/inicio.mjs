@@ -131,4 +131,34 @@ export const cenas = [
       await a.pagina.locator('.relatorios-hoje').waitFor();
     },
   },
+  {
+    // Falta no dinheiro e sobra no crédito, a forma de nome mais comprido. Fecha o caixa da loja inventada: fica depois das outras.
+    nome: 'relatorio-caixas-nao-bateu', repetir: false, endereco: '#/relatorios/caixas',
+    passos: async (a) => {
+      const { aberto } = await a.chamar('vendas.caixa.situacao');
+      const contado = Object.fromEntries(aberto.formas.map((f) => [f.forma, f.esperadoCentavos + ({ dinheiro: -5000, credito: 105000 }[f.forma] ?? 0)]));
+      await a.chamar('vendas.caixa.fechar', { caixaId: aberto.id, contado, observacao: '', confirmacoes: ['diferenca_caixa'] });
+      await a.pagina.reload();
+      await pronto(a);
+      await a.texto('Dinheiro: faltam');
+    },
+  },
+  {
+    // O leitor não vira valor, o campo fica limpo para digitar, e o que não é valor não é gravado.
+    nome: 'valor-invalido', repetir: false, dados: 'vazia', endereco: '#/vendas/caixa',
+    passos: async (a) => {
+      await a.botao('Abrir o caixa').click();
+      const campo = a.dialogo().getByLabel('Dinheiro na gaveta agora (troco)');
+      await campo.focus();
+      await a.pagina.keyboard.type('2000000000015');
+      await a.tecla('Enter');
+      await a.texto('O código lido não entrou no valor');
+      await a.pagina.keyboard.type('100');
+      if ((await campo.inputValue()) !== '100') throw new Error(`depois do leitor o campo ficou "${await campo.inputValue()}"`);
+      await campo.fill('10,,5');
+      await a.dialogo().getByRole('button', { name: 'Abrir o caixa' }).click();
+      await a.texto('Digite um valor como 19,90.');
+      if ((await a.chamar('vendas.caixa.situacao')).aberto) throw new Error('abriu o caixa com um valor que não é valor');
+    },
+  },
 ];

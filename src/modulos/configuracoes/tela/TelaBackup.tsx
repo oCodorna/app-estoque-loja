@@ -281,7 +281,7 @@ export function TelaBackup() {
 
 /** As cópias do lugar escolhido não são dos dados abertos. Só oferece restaurar o que não joga fora coisa mais nova. */
 function PerguntaOutraLoja({
-  copiaAte, dadosAte, podeRestaurar, aoCancelar, aoRestaurar, aoUsar,
+  copiaAte, dadosAte, podeRestaurar, dataDoComputador, aoCancelar, aoRestaurar, aoUsar,
 }: OutraLoja & { aoCancelar: () => void; aoRestaurar: () => void; aoUsar: () => void }) {
   const vazia = dadosAte === null;
   return (
@@ -292,6 +292,11 @@ function PerguntaOutraLoja({
           <br />
           Neste computador: {vazia ? 'ainda não há nada cadastrado.' : <>dados até <strong>{formatarMomento(dadosAte)}</strong>.</>}
         </p>
+        {dataDoComputador && (
+          <AvisoFixo nivel="atencao">
+            O pendrive tem cópias com data depois de hoje. Confira a data do computador: ele está marcando {formatarMomento(dataDoComputador)}.
+          </AvisoFixo>
+        )}
         {vazia && <p>Se você já usava o programa em outro computador, restaure a cópia para continuar de onde parou.</p>}
         {!vazia && (
           <p>

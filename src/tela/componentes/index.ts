@@ -7,6 +7,7 @@ export { CampoBusca } from './CampoBusca';
 export { CampoDinheiro } from './CampoDinheiro';
 export { Dialogo, ProvedorConfirmacao, useConfirmar } from './Dialogo';
 export { EstadoErro, EstadoVazio } from './EstadoVazio';
+export { irAoValorInvalido } from './contexto-formulario';
 export { AcoesDoFormulario, Formulario } from './Formulario';
 export { codigoDesconhecido, codigoRepetido, useFilaDeLeitura } from './leitor';
 export { Icone, type NomeIcone } from './Icone';
