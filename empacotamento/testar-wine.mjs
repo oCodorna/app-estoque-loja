@@ -176,6 +176,15 @@ async function conferirLetras(app) {
   conferir(letras.every(Boolean), 'as duas letras embutidas carregaram e são as usadas na tela');
 }
 
+/** Os tamanhos grandes que vêm prontos, na ordem da loja e na tela. */
+async function conferirTamanhos(app) {
+  const nomes = (await app.chamar('cadastros.tamanhos.listar', {})).map((i) => i.nome);
+  const inicio = nomes.indexOf('G1');
+  conferir(inicio > 0 && nomes.slice(inicio - 1, inicio + 4).join() === 'XG,G1,G2,G3,34', `tamanhos em ordem: ${nomes.join(' ')}`);
+  for (const nome of ['G1', 'G2', 'G3']) await app.verTela('#/cadastros/tamanhos', nome);
+  conferir(true, 'G1, G2 e G3 aparecem na tela Tamanhos');
+}
+
 /** Uma venda na versão antiga, para a atualização ter o que guardar. A 0.1.0 ainda não vendia. */
 async function venderNaAntiga(app) {
   const produtoId = await app.chamar('estoque.produtos.salvar', { nome: 'Vestido de antes', custoCentavos: 3000, precoCentavos: 8990, estoqueMinimo: 0, variacoes: [{ tamanhoId: 1, corId: 1 }] });
@@ -269,7 +278,7 @@ try {
   const pastaUsada = await app.principal.avaliar("prova.app.getPath('userData')");
   conferir(pastaUsada.endsWith(`\\AppData\\Roaming\\${NOME}`), `userData: ${pastaUsada}`);
   await app.chamar('cadastros.itens.salvar', { lista: 'marcas', nome: 'Marca do começo' });
-  if (!novo) await conferirLetras(app);
+  if (!novo) { await conferirLetras(app); await conferirTamanhos(app); }
   await app.verTela('#/cadastros/marcas', 'Marca do começo');
   conferir(true, 'gravou uma marca e ela aparece na tela');
   await ate(() => copias('diario').length === 1, 'cópia do dia');
@@ -295,6 +304,7 @@ try {
     conferir(JSON.stringify(ler(dados, 'loja.db')) === JSON.stringify(antes), 'atualizar por cima não mexeu no banco');
     app = await abrir();
     await conferirLetras(app);
+    await conferirTamanhos(app);
     const depois = ler(dados, 'loja.db');
     const novas = depois.migracoes.filter((n) => !antes.migracoes.includes(n));
     conferir(novas.length > 0 && antes.migracoes.every((n) => depois.migracoes.includes(n)), `a versão ${await app.principal.avaliar('prova.app.getVersion()')} abriu e aplicou as migrações ${novas}`);
