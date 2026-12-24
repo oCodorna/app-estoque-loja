@@ -84,7 +84,7 @@ export function criarServicoRelogio(dep: {
     if (atual.problema === null && ultimoUso !== null) {
       const agora = dep.agora();
       if (pulou(agora, ultimoUso)) {
-        limparDesde = `${somarDias(agora.slice(0, 10), DIAS_ATE_LIMPAR)} 00:00:00`;
+        limparDesde = depoisDoPulo(agora);
       }
       if (agora > ultimoUso) ultimoUso = agora;
       if (gravado === null || lerData(ultimoUso).getTime() - lerData(gravado).getTime() >= INTERVALO_GRAVACAO_MS) gravar();
@@ -115,8 +115,10 @@ export function criarServicoRelogio(dep: {
       conferir();
     },
     confirmar: () => {
-      ultimoUso = dep.agora();
-      limparDesde = null;
+      const agora = dep.agora();
+      // Com pressa de vender, a pessoa pode ter confirmado uma data errada.
+      limparDesde = ultimoUso !== null && pulou(agora, ultimoUso) ? depoisDoPulo(agora) : null;
+      ultimoUso = agora;
       gravar();
       return conferir();
     },
@@ -127,6 +129,7 @@ export function criarServicoRelogio(dep: {
   };
 }
 
+const depoisDoPulo = (agora: string) => `${somarDias(agora.slice(0, 10), DIAS_ATE_LIMPAR)} 00:00:00`;
 const pulou = (agora: string, ultimoUso: string) => lerData(agora).getTime() - lerData(ultimoUso).getTime() > DIAS_DE_PULO * DIA_MS;
 
 /** Data do registro mais novo (pelo número, não pela data) de cada tabela em que o dia a dia da loja grava. */

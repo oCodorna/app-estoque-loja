@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ROTULO_BACKUP, type CopiaDisponivel, type OutraLoja, type SituacaoBackup } from '../../../compartilhado/backup';
+import { ROTULO_BACKUP, type CopiaDisponivel, type LugarDaCopia, type OutraLoja, type SituacaoBackup } from '../../../compartilhado/backup';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { AvisoFixo, Botao, Dialogo, EstadoVazio, Icone, Pagina, Situacao, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta, useEvento } from '../../../tela/ponte';
@@ -100,7 +100,6 @@ export function TelaBackup() {
   };
 
   const backup = situacao.dados?.backup;
-  const locais = backup ? [backup.pastaLocal, ...(backup.pastaReserva ? [backup.pastaReserva] : [])] : [];
   const ilegiveis = copias.dados?.ilegiveis ?? [];
   const dadosAbertos = situacao.dados?.problemaNosDados === null;
   // Os dados não abriram: a pessoa veio aqui para restaurar. Isso vem primeiro e nada fica recolhido.
@@ -151,31 +150,31 @@ export function TelaBackup() {
       </header>
       <Tabela
         rotulo="Pastas das cópias"
-        linhas={[...locais, ...backup.pastasExtras]}
-        chave={(p) => p}
+        linhas={backup.lugares.filter((l) => l.extra || l.pasta === backup.pastaLocal || l.pasta === backup.pastaReserva)}
+        chave={(l) => l.id}
         colunas={[
           {
             titulo: 'Pasta',
-            conteudo: (p) => (
+            conteudo: (l) => (
               <span className="configuracoes-caminho">
-                {p}
-                {locais.includes(p) && <small>Neste computador</small>}
+                {l.pasta}
+                {!l.extra && <small>Neste computador</small>}
               </span>
             ),
           },
-          { titulo: 'Última cópia', conteudo: (p) => <UltimaCopia backup={backup} pasta={p} /> },
+          { titulo: 'Última cópia', conteudo: (l) => <UltimaCopia lugar={l} /> },
           {
             titulo: 'Ações',
             alinhar: 'direita',
-            conteudo: (p) =>
-              !locais.includes(p) && (
+            conteudo: (l) =>
+              l.extra && (
                 <Botao
                   tipo="discreto"
                   disabled={ocupado !== null}
-                  aria-label={`Parar de copiar para ${p}`}
+                  aria-label={`Parar de copiar para ${l.pasta}`}
                   onClick={() =>
                     void fazer('Removendo a pasta…', async () => {
-                      await chamar('configuracoes.backup.removerPasta', { pasta: p });
+                      await chamar('configuracoes.backup.removerPasta', { id: l.id });
                       recarregar();
                     })
                   }
@@ -333,9 +332,8 @@ function ComoEsta({ backup }: { backup: SituacaoBackup }) {
   );
 }
 
-function UltimaCopia({ backup, pasta }: { backup: SituacaoBackup; pasta: string }) {
-  const r = backup.ultimosResultados.find((x) => x.pasta === pasta);
-  if (!r) return <span className="secundario">Ainda não copiou</span>;
+function UltimaCopia({ lugar: r }: { lugar: LugarDaCopia }) {
+  if (r.ok === null) return <span className="secundario">Ainda não copiou</span>;
   return (
     <span className="configuracoes-caminho">
       {r.ok ? <Situacao nivel="certo">Certo</Situacao> : <span className="configuracoes-falhou">Falhou: {r.mensagem}</span>}

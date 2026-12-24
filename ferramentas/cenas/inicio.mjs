@@ -1,6 +1,6 @@
 // Cenas do lote 4: Início, Relatórios, Cadastros e Configurações. Como escrever uma: veja o alto de ferramentas/janela-telas.mjs.
 // As de nome "inicio-..." que mudam os dados ficam no fim: a loja inventada é a mesma para todas as cenas da rodada.
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 // eslint-disable-next-line no-restricted-imports -- isto roda no Node, não no programa
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
@@ -159,6 +159,28 @@ export const cenas = [
       await a.dialogo().getByRole('button', { name: 'Abrir o caixa' }).click();
       await a.texto('Digite um valor como 19,90.');
       if ((await a.chamar('vendas.caixa.situacao')).aberto) throw new Error('abriu o caixa com um valor que não é valor');
+    },
+  },
+  {
+    // Um pendrive que recebeu a cópia e outro que saiu do computador. O aviso dele fica nas telas seguintes: por isso é a última.
+    nome: 'copias-pendrives', escuro: true, repetir: false, endereco: '#/configuracoes/backup',
+    passos: async (a) => {
+      const pasta = mkdtempSync(join(tmpdir(), 'pendrives-'));
+      try {
+        for (const nome of ['PENDRIVE-AZUL', 'PENDRIVE-PRETO']) {
+          mkdirSync(join(pasta, nome));
+          await a.escolherPasta(join(pasta, nome));
+          await a.chamar('configuracoes.backup.adicionarPasta');
+        }
+        rmSync(join(pasta, 'PENDRIVE-PRETO'), { recursive: true });
+        await a.chamar('configuracoes.backup.copiarAgora');
+        await a.pagina.reload();
+        await a.texto('Não achei o lugar escolhido');
+        const linhas = await a.pagina.getByRole('table', { name: 'Pastas das cópias' }).getByRole('row').count();
+        if (linhas !== 4) throw new Error(`a tabela de lugares tem ${linhas - 1} linhas, e deviam ser 3`);
+      } finally {
+        rmSync(pasta, { recursive: true, force: true });
+      }
     },
   },
 ];

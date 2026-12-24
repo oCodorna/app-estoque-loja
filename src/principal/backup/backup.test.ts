@@ -448,7 +448,7 @@ describe('pendrive que muda de letra', () => {
     expect(copias('E')).toEqual([]);
     rmSync(e(), { recursive: true });
     await app.backup.verificarDiaria();
-    expect(app.backup.situacao().mensagem).toMatch(/confira se está conectado.*Adicionar pendrive ou pasta.*Parar de copiar/);
+    expect(app.backup.situacao().mensagem).toMatch(/confira se está conectado.*Adicionar pendrive ou pasta" e escolha-o de novo\./);
     mkdirSync(e());
     await app.backup.adicionarPasta(e());
     expect(app.backup.situacao()).toMatchObject({ nivel: 'ok', pastasExtras: [e()] });
