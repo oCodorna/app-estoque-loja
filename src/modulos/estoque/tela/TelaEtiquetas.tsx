@@ -22,6 +22,7 @@ import {
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
+import { useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { dividirEmPartes } from '../calculos';
@@ -105,6 +106,7 @@ function Etiquetas({
     );
   };
   useLeitorNaQuantidade(useLerPeca(acrescentar));
+  const busca = useLeitorNaTela<HTMLDivElement>();
   useEffect(() => {
     if (modeloId !== null) localStorage.setItem(CHAVE_MODELO, String(modeloId));
   }, [modeloId]);
@@ -206,7 +208,7 @@ function Etiquetas({
         <ComPapel
           topo={
             <>
-              <div className="estoque-procura">
+              <div className="estoque-procura" ref={busca}>
                 <BuscaPeca
                   rotulo="Acrescentar peça"
                   autoFocus={iniciais.length === 0}

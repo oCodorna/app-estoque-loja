@@ -430,6 +430,12 @@ it('leitor na quantidade da entrada e do ajuste, e no custo, soma a peça lida',
   expect(await screen.findByLabelText('Quantidade de Calça Azul M')).toHaveProperty('value', '1');
   expect(quantas).toHaveProperty('value', '1');
   expect(screen.queryByRole('dialog')).toBeNull();
+  screen.getByRole('button', { name: 'Uma a mais: Blusa Azul M' }).focus();
+  await u2.keyboard(`${codigo(calca)}{Enter}`);
+  await waitFor(() => {
+    expect(screen.getByLabelText('Quantidade de Calça Azul M')).toHaveProperty('value', '2');
+  });
+  expect(quantas).toHaveProperty('value', '1');
 });
 
 it('com a loja inteira, a tela desenha aos poucos e o PDF leva todas', async () => {

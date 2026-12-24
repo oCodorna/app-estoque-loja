@@ -32,6 +32,7 @@ import {
   useFilaDeLeitura,
   type ValoresGrade,
 } from '../../../tela/componentes';
+import { useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
@@ -219,6 +220,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
   });
 
   useLeitorNaQuantidade(lerCodigo);
+  const busca = useLeitorNaTela<HTMLDivElement>();
 
   const guardar = async () => {
     if (encerrada.current) return;
@@ -452,7 +454,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
           </div>
 
           <Grupo titulo="Peças que chegaram" nome="itens">
-            <div className="estoque-procura">
+            <div className="estoque-procura" ref={busca}>
               <CampoBusca<Achado>
                 rotulo="Procurar produto"
                 dica="Digite ou passe o leitor"

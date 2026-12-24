@@ -23,6 +23,7 @@ import {
   type Coluna,
 } from '../../../tela/componentes';
 import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
+import { useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { MOTIVOS_SO_SAIDA, type AjusteLinha } from '../contrato';
@@ -209,6 +210,7 @@ function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoL
     );
   };
   useLeitorNaQuantidade(useLerPeca(acrescentar));
+  const busca = useLeitorNaTela<HTMLDivElement>();
   useEffect(() => {
     if (!codigo) return;
     let vale = true;
@@ -256,7 +258,9 @@ function NovoAjuste({ codigo, aoLimpar, aoSalvar }: { codigo: string | null; aoL
       {...(itens.length > 0 || motivo || observacao ? { aoCancelar: aoLimpar, textoCancelar: 'Limpar' } : {})}
     >
       <Grupo titulo="Novo ajuste" nome="itens">
-        <BuscaPeca aoEscolher={acrescentar} rotulo="Procurar a peça" autoFocus />
+        <div ref={busca}>
+          <BuscaPeca aoEscolher={acrescentar} rotulo="Procurar a peça" autoFocus />
+        </div>
         {itens.length > 0 && (
           <table className="tabela estoque-sem-rotulo estoque-lancamento" aria-label="Peças do ajuste">
             <thead>
