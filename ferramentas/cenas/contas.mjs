@@ -99,6 +99,15 @@ const cincoLeituras = async (a) => {
   const depois = (await a.chamar('rotinas.balanco.obter', { id })).pecasContadas;
   if (depois !== antes + 5) throw new Error(`leituras perdidas: ${antes} -> ${depois}`);
 };
+/** Nome comprido, muita peça: a leitura não pode sair do quadro. */
+const nomeComprido = async (a) => {
+  const nome = 'Vestido longo de festa com manga bufante e renda guipir na barra';
+  const { tamanhos, cores } = await a.chamar('comum.grade.listar');
+  if (!(await a.chamar('estoque.produtos.listar', {})).some((p) => p.nome === nome)) await a.chamar('estoque.produtos.salvar', { nome, custoCentavos: 4000, precoCentavos: 9990, estoqueMinimo: 0, variacoes: [{ tamanhoId: tamanhos[3].id, corId: cores[2].id }] });
+  const [peca] = await a.chamar('comum.pecas.buscar', { texto: nome, limite: 1 });
+  await a.chamar('rotinas.balanco.definirQuantidade', { id: await aberto(a), variacaoId: peca.variacaoId, quantidade: 127 });
+  return [peca.codigoBarras];
+};
 const contagem = (id) => `${BALANCO}/${id}`;
 const semBalanco = async (a) => {
   const id = await aberto(a);
@@ -142,6 +151,7 @@ export const cenas = [
   { nome: 'balanco-novo-categoria', endereco: semBalanco, passos: async (a) => { await comecar(a); await a.pagina.getByLabel(/^Uma categoria/).check(); } },
   { nome: 'contagem-comeco', endereco: async (a) => { await semBalanco(a); return contagem(await a.chamar('rotinas.balanco.criar', {})); } },
   { nome: 'contagem', escuro: true, grande: true, endereco: async (a) => { await semBalanco(a); return contagem(await balanco(a)); }, passos: cincoLeituras },
+  { nome: 'contagem-nome-comprido', endereco: async (a) => contagem(await balanco(a)), passos: ler(nomeComprido) },
   { nome: 'contagem-erro', endereco: async (a) => contagem(await balanco(a)), passos: ler(['99999999']) },
   { nome: 'contagem-quantidade', endereco: async (a) => contagem(await balanco(a)), passos: async (a) => { await a.pagina.getByRole('table', { name: 'Já contadas' }).locator('tbody tr').nth(2).click(); await a.dialogo().waitFor(); } },
   { nome: 'conferir-balanco', escuro: true, endereco: async (a) => `${contagem(await balanco(a))}/revisao` },

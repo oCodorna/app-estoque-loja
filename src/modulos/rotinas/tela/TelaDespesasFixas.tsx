@@ -99,15 +99,17 @@ export function TelaDespesasFixas() {
     >
       {fixas.erro && <AvisoFixo nivel="erro">{fixas.erro}</AvisoFixo>}
       {linhas && linhas.length > 0 && (
-        <Numeros
-          itens={[
-            {
-              rotulo: 'Por mês',
-              valor: formatarDinheiro(ativas.reduce((soma, d) => soma + d.valorCentavos, 0)),
-              detalhe: plural(ativas.length, 'despesa', 'despesas'),
-            },
-          ]}
-        />
+        <div className="rotinas-por-mes">
+          <Numeros
+            itens={[
+              {
+                rotulo: 'Por mês',
+                valor: formatarDinheiro(ativas.reduce((soma, d) => soma + d.valorCentavos, 0)),
+                detalhe: plural(ativas.length, 'despesa', 'despesas'),
+              },
+            ]}
+          />
+        </div>
       )}
       <Tabela
         rotulo="Despesas fixas"

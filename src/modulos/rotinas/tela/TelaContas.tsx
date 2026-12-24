@@ -35,6 +35,24 @@ function QuandoVence({ conta: c }: { conta: Conta }) {
   );
 }
 
+/** Fornecedor, "Todo mês" e, na tela estreita, a categoria, que lá perde a coluna. */
+function SegundaLinha({ conta: c }: { conta: Conta }) {
+  const sempre = [c.fornecedorNome, c.fixa ? 'Todo mês' : null].filter(Boolean).join(' · ');
+  const categoria = c.categoriaNome === c.descricao ? null : c.categoriaNome;
+  if (!sempre && !categoria) return null;
+  return (
+    <div className={sempre ? 'secundario' : 'secundario so-na-estreita'}>
+      {sempre}
+      {categoria && (
+        <span className="so-na-estreita">
+          {sempre && ' · '}
+          {categoria}
+        </span>
+      )}
+    </div>
+  );
+}
+
 const COLUNAS: Coluna<Conta>[] = [
   {
     titulo: 'Vencimento',
@@ -48,12 +66,9 @@ const COLUNAS: Coluna<Conta>[] = [
       <>
         <b>
           {c.descricao}
-          {c.totalParcelas > 1 && ` (${c.parcela} de ${c.totalParcelas})`}
+          {c.totalParcelas > 1 && ` (${c.parcela}\u00a0de\u00a0${c.totalParcelas})`}
         </b>
-        {[c.fornecedorNome, c.fixa ? 'Todo mês' : null].some(Boolean) && (
-          <div className="secundario">{[c.fornecedorNome, c.fixa ? 'Todo mês' : null].filter(Boolean).join(' · ')}</div>
-        )}
-        {c.categoriaNome && <div className="secundario so-na-estreita">{c.categoriaNome}</div>}
+        <SegundaLinha conta={c} />
       </>
     ),
   },
@@ -65,7 +80,7 @@ const COLUNAS: Coluna<Conta>[] = [
     conteudo: (c) => (
       <>
         <b className="rotinas-valor">{formatarDinheiro(c.status === 'aberta' ? c.abertoCentavos : c.status === 'paga' ? c.pagoCentavos : c.valorCentavos)}</b>
-        {c.status === 'aberta' && c.pagoCentavos > 0 && <div className="secundario">já pagou {formatarDinheiro(c.pagoCentavos)}</div>}
+        {c.status === 'aberta' && c.pagoCentavos > 0 && <div className="secundario rotinas-valor-detalhe">já pagou {formatarDinheiro(c.pagoCentavos)}</div>}
         {c.pagaEm && <div className="secundario">paga em {formatarDia(c.pagaEm)}</div>}
       </>
     ),

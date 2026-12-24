@@ -69,7 +69,7 @@ function UltimaLeitura({ leitura, cores }: { leitura: Leitura | null; cores: Cor
   return (
     <div className={peca.recontar ? 'rotinas-ultima rotinas-ultima-atencao' : 'rotinas-ultima'}>
       <div className="rotinas-ultima-numero">
-        <Miniatura nome={peca.descricao} corHex={corNaDescricao(peca.descricao, cores)} lado={132} />
+        <Miniatura nome={peca.descricao} corHex={corNaDescricao(peca.descricao, cores)} lado={168} />
         <p>
           <strong>{peca.quantidade}</strong>
           <span>{peca.quantidade === 1 ? 'contada' : 'contadas'}</span>
@@ -219,7 +219,7 @@ export function TelaContagem() {
             carregando={balanco.carregando}
             colunas={colunas(cores)}
             chave={(p) => p.variacaoId}
-            textoBusca={contagens.length > 0 ? (p) => `${p.descricao} ${p.codigoBarras}` : undefined}
+            textoBusca={contagens.length > 8 ? (p) => `${p.descricao} ${p.codigoBarras}` : undefined}
             dicaBusca="Buscar nas já contadas"
             aoAbrir={setDigitando}
             vazio={<EstadoVazio titulo="Nenhuma peça contada ainda.">Peça que está com cliente em condicional não entra na conta.</EstadoVazio>}

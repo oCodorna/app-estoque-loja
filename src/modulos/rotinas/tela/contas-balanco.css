@@ -33,11 +33,21 @@
 .rotinas-visao-alerta b {
   color: var(--erro);
 }
-.rotinas-vence {
-  display: inline-grid;
-  justify-items: start;
-  gap: 0.15rem;
+.rotinas-valor-detalhe {
   white-space: nowrap;
+}
+.rotinas-vence {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  white-space: nowrap;
+}
+@media (max-width: 1180px) {
+  .rotinas-vence {
+    display: inline-grid;
+    justify-items: start;
+    gap: 0.15rem;
+  }
 }
 .rotinas-contas .tabela-filtros .campo {
   grid-auto-flow: column;
@@ -70,9 +80,12 @@
 }
 
 /* Janelas de conta */
+.dialogo .rotinas-secao {
+  gap: 1.2rem;
+}
 .rotinas-conta-campos {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) 10.75rem 9.25rem;
   gap: 0.9rem;
 }
 .rotinas-conta-campos label {
@@ -106,7 +119,6 @@
   padding: 1.4rem 1.6rem;
   background: var(--papel);
   border: 1px solid var(--linha);
-  border-left: 5px solid var(--marca);
   border-radius: var(--raio-grande);
 }
 .rotinas-balanco-aberto > div > p {
@@ -225,12 +237,12 @@
   color: var(--texto-fraco);
 }
 .rotinas-ultima-numero strong {
-  font: 700 9.5rem/0.86 var(--letra-titulo);
+  font: 700 11.5rem/0.86 var(--letra-titulo);
   letter-spacing: -0.045em;
   color: var(--marca);
 }
 .rotinas-ultima-nome {
-  font: 700 2.4rem/1.12 var(--letra-titulo);
+  font: 700 2.75rem/1.12 var(--letra-titulo);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   text-wrap: balance;
@@ -294,6 +306,9 @@
 .rotinas-contagem-lista .tabela :is(th, td) {
   padding-block: 0.5rem;
 }
+.rotinas-contagem-lista .linha-peca b {
+  text-wrap: balance;
+}
 .rotinas-contagem-quantas {
   font: 700 1.35rem var(--letra-titulo);
 }
@@ -319,6 +334,9 @@
     width: 100%;
     display: flex;
     flex-direction: column;
+  }
+  .pagina:has(> .rotinas-contagem) > .pagina-cabecalho {
+    flex-shrink: 0;
   }
   .rotinas-contagem {
     flex: 1;
@@ -361,6 +379,12 @@
   .rotinas-ultima-nome {
     font-size: 1.9rem;
   }
+  .pagina:has(> .rotinas-contagem) h1 {
+    font-size: 1.6rem;
+  }
+  .pagina:has(> .rotinas-contagem) .pagina-acoes .botao {
+    padding-inline: 0.75rem;
+  }
   .rotinas-contagem-palco {
     min-height: 13rem;
   }
@@ -386,6 +410,9 @@
 }
 
 /* Conferir balanço */
+:is(.rotinas-resultado, .rotinas-por-mes) dd + dd {
+  margin-top: 0.3rem;
+}
 .rotinas-recontar {
   display: grid;
   gap: 0.9rem;
