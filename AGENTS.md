@@ -1,7 +1,7 @@
 # App de estoque da loja — guia para quem mexe no código
 
 Programa Electron para o PC de uma loja de roupas: sem internet, sem login, um usuário, português do Brasil.
-O que entra e por quê: `docs/PLANO.md`. O que o dono ainda confirma: `docs/ESCOLHAS.md`. Manual do lojista: `docs/MANUAL.md`. O lojista não é técnico: letra grande, frase simples, nada de termo de programador.
+O que entra e por quê: `docs/PLANO.md`. O que o dono ainda confirma: `docs/ESCOLHAS.md`. Manual do lojista: `docs/MANUAL.md` (negrito = nome que está na tela; `testes/manual.test.tsx` reprova se o nome mudar). O lojista não é técnico: letra grande, frase simples, nada de termo de programador.
 
 ## Estrutura
 ```
@@ -79,6 +79,8 @@ npm run verificar        # tipos + lint + testes + build. Tem que passar antes d
 npm run janela           # abre o programa de verdade (com tela virtual na VPS), percorre o menu, imagens em .cache/telas
 npm run dados:ficticios  # cria .dados-dev/loja.db com uma loja inventada; "npm run dev" e "npm start" usam essa pasta
 node ferramentas/janela-recuperacao.mjs   # dados corrompidos, vazios e ausentes, e data errada, na janela; precisa do build
+node ferramentas/janela-manual.mjs   # segue o docs/MANUAL.md na janela, com a loja vazia; precisa do build
+node ferramentas/janela-telas.mjs manual   # refaz as imagens do manual, em docs/imagens
 node ferramentas/janela-dia.mjs ficticio   # um dia inteiro de loja na janela (ou "vazio"); precisa do build; imagens em .cache/telas-dia-*
 npx vitest run src/modulos/estoque   # só os testes de uma pasta
 ```

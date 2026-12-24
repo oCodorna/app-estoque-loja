@@ -17,6 +17,7 @@
 //     escuro: true,                                 // também no tema escuro
 //     grande: true,                                 // também em 1920x1080
 //     so125: false,                                 // false: não tirar em 125% (o padrão é tirar)
+//     papel: '#conteudo',                          // imagem do manual: só este pedaço, em docs/imagens, sem as outras variantes
 //     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
 // Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t),
 // evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'.
@@ -117,7 +118,8 @@ async function rodar(tipo, lista) {
         writeFileSync(join(saida, `${c.nome}${sufixo}.png`), Buffer.from(png, 'base64'));
       };
       try {
-        await janela(1366, 700);
+        // Do papel: janela menor e foto maior, para a letra sair do tamanho do texto.
+        await (c.papel ? janela(1120, 620) : janela(1366, 700));
         const endereco = typeof c.endereco === 'function' ? await c.endereco(a) : c.endereco;
         // Cada cena começa do zero: sem rascunho, filtro ou diálogo da anterior.
         await pagina.evaluate((h) => { window.paginaVelha = true; localStorage.clear(); sessionStorage.clear(); location.hash = h; location.reload(); }, endereco);
@@ -125,6 +127,14 @@ async function rodar(tipo, lista) {
         await tema('claro');
         await c.passos?.(a);
         await pagina.waitForTimeout(150);
+        if (c.papel) {
+          const { x, y, width, height } = await pagina.locator(c.papel).last().boundingBox();
+          const { data: png } = await protocolo.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height: Math.min(height, 620 - y), scale: 1.6 } });
+          mkdirSync('docs/imagens', { recursive: true });
+          writeFileSync(`docs/imagens/${c.nome}.png`, Buffer.from(png, 'base64'));
+          console.log(`docs/imagens/${c.nome}.png`);
+          continue;
+        }
         if (quer('700')) await foto('');
         if (c.escuro && quer('escuro')) {
           await tema('escuro');
