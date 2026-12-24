@@ -546,8 +546,8 @@ function DialogoMotivo({
   const [motivo, setMotivo] = useState('');
   return (
     <Dialogo titulo={titulo} aoFechar={aoFechar} icone={{ nome: 'alerta', nivel: 'erro' }}>
-      <div className="rotinas-sem-volta">
-        <Formulario aoCancelar={aoFechar} textoSalvar={botao} aoSalvar={() => aoConfirmar(motivo)}>
+      <div>
+        <Formulario aoCancelar={aoFechar} textoCancelar="Voltar" textoSalvar={botao} aoSalvar={() => aoConfirmar(motivo)}>
           <p className="rotinas-pergunta-forte">{formatarDinheiro(valorCentavos)}</p>
           <p>{explicacao}</p>
           <CampoTexto rotulo="Motivo" nome="motivo" ajuda={exemplo} valor={motivo} aoMudar={setMotivo} autoFocus />

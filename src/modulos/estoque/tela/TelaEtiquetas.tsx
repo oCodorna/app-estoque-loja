@@ -509,7 +509,8 @@ function Exemplo({
         {mostrarLoja && <span>{loja.dados?.['loja.nome']}</span>}
         <b>{peca.produtoNome}</b>
         <span>
-          {[peca.corNome, peca.tamanhoNome].filter((n) => n !== 'Única' && n !== 'Único').join(' · ')} {mostrarPreco && <b>{formatarDinheiro(peca.precoCentavos)}</b>}
+          {[peca.corNome, peca.tamanhoNome].filter((n) => n !== 'Única' && n !== 'Único').join(' · ')}
+          {mostrarPreco && <b>{formatarDinheiro(peca.precoCentavos)}</b>}
         </span>
         <svg viewBox={`0 0 ${somaAte(LARGURAS.length)} 10`} preserveAspectRatio="none">
           <path d={RISCOS} />

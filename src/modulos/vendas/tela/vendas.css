@@ -29,10 +29,20 @@
 .pagina:has(.vendas-imprimir) > .pagina-cabecalho {
   flex-shrink: 0;
 }
+/* Título curto ("Venda nº 320") e cinco botões: cabem numa linha. */
+.pagina:has(.vendas-imprimir) > .pagina-cabecalho > :first-child {
+  flex-basis: 10rem;
+}
+.pagina-acoes:has(.vendas-imprimir):has(> :nth-child(5)) .botao {
+  padding-inline: 0.75rem;
+}
+.pagina-acoes:has(.vendas-imprimir):has(> :nth-child(5)) .botao svg {
+  display: none;
+}
 .vendas-seta-volta {
   transform: rotate(180deg);
 }
-/* Cancelar o que já foi feito: à parte, sem o peso do vermelho cheio. */
+/* Desativar o cliente: à parte, sem o peso do vermelho cheio. */
 .vendas-cancelar {
   justify-self: start;
   margin-left: -0.6rem;
@@ -47,9 +57,6 @@
   display: grid;
   gap: 0.1rem;
   justify-items: start;
-}
-.vendas-cliente > .botao {
-  margin-left: -0.6rem;
 }
 .vendas-cliente .campo-busca {
   width: 100%;
@@ -100,6 +107,18 @@
 }
 
 /* Peças da venda */
+/* O cabeçalho fica no lugar quando a lista de peças rola. */
+.vendas-itens thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--linha);
+}
+/* Ao chegar numa peça pelo teclado, ela não para embaixo do cabeçalho. */
+.vendas-item,
+.vendas-item :is(button, input) {
+  scroll-margin-top: 3rem;
+}
 .vendas-itens td {
   vertical-align: middle;
   transition: background-color var(--calmo);
@@ -500,6 +519,21 @@
 .tabela tr:has(.vendas-cancelada) {
   color: var(--texto-fraco);
 }
+.vendas-filtros > .botao {
+  align-self: flex-end;
+}
+.vendas-filtros > .botao[aria-expanded='true'] {
+  background: var(--marca-clara);
+}
+.vendas-mais-filtros {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+.vendas-mais-filtros .campo {
+  flex: 0 1 14rem;
+}
 .vendas-estreita {
   max-width: 52rem;
 }
@@ -653,15 +687,6 @@
   background: transparent;
   border-color: var(--linha-forte);
 }
-.vendas-perigo .botao-principal {
-  background: var(--erro);
-  border-color: var(--erro);
-  color: var(--sobre-erro);
-}
-.vendas-perigo .botao-principal:hover {
-  background: var(--erro-escuro);
-  border-color: var(--erro-escuro);
-}
 .vendas-o-que-volta {
   display: grid;
   gap: 0.35rem;
@@ -780,8 +805,11 @@
       padding-block: 0.6rem 0.4rem;
       gap: 0.3rem;
     }
-    & .vendas-cliente > .botao {
+    & .campo-busca > .campo-busca-novo {
       margin-block: -0.15rem;
+    }
+    & .campo-busca-novo-lugar {
+      height: 2.2rem;
     }
     & .papel-pe {
       gap: 0.35rem;

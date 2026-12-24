@@ -29,6 +29,10 @@ import { datasDoPeriodo, periodo, useGuardado } from './guardado';
 const diferenca = (centavos: number) =>
   centavos === 0 ? 'Bateu' : `${centavos < 0 ? 'Faltam' : 'Sobram'} ${formatarDinheiro(Math.abs(centavos))}`;
 
+/** Depois de fechado, só a forma que não bateu chama a atenção. */
+const DiferencaFechada = ({ centavos }: { centavos: number }) =>
+  centavos === 0 ? <span className="secundario">Bateu</span> : <SituacaoDaDiferenca centavos={centavos} />;
+
 const SituacaoDaDiferenca = ({ centavos }: { centavos: number }) => (
   <Situacao nivel={centavos === 0 ? 'certo' : centavos < 0 ? 'erro' : 'atencao'}>{diferenca(centavos)}</Situacao>
 );
@@ -202,7 +206,7 @@ function Conferencia({ caixa }: { caixa: CaixaDetalhe }) {
               {
                 titulo: 'Diferença',
                 alinhar: 'direita' as const,
-                conteudo: (f: FormaDoCaixa) => <SituacaoDaDiferenca centavos={(f.contadoCentavos ?? 0) - f.esperadoCentavos} />,
+                conteudo: (f: FormaDoCaixa) => <DiferencaFechada centavos={(f.contadoCentavos ?? 0) - f.esperadoCentavos} />,
               },
             ]
           : []),
@@ -380,7 +384,7 @@ export function TelaCaixasAnteriores() {
             titulo: 'Diferença',
             alinhar: 'direita',
             ordenarPor: (c) => c.diferencaCentavos ?? 0,
-            conteudo: (c) => (c.diferencaCentavos === null ? '—' : <SituacaoDaDiferenca centavos={c.diferencaCentavos} />),
+            conteudo: (c) => (c.diferencaCentavos === null ? '—' : <DiferencaFechada centavos={c.diferencaCentavos} />),
           },
         ]}
       />

@@ -50,6 +50,10 @@ const COLUNAS: Coluna<EntradaLinha>[] = [
   },
 ];
 
+/** "3 P" e "5 do 38": dois números juntos ("5 38") se leem errado. Não quebra no meio da linha. */
+const quantasDoTamanho = (i: { quantidade: number; tamanhoNome: string }) =>
+  `${i.quantidade}${/^\d/.test(i.tamanhoNome) ? '\u00a0do' : ''}\u00a0${i.tamanhoNome}`;
+
 export function TelaEntradas() {
   const navegar = useNavigate();
   const entradas = useConsulta('estoque.entradas.listar');
@@ -208,7 +212,7 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
                     <>
                       {[...g.cores].map(([cor, itens]) => (
                         <span key={cor} className="estoque-chegou">
-                          {cor}: {itens.map((i) => `${i.quantidade} ${i.tamanhoNome}`).join(', ')}
+                          {cor}: {itens.map(quantasDoTamanho).join(', ')}
                         </span>
                       ))}
                       <span className="so-na-estreita">
@@ -241,6 +245,7 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
         <DialogoMotivo
           titulo={`Cancelar a entrada nº ${e.id}?`}
           acao="Cancelar entrada"
+          semVolta
           explicacao={`${pecas(total)} ${total === 1 ? 'sai' : 'saem'} do estoque${
             e.contas.length > 0 ? ' e as contas a pagar desta compra são canceladas' : ''
           }. Não dá para desfazer: se precisar, lance a entrada de novo.`}
