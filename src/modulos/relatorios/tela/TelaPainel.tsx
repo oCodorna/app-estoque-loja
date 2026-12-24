@@ -59,6 +59,9 @@ function PrimeirosPassos({ passos }: { passos: PassoInicial[] }) {
   return (
     <section className="cartao">
       <h2>Siga estes passos, na ordem</h2>
+      <p>
+        Já usava em outro computador? <Link to="/configuracoes/backup">Restaure a cópia</Link> antes de começar.
+      </p>
       <ol className="relatorios-passos">
         {passos.map((s, i) => (
           <li key={s.destino} className={s.feito ? 'relatorios-passo-feito' : i === proximo ? 'relatorios-passo-atual' : ''}>

@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import { configure, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { criarPeca, plataformaFalsa } from './apoio';
+import { criarAplicacao, type Aplicacao } from '../src/principal/aplicacao';
+import { App } from '../src/tela/App';
+
+vi.setConfig({ testTimeout: 40_000 });
+configure({ asyncUtilTimeout: 10_000 }); // a VPS é lenta quando cheia
+let raiz: string;
+let app: Aplicacao;
+let momento: string;
+const abrir = () =>
+  criarAplicacao({
+    pastaDados: join(raiz, 'dados'), pastaBackup: join(raiz, 'copias'), versao: '0', agora: () => momento,
+    plataforma: plataformaFalsa({ escolherPasta: async () => join(raiz, 'pendrive') }),
+  });
+
+beforeEach(async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  raiz = mkdtempSync(join(tmpdir(), 'copias-teste-'));
+  momento = '2026-12-23 10:00:00';
+  app = await abrir();
+  window.loja = { chamar: (nome, entrada) => app.executar(nome, entrada), ouvir: () => () => true };
+  window.location.hash = '#/configuracoes/backup';
+});
+afterEach(() => {
+  app.gerente.fechar();
+  rmSync(raiz, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
+const clicar = async (nome: string) => userEvent.click(await screen.findByRole('button', { name: nome }));
+
+it('mostra o arquivo que não deu para ler, junto das cópias boas', async () => {
+  await app.backup.copiar('manual');
+  symlinkSync(join(raiz, 'nao-existe'), join(raiz, 'copias', 'estoque-2026-12-20_180000-diario.db'));
+  render(<App />);
+  expect(await screen.findByText(/Não deu para ler este arquivo.*estoque-2026-12-20/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Restaurar cópia de 23\/12\/2026/ })).toBeTruthy();
+});
+
+it('a lista inteira falhou: a tela diz o erro', async () => {
+  window.loja = {
+    ouvir: () => () => true,
+    chamar: async (nome, entrada) =>
+      nome === 'configuracoes.backup.listar'
+        ? { ok: false, erro: { codigo: 'disco', mensagem: 'O pendrive falhou.' } }
+        : app.executar(nome, entrada),
+  };
+  render(<App />);
+  expect(await screen.findByText(/Não deu para ler a lista de cópias\. O pendrive falhou\./)).toBeTruthy();
+});
+
+it('computador novo: escolher o pendrive com cópias oferece restaurar; recusar duas vezes não grava nada nele', async () => {
+  mkdirSync(join(raiz, 'pendrive'));
+  criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+  await app.backup.adicionarPasta(join(raiz, 'pendrive'));
+  app.gerente.fechar();
+  for (const p of ['dados', 'copias']) rmSync(join(raiz, p), { recursive: true });
+  momento = '2026-12-23 12:00:00';
+  app = await abrir();
+  const antes = readdirSync(join(raiz, 'pendrive'));
+
+  render(<App />);
+  await clicar('Adicionar pendrive ou pasta');
+  await clicar('Não restaurar');
+  await clicar('Voltar');
+  await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  expect(readdirSync(join(raiz, 'pendrive'))).toEqual(antes);
+  expect(app.backup.situacao().pastasExtras).toEqual([]);
+
+  await clicar('Adicionar pendrive ou pasta');
+  await clicar('Restaurar esta cópia');
+  await waitFor(() => { expect(app.backup.situacao().pastasExtras).toEqual([join(raiz, 'pendrive')]); }, { timeout: 10_000 });
+  expect(app.ctx.banco.valor('SELECT nome FROM produtos')).toBe('Saia');
+});

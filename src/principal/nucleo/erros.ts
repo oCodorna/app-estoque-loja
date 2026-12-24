@@ -14,13 +14,17 @@ export class ErroNegocio extends Error {
   }
 }
 
+const SEM_PERMISSAO =
+  'O Windows não deixou gravar nessa pasta. Escolha outra pasta, ou libere o programa no "Acesso controlado a pastas" do Windows.';
 const ERRO_DISCO: Record<string, string> = {
   ENOSPC: 'Não há espaço livre no disco. Apague arquivos que não usa e tente de novo.',
-  EACCES: 'O Windows não deixou gravar nessa pasta. Escolha outra pasta.',
-  EPERM: 'O Windows não deixou gravar nessa pasta. Escolha outra pasta.',
+  EACCES: SEM_PERMISSAO,
+  EPERM: SEM_PERMISSAO,
   EROFS: 'Essa pasta é somente leitura. Escolha outra pasta.',
   ENOENT: 'Pasta ou arquivo não encontrado. Se for um pendrive, confira se está conectado.',
   EIO: 'Falha ao ler ou gravar no disco. Se for um pendrive, tire e coloque de novo.',
+  // Leitor de cartão vazio ou pendrive com defeito: o Node não tem nome para o erro do Windows.
+  UNKNOWN: 'O Windows não conseguiu usar esse lugar. Se for um pendrive, tire, coloque de novo e tente outra vez.',
   EBUSY: 'O arquivo está sendo usado por outro programa. Feche o outro programa e tente de novo.',
 };
 
