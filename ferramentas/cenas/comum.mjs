@@ -9,6 +9,7 @@ export const cenas = [
   gaveta('Cadastros'),
   gaveta('Rotinas'),
   { nome: 'menu-na-gaveta', escuro: true, endereco: '#/cadastros/cores' },
+  { nome: 'menu-ultimo', escuro: true, endereco: '#/configuracoes/backup' },
   {
     nome: 'aviso', endereco: '#/configuracoes/loja',
     passos: async (a) => {

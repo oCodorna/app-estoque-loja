@@ -107,6 +107,16 @@ export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; lo
     setAberto(null);
   };
 
+  // O lugar onde a pessoa está fica à vista, mesmo quando é o último da lista e a janela é baixa.
+  useEffect(() => {
+    const daqui = lista.current?.querySelector<HTMLElement>('[aria-current]');
+    if (!daqui || !lista.current) return;
+    const falta = daqui.getBoundingClientRect().bottom + 8 - lista.current.getBoundingClientRect().bottom;
+    const sobra = daqui.getBoundingClientRect().top - lista.current.getBoundingClientRect().top;
+    // jsdom não tem scrollBy.
+    if (falta > 0 || sobra < 0) lista.current.scrollBy?.(0, falta > 0 ? falta : sobra);
+  }, [pathname, lista]);
+
   useEffect(() => {
     if (!aberto) return;
     const fora = (e: PointerEvent) => {

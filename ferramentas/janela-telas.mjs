@@ -114,8 +114,8 @@ async function rodar(tipo, lista) {
         await janela(1366, 700);
         const endereco = typeof c.endereco === 'function' ? await c.endereco(a) : c.endereco;
         // Cada cena começa do zero: sem rascunho, filtro ou diálogo da anterior.
-        await pagina.evaluate((h) => { localStorage.clear(); sessionStorage.clear(); location.hash = h; location.reload(); }, endereco);
-        await pagina.waitForFunction(() => document.querySelector('h1') && !document.querySelector('.carregando, .tela-cheia'));
+        await pagina.evaluate((h) => { window.paginaVelha = true; localStorage.clear(); sessionStorage.clear(); location.hash = h; location.reload(); }, endereco);
+        await pagina.waitForFunction(() => !window.paginaVelha && document.querySelector('h1') && !document.querySelector('.carregando, .tela-cheia'));
         await tema('claro');
         await c.passos?.(a);
         await pagina.waitForTimeout(150);
