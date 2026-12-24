@@ -463,7 +463,7 @@ function CancelarConta({ conta, aoVoltar, aoGravar }: PropsModo) {
         A conta de {formatarDinheiro(conta.valorCentavos)} sai da lista do que falta pagar. Não dá para desfazer; se precisar,
         lance outra.
       </p>
-      <CampoTexto rotulo="Motivo" nome="motivo" ajuda="Ex.: lançada duas vezes" valor={motivo} aoMudar={setMotivo} />
+      <CampoTexto rotulo="Motivo" nome="motivo" ajuda="Ex.: lançada duas vezes" valor={motivo} aoMudar={setMotivo} autoFocus />
     </Formulario>
   );
 }

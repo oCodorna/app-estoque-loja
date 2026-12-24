@@ -20,6 +20,7 @@
 //     so125: false,                                 // false: não tirar em 125% (o padrão é tirar)
 //     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
 // Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t),
+// arquivo(caminho): o que as janelas de salvar e abrir do sistema devolvem;
 // evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -102,6 +103,11 @@ async function rodar(tipo, lista) {
       tecla: (t) => pagina.keyboard.press(t),
       evento: (nome, dados) =>
         programa.evaluate(({ BrowserWindow }, x) => { BrowserWindow.getAllWindows()[0].webContents.send(...x); }, [CANAL_EVENTO, nome, dados]),
+      arquivo: (caminho) =>
+        programa.evaluate(({ dialog }, c) => {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath: c });
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [c] });
+        }, caminho),
       texto: (t) => pagina.getByText(t).first().waitFor(),
     };
     for (const c of lista) {

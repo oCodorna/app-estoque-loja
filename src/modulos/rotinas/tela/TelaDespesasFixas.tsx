@@ -69,9 +69,20 @@ export function TelaDespesasFixas() {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (d) => (
-        <Botao tipo="discreto" disabled={acao.ocupado} aria-label={`${d.ativa ? 'Parar' : 'Voltar a lançar'} ${d.descricao}`} onClick={() => void mudarAtiva(d)}>
-          {d.ativa ? 'Parar' : 'Voltar a lançar'}
-        </Botao>
+        <span className="rotinas-duas-acoes">
+          <Botao
+            tipo="discreto"
+            aria-label={`Editar ${d.descricao}`}
+            onClick={() => {
+              setEditando(d);
+            }}
+          >
+            Editar
+          </Botao>
+          <Botao tipo="discreto" disabled={acao.ocupado} aria-label={`${d.ativa ? 'Parar' : 'Voltar a lançar'} ${d.descricao}`} onClick={() => void mudarAtiva(d)}>
+            {d.ativa ? 'Parar' : 'Voltar a lançar'}
+          </Botao>
+        </span>
       ),
     },
   ];

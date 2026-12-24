@@ -33,6 +33,12 @@
 .pagina:has(.vendas-imprimir) > .pagina-cabecalho > :first-child {
   flex-basis: 10rem;
 }
+.pagina-acoes:has(.vendas-imprimir):has(> :nth-child(5)) .botao {
+  padding-inline: 0.75rem;
+}
+.pagina-acoes:has(.vendas-imprimir):has(> :nth-child(5)) .botao svg {
+  display: none;
+}
 .vendas-seta-volta {
   transform: rotate(180deg);
 }
@@ -104,6 +110,18 @@
 }
 
 /* Peças da venda */
+/* O cabeçalho fica no lugar quando a lista de peças rola. */
+.vendas-itens thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 1px 0 var(--linha);
+}
+/* Ao chegar numa peça pelo teclado, ela não para embaixo do cabeçalho. */
+.vendas-item,
+.vendas-item :is(button, input) {
+  scroll-margin-top: 3rem;
+}
 .vendas-itens td {
   vertical-align: middle;
   transition: background-color var(--calmo);
