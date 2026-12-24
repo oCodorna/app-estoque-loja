@@ -310,7 +310,7 @@ try {
     if (vendia) {
       conferir(['vendas', 'saldos', 'pagamentos'].every((t) => antes[t].length > 0 && antes[t].length === depois[t].length
         && antes[t].every((linha, i) => Object.entries(linha).every(([c, v]) => depois[t][i][c] === v))), 'a venda, o pagamento e o saldo de antes estão iguais na versão nova');
-      await app.verTela('#/estoque', 'Vestido de antes');
+      await app.verTela('#/estoque/produtos', 'Vestido de antes');
     }
     await usarTudo(app, vendia);
     await app.fechar();
