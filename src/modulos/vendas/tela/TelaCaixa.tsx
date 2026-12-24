@@ -290,7 +290,7 @@ function DialogoLancar({
             {formatarDinheiro(fica)}
           </strong>
         </p>
-        <CampoTexto rotulo="Motivo" nome="descricao" valor={descricao} aoMudar={setDescricao} ajuda={textos.exemplo} />
+        <CampoTexto rotulo="Motivo" nome="descricao" valor={descricao} aoMudar={(v) => { leitura.limpar(); setDescricao(v); }} ajuda={textos.exemplo} />
       </Formulario>
     </Dialogo>
   );
@@ -360,7 +360,7 @@ function DialogoFechar({ caixa, aoFechar, aoConcluir }: { caixa: CaixaDetalhe; a
           );
         })}
         {leitura.aviso}
-        <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} ajuda="Se houve diferença, escreva o que pode ter sido." />
+        <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={(v) => { leitura.limpar(); setObservacao(v); }} ajuda="Se houve diferença, escreva o que pode ter sido." />
       </Formulario>
       </div>
     </Dialogo>

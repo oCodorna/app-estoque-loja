@@ -24,7 +24,8 @@ import {
   type ValoresGrade,
 } from '../../../tela/componentes';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
-import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
+import { escreverNoCampo } from '../../../tela/leitor';
+import { campoDeNumero, useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import type { Peca } from '../../comum/contrato';
 import type { Desconto } from '../calculo';
 import { PREFIXO_CONFIRMAR, type Confirmacao, type FormatoPapel, type SituacaoVenda } from '../contrato';
@@ -385,7 +386,8 @@ export function BuscaBalcao({
   ajuda,
   aoLerCodigo,
 }: {
-  aoEscolherPeca: (peca: Peca) => void;
+  /** `pelosNumeros`: a lista abriu com o código lido, porque o Enter do leitor demorou. */
+  aoEscolherPeca: (peca: Peca, pelosNumeros?: boolean) => void;
   aoEscolherModelo: (produtoId: number) => void;
   autoFocus?: boolean;
   rotulo?: string;
@@ -394,13 +396,17 @@ export function BuscaBalcao({
   aoLerCodigo?: (codigo: string) => void;
 }) {
   const lerCodigo = useLeitor(aoEscolherPeca, aoEscolherModelo);
+  const procurado = useRef('');
   return (
     <CampoBusca<Opcao>
       rotulo={rotulo}
       ajuda={ajuda}
       dica="Passe o leitor ou digite o nome"
       autoFocus={autoFocus}
-      buscar={async (texto) => agruparPorModelo(await chamar('comum.pecas.buscar', { texto, limite: 200 }))}
+      buscar={async (texto) => {
+        procurado.current = texto.trim();
+        return agruparPorModelo(await chamar('comum.pecas.buscar', { texto, limite: 200 }));
+      }}
       chave={(o) => ('peca' in o ? o.peca.variacaoId : `modelo-${o.modelo.produtoId}`)}
       mostrar={(o) =>
         'peca' in o ? (
@@ -420,7 +426,7 @@ export function BuscaBalcao({
         )
       }
       aoEscolher={(o) => {
-        if ('peca' in o) aoEscolherPeca(o.peca);
+        if ('peca' in o) aoEscolherPeca(o.peca, /^\d{6,}$/.test(procurado.current));
         else aoEscolherModelo(o.modelo.produtoId);
       }}
       aoLerCodigo={aoLerCodigo ?? lerCodigo}
@@ -549,20 +555,60 @@ export function DialogoGrade({
   );
 }
 
-/** Numa janela com valor em dinheiro: o código lido por engano não vira valor nem grava, e a janela diz por quê. */
+/** Num texto, a pessoa também escreve números: só é leitura com oito ou mais seguidos, mais depressa do que se digita. */
+const LEITURA_NO_TEXTO = { digitos: 8, intervaloMs: 100 };
+
+/** Numa janela do caixa: o código lido por engano não vira valor nem texto e não grava, e a janela diz por quê. */
 export function useCodigoNoValor(): { aviso: ReactNode; limpar: () => void } {
-  const [leu, setLeu] = useState(false);
+  const [leu, setLeu] = useState<'valor' | 'texto' | null>(null);
   useLeitorNaQuantidade(() => {
-    setLeu(true);
+    setLeu('valor');
   }, 'janela');
+  useEffect(() => {
+    let campo: HTMLInputElement | null = null;
+    let antes = '';
+    let digitos = 0;
+    let ultimo = -Infinity;
+    const ouvir = (e: KeyboardEvent) => {
+      if (e.key === 'Shift') return;
+      const alvo = e.target;
+      if (!(alvo instanceof HTMLInputElement) || campoDeNumero(e.target) || !alvo.closest('dialog')) {
+        campo = null;
+        return;
+      }
+      const seguido = campo === alvo && e.timeStamp - ultimo <= LEITURA_NO_TEXTO.intervaloMs;
+      ultimo = e.timeStamp;
+      if (/^\d$/.test(e.key)) {
+        if (!seguido) {
+          campo = alvo;
+          antes = alvo.value;
+          digitos = 0;
+        }
+        digitos += 1;
+        return;
+      }
+      if (seguido && (e.key === 'Enter' || e.key === 'Tab') && digitos >= LEITURA_NO_TEXTO.digitos) {
+        e.preventDefault();
+        e.stopPropagation();
+        escreverNoCampo(alvo, antes);
+        setLeu('texto');
+      }
+      campo = null;
+    };
+    // Na captura: chega antes do Enter que grava o formulário.
+    window.addEventListener('keydown', ouvir, true);
+    return () => {
+      window.removeEventListener('keydown', ouvir, true);
+    };
+  }, []);
   return {
     aviso: leu && (
       <p role="alert" className="campo-erro">
-        O código lido não entrou no valor. Digite o valor em dinheiro.
+        {leu === 'valor' ? 'O código lido não entrou no valor. Digite o valor em dinheiro.' : 'O código lido não entrou no texto. Nada foi gravado.'}
       </p>
     ),
     limpar: () => {
-      setLeu(false);
+      setLeu(null);
     },
   };
 }

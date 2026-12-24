@@ -64,7 +64,7 @@ const abrir = (caminho: string) =>
     </ProvedorAvisos>,
   );
 const codigo = (variacaoId: number) => ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [variacaoId]);
-const contar = (tabela: 'vendas' | 'devolucoes') => ctx.banco.valor<number>(`SELECT COUNT(*) FROM ${tabela}`);
+const contar = (tabela: 'vendas' | 'devolucoes' | 'caixa_lancamentos') => ctx.banco.valor<number>(`SELECT COUNT(*) FROM ${tabela}`);
 const busca = () => screen.getByRole('combobox', { name: 'Peça (F2)' });
 
 describe('tela Vender', () => {
@@ -421,36 +421,56 @@ it('caixa com diferenças que se anulam não aparece como "bateu", nem na ficha 
   expect(screen.queryByText('Bateu')).toBeNull();
 });
 
-it('trocar: leitura fora de "Peça nova" de peça desta venda conta no que voltou; no campo, é peça nova', async () => {
+it('trocar: código de peça desta venda conta no que voltou, onde quer que o cursor esteja; os outros são peça nova', async () => {
   comCaixaAberto(ctx);
   const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
-  const { vendaId } = registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 3 }], pagamentos: [{ forma: 'pix', valorCentavos: 15000 }] });
+  const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 7000, saldo: 5 });
+  const calca = criarPeca(ctx, { nome: 'Calça', preco: 9000, saldo: 5 });
+  const { vendaId } = registrarVenda(ctx, {
+    itens: [{ variacaoId: saia, quantidade: 1 }, { variacaoId: blusa, quantidade: 2 }],
+    pagamentos: [{ forma: 'pix', valorCentavos: 19000 }],
+  });
   abrir(`/vendas/trocas/${vendaId}`);
-  const quantas = await screen.findByLabelText('Quantas "Saia Azul M" voltaram');
-  const nova = () => screen.queryByRole('button', { name: 'Tirar Saia Azul M' });
+  const saias = await screen.findByLabelText('Quantas "Saia Azul M" voltaram');
+  const blusas = screen.getByLabelText('Quantas "Blusa Azul M" voltaram');
+  const campo = screen.getByRole('combobox', { name: 'Peça nova' });
+  const novas = () => screen.queryAllByRole('button', { name: /^Tirar / }).map((b) => b.getAttribute('aria-label'));
+  // Sem mouse: volta, nova, volta. O cursor não sai do campo de leitura.
   screen.getByRole('button', { name: 'Concluir devolução' }).focus();
-  // Duas leituras seguidas, do botão e já com o cursor na quantidade.
-  await teclado.keyboard(`${codigo(saia)}{Enter}`);
+  for (const peca of [saia, calca, blusa]) await teclado.keyboard(`${codigo(peca)}{Enter}`);
   await waitFor(() => {
-    expect(quantas).toHaveProperty('value', '1');
+    expect(blusas).toHaveProperty('value', '1');
   });
-  expect(document.activeElement).toBe(quantas);
-  await teclado.keyboard(`${codigo(saia)}{Enter}`);
-  await waitFor(() => {
-    expect(quantas).toHaveProperty('value', '2');
-  });
-  expect(nova()).toBeNull();
-  await teclado.type(screen.getByRole('combobox', { name: 'Peça nova' }), `${codigo(saia)}{Enter}`);
-  await waitFor(() => {
-    expect(nova()).toBeTruthy();
-  });
-  expect(quantas).toHaveProperty('value', '2');
-  // Já voltaram todas: avisa, sem virar peça nova.
-  await teclado.type(quantas, `3`);
-  screen.getByRole('button', { name: /Concluir|Receber/ }).focus();
-  await teclado.keyboard(`${codigo(saia)}{Enter}`);
+  expect(saias).toHaveProperty('value', '1');
+  expect(novas()).toEqual(['Tirar Calça Azul M']);
+  expect(document.activeElement).toBe(campo);
+  // Repetida sem querer: só avisa, e a seguinte continua contando.
+  await teclado.click(campo);
+  await teclado.keyboard(`${codigo(saia)}{Enter}${codigo(blusa)}{Enter}`);
   await screen.findByText(/já estão contadas/);
-  expect(screen.getByText(/^1 x/)).toBeTruthy();
+  await waitFor(() => {
+    expect(blusas).toHaveProperty('value', '2');
+  });
+  expect(saias).toHaveProperty('value', '1');
+  expect(novas()).toEqual(['Tirar Calça Azul M']);
+  // Para levar outra igual, procura pelo nome.
+  await teclado.type(campo, 'Saia');
+  await teclado.click(await screen.findByRole('option', { name: /Saia/ }));
+  expect(novas()).toEqual(['Tirar Calça Azul M', 'Tirar Saia Azul M']);
+});
+
+it('trocar: leitor que demora a mandar o Enter também conta no que voltou', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  const { vendaId } = registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 1 }], pagamentos: [{ forma: 'pix', valorCentavos: 5000 }] });
+  abrir(`/vendas/trocas/${vendaId}`);
+  await teclado.type(await screen.findByRole('combobox', { name: 'Peça nova' }), codigo(saia));
+  await screen.findByRole('option', { name: /Saia/ });
+  await teclado.keyboard('{Enter}');
+  await waitFor(() => {
+    expect(screen.getByLabelText('Quantas "Saia Azul M" voltaram')).toHaveProperty('value', '1');
+  });
+  expect(screen.queryByRole('button', { name: 'Tirar Saia Azul M' })).toBeNull();
 });
 
 it('troca com a diferença no fiado não diz que o cliente pagou', async () => {
@@ -537,15 +557,43 @@ it('"Quantas voltaram" seleciona o que tem ao receber o cursor: digitar 1 no lug
   await teclado.pointer({ target: quantas, offset: 0, keys: '[MouseLeft]' });
   await teclado.keyboard('1');
   expect(quantas.value).toBe('1');
-  // Depois de uma leitura, o cursor fica aqui: digitar troca o número contado.
-  screen.getByRole('button', { name: 'Concluir devolução' }).focus();
-  await teclado.keyboard(`${codigo(saia)}{Enter}`);
+});
+
+it('leitor na Observação de fechar o caixa e no Motivo da sangria e do suprimento: o texto volta e nada é gravado', async () => {
+  comCaixaAberto(ctx);
+  const recusou = async (rotulo: string, texto: string) => {
+    const campo = within(await screen.findByRole('dialog')).getByLabelText(rotulo);
+    await teclado.type(campo, texto);
+    passarTempo(400);
+    await teclado.keyboard('2000000000015{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/código lido não entrou no texto/);
+    expect(campo).toHaveProperty('value', texto);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  };
+  abrir('/vendas/caixa');
+  for (const nome of [/Sangria/, /Suprimento/]) {
+    await teclado.click(await screen.findByRole('button', { name: nome }));
+    await teclado.type(await screen.findByLabelText('Valor'), '50');
+    await recusou('Motivo', 'Banco dia 24');
+    expect(contar('caixa_lancamentos')).toBe(0);
+    await teclado.click(screen.getByRole('button', { name: 'Cancelar' }));
+  }
+  await teclado.click(screen.getByRole('button', { name: 'Fechar o caixa' }));
+  await teclado.type(within(await screen.findByRole('dialog')).getByLabelText('Dinheiro'), '50');
+  await recusou('Observação', 'Faltou');
+  expect(ctx.banco.valor<number>("SELECT COUNT(*) FROM caixas WHERE status = 'aberto'")).toBe(1);
+  await teclado.click(screen.getByRole('button', { name: 'Cancelar' }));
+  // Número digitado pela pessoa, com Enter no fim, continua gravando.
+  await teclado.click(screen.getByRole('button', { name: /Sangria/ }));
+  await teclado.type(await screen.findByLabelText('Valor'), '50');
+  await teclado.click(screen.getByLabelText('Motivo'));
+  for (const tecla of [...'24122026', '{Enter}']) {
+    passarTempo(150);
+    await teclado.keyboard(tecla);
+  }
   await waitFor(() => {
-    expect(quantas.value).toBe('2');
+    expect(ctx.banco.um('SELECT descricao FROM caixa_lancamentos')).toEqual({ descricao: '24122026' });
   });
-  expect(document.activeElement).toBe(quantas);
-  await teclado.keyboard('3');
-  expect(quantas.value).toBe('3');
 });
 
 it('leitor com o cursor em "Motivo" de Trocar ou devolver: a peça nova entra e o motivo continua o escolhido', async () => {
