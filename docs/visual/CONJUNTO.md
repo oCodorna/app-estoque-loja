@@ -1,6 +1,6 @@
 # Olhar de conjunto
 
-O que ainda destoa entre os módulos, visto nas imagens dos lotes em 24/12/2026. Do mais visível para o menos.
+O que ainda destoa entre os módulos, visto nas imagens dos lotes em 24/12/2026 (Vendas: as do workspace do lote, ainda fora da main). Do mais visível para o menos.
 O que era comum (`src/tela`) e do lote do Início já foi corrigido e está no fim, para ninguém corrigir de novo no módulo.
 
 ## A regra que vale para todos
@@ -36,6 +36,8 @@ O que era comum (`src/tela`) e do lote do Início já foi corrigido e está no f
 | Tela | Defeito | Conserto |
 |---|---|---|
 | Entrada nº, cancelar | "Cancelar" ao lado de "Cancelar entrada", em azul e sem alerta, para algo que não se desfaz | `DialogoMotivo`: alerta, botão vermelho e "Voltar" (`textoCancelar`) |
+| Remarcar preços a 125% | A lista de produtos começa fora da tela, e a barra de baixo cobre os filtros | Os quatro campos de "O que fazer" numa linha só, e a busca na linha dos filtros |
+| Nova entrada a 125% | No papel, a caixa "Criar as contas a pagar" aparece cortada ao meio | "Guardar para terminar depois" discreto, para sobrar altura no miolo |
 | Entrada nº e ficha da peça | O botão diz só "Voltar"; nos outros módulos, diz para onde | "Voltar à lista" |
 | Fornecedores | Só "Desativar" na linha; nos Cadastros há "Editar" e "Desativar" | Pôr "Editar" |
 | Ajustes | "Tem na loja" quebra em três linhas, com espaço sobrando ao lado | Largura mínima na coluna |

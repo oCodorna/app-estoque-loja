@@ -356,7 +356,7 @@ small {
 }
 /* O título e a descrição quebram antes de os botões descerem para outra linha. */
 .pagina-cabecalho > :first-child {
-  flex: 1 1 17rem;
+  flex: 1 1 14rem;
   min-width: 0;
 }
 .pagina-descricao {
@@ -1576,17 +1576,18 @@ option {
   box-shadow: var(--sombra-alta);
   animation: sobe var(--calmo) var(--saida);
 }
-/* Diálogo comprido: os botões ficam à vista enquanto os campos rolam. */
-.dialogo:has(> .formulario > .acoes:last-child) {
+/* Diálogo comprido: os botões do <Formulario> ficam à vista enquanto os campos rolam. Quem põe outra classe no formulário cuida do seu. */
+.dialogo:has([class='formulario'] > .acoes:last-child) {
   scroll-padding-bottom: 6rem;
 }
-.dialogo > .formulario > .acoes:last-child {
+.dialogo [class='formulario'] > .acoes:last-child {
   position: sticky;
   bottom: -1.5rem;
   z-index: 2;
   margin: -0.4rem -1.5rem -1.5rem;
   padding: 0.4rem 1.5rem 1.5rem;
   background: var(--papel);
+  box-shadow: 0 -0.6rem 0.6rem -0.2rem var(--papel);
 }
 .dialogo-largo {
   width: min(62rem, 94vw);
