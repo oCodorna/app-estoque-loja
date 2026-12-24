@@ -81,7 +81,7 @@ describe('tela Vender', () => {
     const dialogo = await screen.findByRole('dialog', { name: 'Receber' });
     await teclado.keyboard('{F1}');
     const entregue = await within(dialogo).findByLabelText('Cliente entregou');
-    expect(document.activeElement).toBe(entregue);
+    await waitFor(() => { expect(document.activeElement).toBe(entregue); });
     await teclado.type(entregue, '150');
     expect(within(dialogo).getByText('Troco').textContent).toMatch(/R\$\s20,00/);
     await teclado.keyboard('{Enter}{Enter}{F9}');

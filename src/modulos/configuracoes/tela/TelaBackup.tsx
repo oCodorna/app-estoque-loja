@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ROTULO_BACKUP, type CopiaDisponivel, type SituacaoBackup } from '../../../compartilhado/backup';
+import { ROTULO_BACKUP, type CopiaDisponivel, type OutraLoja, type SituacaoBackup } from '../../../compartilhado/backup';
 import { formatarMomento } from '../../../compartilhado/datas';
-import { AvisoFixo, Botao, EstadoVazio, Icone, Pagina, Situacao, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
+import { AvisoFixo, Botao, Dialogo, EstadoVazio, Icone, Pagina, Situacao, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta, useEvento } from '../../../tela/ponte';
 import './configuracoes.css';
 
@@ -23,6 +23,7 @@ export function TelaBackup() {
   const copias = useConsulta('configuracoes.backup.listar');
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [todas, setTodas] = useState(false);
+  const [outraLoja, setOutraLoja] = useState<OutraLoja | null>(null);
   const avisos = useAvisos();
   const confirmar = useConfirmar();
   const recarregar = () => {
@@ -41,8 +42,8 @@ export function TelaBackup() {
       setOcupado(null);
     }
   };
-  const restaurar = async (caminho: string, nome: string) => {
-    const sim = await confirmar({
+  const confirmarRestauracao = (nome: string) =>
+    confirmar({
       titulo: 'Restaurar esta cópia?',
       mensagem: (
         <>
@@ -55,7 +56,8 @@ export function TelaBackup() {
       confirmar: 'Restaurar cópia',
       perigo: true,
     });
-    if (!sim) return;
+  const restaurar = async (caminho: string, nome: string) => {
+    if (!(await confirmarRestauracao(nome))) return;
     await fazer('Restaurando a cópia…', async () => {
       await chamar('configuracoes.backup.restaurar', { caminho });
       reabrirEm('#/configuracoes/backup');
@@ -64,45 +66,23 @@ export function TelaBackup() {
 
   const adicionar = async (entrada?: { pasta: string; assimMesmo: boolean }) => {
     const nova = await chamar('configuracoes.backup.adicionarPasta', entrada);
-    if (nova?.restaurar) {
-      await oferecerRestauracao(nova.restaurar);
+    if (nova?.outraLoja) {
+      setOutraLoja(nova.outraLoja);
       return;
     }
     if (nova?.nivel === 'erro') avisos.erro(nova.mensagem ?? 'A cópia nessa pasta falhou.');
     else if (nova) avisos.sucesso('Pasta adicionada e cópia feita.');
     recarregar();
   };
-  /** A pasta escolhida já tem cópias, e a loja está vazia ou elas são de outro computador: quase sempre é um computador novo. */
-  const oferecerRestauracao = async ({ caminho, pasta, criadaEm }: CopiaDisponivel) => {
-    const restaurarAgora = await confirmar({
-      titulo: 'Este lugar já tem cópias de uma loja',
-      mensagem: (
-        <>
-          <p>
-            A cópia mais recente com dados é de <strong>{formatarMomento(criadaEm)}</strong>, e não foi feita com os dados que estão abertos agora.
-          </p>
-          <p>
-            Se você já usava o programa em outro computador, restaure a cópia para continuar de onde parou. O que foi cadastrado aqui
-            sai do programa, mas fica guardado numa cópia.
-          </p>
-        </>
-      ),
-      confirmar: 'Restaurar esta cópia',
-      cancelar: 'Não restaurar',
-    });
-    if (restaurarAgora) {
-      await chamar('configuracoes.backup.restaurar', { caminho });
+  const restaurarDaOutra = async ({ copia, dadosAte }: OutraLoja) => {
+    setOutraLoja(null);
+    if (dadosAte !== null && !(await confirmarRestauracao(formatarMomento(copia.criadaEm)))) return;
+    await fazer('Restaurando a cópia…', async () => {
+      await chamar('configuracoes.backup.restaurar', { caminho: copia.caminho });
       // Se falhar, os dados já voltaram, e o aviso de cópia continua na tela pedindo o pendrive.
-      await chamar('configuracoes.backup.adicionarPasta', { pasta, assimMesmo: true }).catch(() => undefined);
+      await chamar('configuracoes.backup.adicionarPasta', { pasta: copia.pasta, assimMesmo: true }).catch(() => undefined);
       reabrirEm('#/configuracoes/backup');
-      return;
-    }
-    const comecar = await confirmar({
-      titulo: 'Usar este lugar sem restaurar?',
-      mensagem: 'As cópias dos dados que estão abertos agora ficam junto das antigas. Só faça isso se não precisa dos dados de lá.',
-      confirmar: 'Usar assim mesmo',
     });
-    if (comecar) await adicionar({ pasta, assimMesmo: true });
   };
 
   const comecarDoZero = async () => {
@@ -284,7 +264,52 @@ export function TelaBackup() {
           </div>
         </section>
       )}
+      {outraLoja && (
+        <PerguntaOutraLoja
+          {...outraLoja}
+          aoCancelar={() => { setOutraLoja(null); }}
+          aoRestaurar={() => void restaurarDaOutra(outraLoja)}
+          aoUsar={() => {
+            setOutraLoja(null);
+            void fazer('Copiando para a pasta escolhida…', () => adicionar({ pasta: outraLoja.copia.pasta, assimMesmo: true }));
+          }}
+        />
+      )}
     </Pagina>
+  );
+}
+
+/** As cópias do lugar escolhido não são dos dados abertos. Só oferece restaurar o que não joga fora coisa mais nova. */
+function PerguntaOutraLoja({
+  copiaAte, dadosAte, podeRestaurar, aoCancelar, aoRestaurar, aoUsar,
+}: OutraLoja & { aoCancelar: () => void; aoRestaurar: () => void; aoUsar: () => void }) {
+  const vazia = dadosAte === null;
+  return (
+    <Dialogo titulo={vazia ? 'Este lugar já tem cópias de uma loja' : 'Este lugar tem cópias de outra loja'} icone={{ nome: 'info', nivel: 'info' }} aoFechar={aoCancelar}>
+      <div className="dialogo-texto">
+        <p>
+          Cópia mais nova deste lugar: dados até <strong>{formatarMomento(copiaAte)}</strong>.
+          <br />
+          Neste computador: {vazia ? 'ainda não há nada cadastrado.' : <>dados até <strong>{formatarMomento(dadosAte)}</strong>.</>}
+        </p>
+        {vazia && <p>Se você já usava o programa em outro computador, restaure a cópia para continuar de onde parou.</p>}
+        {!vazia && (
+          <p>
+            Para continuar com os dados deste computador, clique em “Usar assim mesmo”. As cópias novas ficam junto das antigas.
+          </p>
+        )}
+        {!vazia && podeRestaurar && <p>Restaure só se a sua loja é a que está na cópia: ela toma o lugar dos dados deste computador.</p>}
+        {!vazia && !podeRestaurar && (
+          <p>Se a sua loja de verdade é a que está nas cópias, cancele e use “Restaurar de outro arquivo”.</p>
+        )}
+      </div>
+      <div className="acoes">
+        <Botao data-foco onClick={aoCancelar}>Cancelar</Botao>
+        {vazia && <Botao onClick={aoUsar}>Usar assim mesmo</Botao>}
+        {podeRestaurar && <Botao tipo={vazia ? 'principal' : 'comum'} onClick={aoRestaurar}>Restaurar esta cópia</Botao>}
+        {!vazia && <Botao tipo="principal" onClick={aoUsar}>Usar assim mesmo</Botao>}
+      </div>
+    </Dialogo>
   );
 }
 

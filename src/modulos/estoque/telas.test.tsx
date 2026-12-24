@@ -99,7 +99,7 @@ it('mostra no campo certo o código de barras repetido, abrindo a parte recolhid
   await u.click(await botao('Salvar produto'));
   expect(await screen.findByText('O código ABC já é da peça "Saia Azul M".')).toBeTruthy();
   expect(codigo.closest('details')?.open).toBe(true);
-  expect(document.activeElement).toBe(codigo);
+  await waitFor(() => { expect(document.activeElement).toBe(codigo); });
 });
 
 it('a grade do cadastro diz que ali só se marca o que existe', async () => {

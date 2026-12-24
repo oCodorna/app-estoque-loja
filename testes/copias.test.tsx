@@ -54,7 +54,7 @@ it('a lista inteira falhou: a tela diz o erro', async () => {
   expect(await screen.findByText(/Não deu para ler a lista de cópias\. O pendrive falhou\./)).toBeTruthy();
 });
 
-it('computador novo: escolher o pendrive com cópias oferece restaurar; recusar duas vezes não grava nada nele', async () => {
+it('computador novo: escolher o pendrive com cópias oferece restaurar; cancelar não grava nada nele', async () => {
   mkdirSync(join(raiz, 'pendrive'));
   criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
   await app.backup.adicionarPasta(join(raiz, 'pendrive'));
@@ -66,8 +66,8 @@ it('computador novo: escolher o pendrive com cópias oferece restaurar; recusar 
 
   render(<App />);
   await clicar('Adicionar pendrive ou pasta');
-  await clicar('Não restaurar');
-  await clicar('Voltar');
+  expect((await screen.findByRole('button', { name: 'Restaurar esta cópia' })).className).toContain('botao-principal');
+  await clicar('Cancelar');
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
   expect(readdirSync(join(raiz, 'pendrive'))).toEqual(antes);
   expect(app.backup.situacao().pastasExtras).toEqual([]);
@@ -76,6 +76,52 @@ it('computador novo: escolher o pendrive com cópias oferece restaurar; recusar 
   await clicar('Restaurar esta cópia');
   await waitFor(() => { expect(app.backup.situacao().pastasExtras).toEqual([join(raiz, 'pendrive')]); }, { timeout: 10_000 });
   expect(app.ctx.banco.valor('SELECT nome FROM produtos')).toBe('Saia');
+});
+
+it('cópias mais velhas de outra loja: mostra as duas datas e não oferece restaurar', async () => {
+  mkdirSync(join(raiz, 'pendrive'));
+  criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+  await app.backup.adicionarPasta(join(raiz, 'pendrive'));
+  app.gerente.fechar();
+  for (const p of ['dados', 'copias']) rmSync(join(raiz, p), { recursive: true });
+  momento = '2026-12-26 12:00:00';
+  app = await abrir();
+  criarPeca(app.ctx, { nome: 'Calça', saldo: 5 });
+
+  render(<App />);
+  await clicar('Adicionar pendrive ou pasta');
+  const usar = await screen.findByRole('button', { name: 'Usar assim mesmo' });
+  expect(usar.className).toContain('botao-principal');
+  const texto = screen.getByRole('dialog').textContent;
+  expect(texto).toMatch(/23\/12\/2026.*26\/12\/2026/);
+  expect(screen.queryByRole('button', { name: 'Restaurar esta cópia' })).toBeNull();
+  await userEvent.click(usar);
+  await waitFor(() => { expect(app.backup.situacao().pastasExtras).toEqual([join(raiz, 'pendrive')]); });
+  expect(app.ctx.banco.valor('SELECT nome FROM produtos')).toBe('Calça');
+});
+
+it('cópia mais nova de outra loja: restaurar não é o principal e pede confirmação', async () => {
+  criarPeca(app.ctx, { nome: 'Teste' });
+  const dados = window.loja;
+  const copia = { caminho: join(raiz, 'x.db'), pasta: join(raiz, 'pendrive'), criadaEm: '2026-12-22 18:00:00', tipo: 'diario', tamanhoBytes: 1 };
+  const chamadas: string[] = [];
+  window.loja = {
+    ouvir: () => () => true,
+    chamar: async (nome, entrada) => {
+      chamadas.push(nome);
+      if (nome !== 'configuracoes.backup.adicionarPasta') return dados.chamar(nome, entrada);
+      const outraLoja = { copia, copiaAte: '2026-12-22 17:00:00', dadosAte: '2026-12-01 09:00:00', podeRestaurar: true };
+      return { ok: true, valor: { ...app.backup.situacao(), outraLoja } };
+    },
+  };
+  render(<App />);
+  await clicar('Adicionar pendrive ou pasta');
+  const botao = await screen.findByRole('button', { name: 'Restaurar esta cópia' });
+  expect(botao.className).not.toContain('botao-principal');
+  await userEvent.click(botao);
+  await screen.findByRole('button', { name: 'Restaurar cópia' });
+  await clicar('Voltar');
+  expect(chamadas).not.toContain('configuracoes.backup.restaurar');
 });
 
 it('cópia com data no futuro aparece marcada', async () => {

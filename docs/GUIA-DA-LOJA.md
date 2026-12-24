@@ -1,49 +1,60 @@
-# Estoque da Loja — guia rápido
+# Estoque da Loja: guia rápido
 
-Precisa de um computador com **Windows 10 ou 11 de 64 bits**. O programa funciona sem internet.
-Este guia é para instalar, atualizar e trocar de computador. Para o dia a dia (vender, trocar, caixa, fiado), veja o **manual** (`MANUAL.md`).
+Precisa de um computador com Windows 10 ou 11 de 64 bits e pelo menos 1 GB livre no disco. O programa funciona sem internet.
+
+Este guia é para instalar, atualizar e trocar de computador. Para o dia a dia, veja o manual (`MANUAL.md`). Os nomes em letra grossa são os que aparecem na tela.
 
 ## Se o programa veio em partes
-Se você recebeu arquivos chamados **instalador-parte-1**, **instalador-parte-2** e assim por diante, junte antes de instalar:
-1. Salve todas as partes e o arquivo **CLIQUE AQUI para juntar o instalador** na mesma pasta, sem mudar os nomes.
-2. Dê dois cliques em **CLIQUE AQUI para juntar o instalador**. Se o Windows perguntar, clique em **Executar**, ou em
-   **Mais informações** e **Executar assim mesmo**.
-3. Espere aparecer **PRONTO!** e feche a janela. O instalador aparece na mesma pasta. Se aparecer outro aviso, faça o que ele diz.
+1. Os arquivos vieram dentro de um .zip? Clique nele com o botão direito, escolha **Extrair tudo** e use a pasta que aparecer.
+2. Deixe todas as partes e o arquivo **CLIQUE AQUI para juntar o instalador** na mesma pasta, sem mudar os nomes. Se o navegador disser que bloqueou um arquivo, clique nos três pontos ao lado dele e em **Manter**.
+3. Dê dois cliques em **CLIQUE AQUI para juntar o instalador**. Se o Windows perguntar, clique em **Executar**, ou em **Mais informações** e **Executar assim mesmo**.
+4. Espere aparecer **PRONTO!** e feche a janela. O instalador aparece na mesma pasta. Se aparecer outro aviso, faça o que ele diz.
 
 ## Instalar
-1. Abra o arquivo **Estoque-da-Loja-Instalador** (do pendrive ou da pasta Downloads).
-2. O Windows pode mostrar a tela azul **"O Windows protegeu o computador"**. Ela aparece porque o programa foi feito só para a
-   loja e não tem registro na Microsoft. Clique em **Mais informações** e depois em **Executar assim mesmo**.
-   Só faça isso com o arquivo que você recebeu de quem cuida do programa.
-3. Espere. O programa abre sozinho e deixa o ícone da camiseta verde na área de trabalho.
-4. No menu, entre em **Dados da loja** e preencha o nome da loja.
+1. Abra o arquivo **Estoque-da-Loja-Instalador**.
+2. O Windows pode mostrar a tela azul "O Windows protegeu o computador". Ela aparece porque o programa foi feito só para a loja e não tem registro na Microsoft. Clique em **Mais informações** e depois em **Executar assim mesmo**. Só faça isso com o arquivo que você recebeu de quem cuida do programa.
+3. Espere. O programa abre sozinho e deixa um ícone na área de trabalho.
+4. Já usava o programa em outro computador? Pare aqui e vá para "Passar para um computador novo".
+5. No menu, abra **Configurações**, entre em **Dados da loja** e preencha o nome da loja.
 
-Se o Windows bloquear e não aparecer "Executar assim mesmo", pare e chame quem cuida do programa.
+Se aparecer "Falta espaço no computador", libere o que o aviso pede (esvaziar a Lixeira ajuda) e abra o instalador de novo.
 
-## Escolher onde guardar as cópias de segurança (faça no primeiro dia)
-O programa copia tudo sozinho, todo dia e ao fechar. No começo, a cópia fica só neste computador: se ele quebrar, perde tudo.
+Se o Windows bloquear e não aparecer **Executar assim mesmo**, pare e chame quem cuida do programa.
+
+## Guardar as cópias de segurança (faça no primeiro dia)
+O programa copia tudo sozinho: todo dia, ao fechar o caixa, a cada 3 horas de uso e ao fechar o programa, se houver algo novo. No começo, a cópia fica só neste computador. Se ele quebrar, perde tudo.
 1. Conecte um pendrive que fique só para isso.
-2. No menu, clique em **Cópias de segurança** e depois em **Adicionar pendrive ou pasta**.
+2. No menu, abra **Configurações**, clique em **Cópias de segurança** e depois em **Adicionar pendrive ou pasta**.
 3. Escolha o pendrive. Se usa o Google Drive no computador, adicione também a pasta dele.
 
-Se aparecer um aviso vermelho sobre a cópia, veja se o pendrive está conectado.
+Não apague do pendrive o arquivo estoque-da-loja.txt nem os que começam com estoque-, que são as cópias.
+
+### Se aparecer um aviso sobre a cópia
+- Veja se o pendrive está conectado e clique em **Fazer cópia agora**.
+- O aviso continua com o pendrive conectado? Clique em **Adicionar pendrive ou pasta** e escolha-o de novo. Se o antigo continuar na lista, clique em **Parar de copiar** ao lado dele.
+- O pendrive encheu? Apague arquivos seus, nunca as cópias.
+- O aviso fala da pasta Documentos? A cópia está sendo feita em outro lugar deste computador. Deixe um pendrive conectado e avise quem cuida do programa.
 
 ## Atualizar
 1. Feche o programa e espere ele terminar de guardar a cópia.
-2. Abra o instalador novo e siga os mesmos passos da instalação. **Não desinstale o antigo.**
-3. Abra o programa e confira se os produtos e as vendas estão lá. Nada se perde: ele guarda uma cópia antes de mudar os dados.
+2. Abra o instalador novo e siga os mesmos passos da instalação. Não desinstale o antigo.
+3. Abra o programa e confira se os produtos e as vendas estão lá.
+
+Se a luz cair ou o computador desligar durante a instalação, ou se o programa não abrir depois, abra o instalador de novo. Os dados da loja não se perdem.
 
 ## Passar para um computador novo
-1. No computador antigo, conecte o pendrive das cópias, abra o programa e clique em **Cópias de segurança** e **Fazer cópia agora**.
-   Se a tabela mostrar "Certo" ao lado do pendrive, feche o programa e tire o pendrive.
-2. No computador novo, instale o programa (a versão mais nova) e conecte o pendrive.
-3. Clique em **Cópias de segurança** e depois em **Restaurar de outro arquivo**. No pendrive, escolha o arquivo mais recente:
-   o nome começa com **estoque-** e traz a data e a hora. Confirme em **Restaurar cópia**.
-4. Confira os produtos e as vendas. Depois adicione o pendrive de novo, como na parte das cópias.
-5. **Pare de usar o computador antigo.** Os dois não se falam: venda feita em um não aparece no outro.
+1. No computador antigo, conecte o pendrive das cópias. Abra **Cópias de segurança** e clique em **Fazer cópia agora**.
+2. Quando aparecer **Certo** ao lado do pendrive, feche o programa e tire o pendrive.
+3. No computador novo, instale o programa e conecte o pendrive.
+4. Abra **Configurações**, **Cópias de segurança** e clique em **Adicionar pendrive ou pasta**. Escolha o pendrive.
+5. O programa avisa que ali já há cópias de uma loja. Clique em **Restaurar esta cópia**.
+6. Confira os produtos e as vendas.
+7. Pare de usar o computador antigo. Venda feita em um não aparece no outro.
 
-O computador antigo quebrou? Comece pelo passo 2, com o pendrive que já tinha as cópias.
+O computador antigo quebrou? Comece pelo passo 3, com o pendrive que já tinha as cópias.
+
+Abriu vazio ou com dados velhos? Nada se perdeu. Na lista de cópias, clique em **Restaurar** na mais nova que não tenha a marca "(data errada)", ou na anterior a ela.
 
 ## Bom saber
-- Use sempre o mesmo usuário do Windows. Com outro usuário, o programa abre vazio (os dados continuam no usuário certo).
+- Use sempre o mesmo usuário do Windows. Com outro usuário, o programa abre vazio, mas os dados continuam no usuário certo.
 - Desinstalar o programa não apaga os dados nem as cópias.

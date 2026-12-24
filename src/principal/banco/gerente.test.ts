@@ -89,6 +89,28 @@ it('troca que falha e também não consegue voltar: avisa para reabrir, e reabri
   expect(marca()).toBe('loja antiga');
 });
 
+it('duas tentativas com o arquivo preso: reabrir ainda recupera, e a cópia guardada é a dos dados de verdade', async () => {
+  let colocado = false;
+  preso.em = (acao, caminho) => {
+    if (acao === 'renomear' && caminho === novo) { colocado = true; return false; }
+    return colocado && caminho.endsWith('loja.db');
+  };
+  const ruim = abrirBanco(novo);
+  ruim.script('DROP TABLE migracoes; CREATE TABLE migracoes (x INTEGER)'); // migrar falha
+  ruim.fechar();
+  expect(() => { gerente.trocarPor(novo); }).toThrow(/abra de novo/);
+  guardarDanificado(join(raiz, 'loja.db'), join(raiz, 'copias'), 'x');
+  const guardada = abrirBanco(join(raiz, 'copias', 'danificado-x.db'), { somenteLeitura: true });
+  expect(guardada.valor('SELECT nome FROM clientes')).toBe('loja antiga');
+  guardada.fechar();
+  writeFileSync(novo, 'outra cópia');
+  expect(() => { gerente.trocarPor(novo); }).toThrow(/abra de novo/);
+  preso.em = () => false;
+  gerente = criarGerente();
+  await gerente.abrir();
+  expect(marca()).toBe('loja antiga');
+});
+
 it('um ".anterior" velho e preso não toma o lugar dos dados em uso', () => {
   writeFileSync(join(raiz, 'loja.db.anterior'), 'sobra');
   preso.em = (acao, caminho) => acao === 'apagar' && caminho.endsWith('.anterior');

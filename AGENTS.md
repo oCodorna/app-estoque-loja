@@ -1,7 +1,7 @@
 # App de estoque da loja — guia para quem mexe no código
 
 Programa Electron para o PC de uma loja de roupas: sem internet, sem login, um usuário, português do Brasil.
-O que entra e por quê: `docs/PLANO.md`. O que o dono ainda confirma: `docs/ESCOLHAS.md`. Manual do lojista: `docs/MANUAL.md`. O lojista não é técnico: letra grande, frase simples, nada de termo de programador.
+O que entra e por quê: `docs/PLANO.md`. O que o dono ainda confirma: `docs/ESCOLHAS.md`. Manual do lojista: `docs/MANUAL.md` (negrito = nome que está na tela; `testes/manual.test.tsx` reprova se o nome mudar). O lojista não é técnico: letra grande, frase simples, nada de termo de programador.
 
 ## Estrutura
 ```
@@ -40,6 +40,7 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
 - **Data**: `ctx.agora()` e `hoje(ctx)`, nunca `new Date()` no serviço. Texto em hora local, ver `compartilhado/datas.ts`.
 - **Relógio errado**: com a data suspeita (`dataSuspeita(ctx)`), o registro recusa toda `gravacao` e `tarefa` fora de `configuracoes.*`.
   O que nasce do calendário (despesa fixa) confere também no serviço.
+- **Código da loja** (`banco/loja.ts`): vai dentro do banco e na marca do pendrive. Nunca troque o de um banco com dados: é ele que diz que a cópia é da mesma loja.
 - **Arquivo no Windows**: renomear e apagar pelas funções de `nucleo/disco.ts`, que tentam de novo quando o antivírus ou o OneDrive segura o arquivo.
 - **SQL**: valor sempre por parâmetro. Só `principal/banco/driver.ts` importa o driver do SQLite.
 - Módulo não importa `electron`: use `ctx.plataforma` (escolher/salvar arquivo, `gerarPdf`). Em HTML de PDF, `escaparHtml`.
@@ -61,7 +62,7 @@ Donos: A `estoque` + `cadastros` (coleções, tamanhos e cores também) · B `ve
 ## Banco e migrações
 - Tabelas em `src/principal/banco/migracoes/0001-inicial.ts` (comentadas). Já cobre os quatro módulos.
 - Faltou algo? Crie migração no **seu** módulo (`definirModulo({ migracoes })`), sem tocar na 0001.
-  Números: estoque 100–199, vendas 200–299, rotinas 300–399, relatórios 400–499; 500+ depois da primeira entrega.
+  Números: estoque 100–199, vendas 200–299, rotinas 300–399, relatórios 400–499; 500+ depois da primeira entrega (numa sequência só: 500 estoque, 501 código da loja).
 - Migração já entregue à loja nunca é editada. Antes de atualizar um banco com dados o programa faz uma cópia sozinho.
 
 ## Arquivos compartilhados: como não dar conflito
@@ -79,6 +80,8 @@ npm run verificar        # tipos + lint + testes + build. Tem que passar antes d
 npm run janela           # abre o programa de verdade (com tela virtual na VPS), percorre o menu, imagens em .cache/telas
 npm run dados:ficticios  # cria .dados-dev/loja.db com uma loja inventada; "npm run dev" e "npm start" usam essa pasta
 node ferramentas/janela-recuperacao.mjs   # dados corrompidos, vazios e ausentes, e data errada, na janela; precisa do build
+node ferramentas/janela-manual.mjs   # segue o docs/MANUAL.md na janela, com a loja vazia; precisa do build
+node ferramentas/janela-telas.mjs manual   # refaz as imagens do manual, em docs/imagens
 node ferramentas/janela-dia.mjs ficticio   # um dia inteiro de loja na janela (ou "vazio"); precisa do build; imagens em .cache/telas-dia-*
 npx vitest run src/modulos/estoque   # só os testes de uma pasta
 ```

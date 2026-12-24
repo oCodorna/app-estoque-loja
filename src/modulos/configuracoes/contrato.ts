@@ -1,4 +1,4 @@
-import type { CopiaDisponivel, ListaDeCopias, SituacaoBackup } from '../../compartilhado/backup';
+import type { ListaDeCopias, OutraLoja, SituacaoBackup } from '../../compartilhado/backup';
 import type { ConfigLoja } from '../../compartilhado/config-loja';
 import type { Operacao } from '../../compartilhado/contrato';
 import type { SituacaoRelogio } from '../../compartilhado/relogio';
@@ -13,13 +13,12 @@ export interface ContratoConfiguracoes {
   >;
   'configuracoes.backup.copiarAgora': Operacao<undefined, SituacaoBackup>;
   /**
-   * Sem entrada, abre a janela de escolher pasta; null = cancelou. Se a resposta traz `restaurar`, nada foi adicionado: a
-   * pasta já tem cópias com dados, e a loja está vazia ou as cópias são de outro computador. Para usar a pasta assim mesmo,
-   * repita com ela e assimMesmo.
+   * Sem entrada, abre a janela de escolher pasta; null = cancelou. Se a resposta traz `outraLoja`, nada foi adicionado: a
+   * pasta tem cópias de outra loja. Para usar a pasta assim mesmo, repita com ela e assimMesmo.
    */
   'configuracoes.backup.adicionarPasta': Operacao<
     { pasta: string; assimMesmo: boolean } | undefined,
-    (SituacaoBackup & { restaurar?: CopiaDisponivel }) | null
+    (SituacaoBackup & { outraLoja?: OutraLoja }) | null
   >;
   'configuracoes.backup.removerPasta': Operacao<{ pasta: string }, SituacaoBackup>;
   'configuracoes.backup.listar': Operacao<undefined, ListaDeCopias>;
