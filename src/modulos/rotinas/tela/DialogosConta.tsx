@@ -11,15 +11,21 @@ import {
   CampoNumero,
   CampoSelecao,
   CampoTexto,
+  Dados,
   Dialogo,
   Formulario,
+  Icone,
+  Numeros,
+  Recolhido,
+  Situacao,
   Tabela,
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { ContaDetalhe } from '../contrato';
-import { hojeNaTela, novoPedido, plural, Prazo } from './comuns';
+import { hojeNaTela, novoPedido, plural } from './comuns';
+import './contas-balanco.css';
 
 const FORMAS: FormaPagamento[] = ['pix', 'boleto', 'dinheiro', 'transferencia', 'debito', 'credito'];
 
@@ -109,7 +115,7 @@ export function DialogoNovaConta({ aoFechar, aoGravar }: { aoFechar: () => void;
   const [observacao, setObservacao] = useState('');
   const varias = parcelas !== null && parcelas > 1 && parcelas <= 120 && valor !== null && valor >= parcelas && vencimento !== '';
   return (
-    <Dialogo titulo="Nova conta a pagar" aoFechar={aoFechar} largo>
+    <Dialogo titulo="Nova conta a pagar" aoFechar={aoFechar}>
       <Formulario
         aoCancelar={aoFechar}
         textoSalvar="Lançar conta"
@@ -129,30 +135,35 @@ export function DialogoNovaConta({ aoFechar, aoGravar }: { aoFechar: () => void;
         }}
       >
         <CampoTexto rotulo="Descrição" nome="descricao" ajuda="Ex.: Boleto da malharia, conserto da vitrine" valor={descricao} aoMudar={setDescricao} autoFocus />
-        <div className="campos-lado-a-lado">
+        <div className="rotinas-conta-campos">
           <CampoDinheiro rotulo="Valor total" nome="valorCentavos" valor={valor} aoMudar={setValor} />
-          <CampoNumero rotulo="Em quantas parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
           <CampoData
             rotulo={(parcelas ?? 1) > 1 ? 'Primeiro vencimento' : 'Vencimento'}
             nome="primeiroVencimento"
             valor={vencimento}
             aoMudar={setVencimento}
           />
+          <CampoNumero rotulo="Em quantas parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
         </div>
         {varias && (
-          <p>
+          <ol className="rotinas-parcelas" aria-label="Parcelas">
             {dividirEmParcelas(valor, parcelas)
               .slice(0, 12)
-              .map((v, i) => `${formatarDia(somarMeses(vencimento, i))}: ${formatarDinheiro(v)}`)
-              .join(' · ')}
-            {parcelas > 12 && ' …'}
-          </p>
+              .map((v, i) => (
+                <li key={i}>
+                  <span>{formatarDia(somarMeses(vencimento, i))}</span> <b>{formatarDinheiro(v)}</b>
+                </li>
+              ))}
+            {parcelas > 12 && <li>e mais {parcelas - 12}</li>}
+          </ol>
         )}
-        <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
-        <div className="campos-lado-a-lado">
-          <CampoTexto rotulo="Número do boleto ou nota" nome="numeroDocumento" valor={documento} aoMudar={setDocumento} />
-          <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
-        </div>
+        <Recolhido titulo="Mais dados" resumo="Categoria, fornecedor, número do boleto e observação">
+          <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
+          <div className="campos-lado-a-lado">
+            <CampoTexto rotulo="Número do boleto ou nota" nome="numeroDocumento" valor={documento} aoMudar={setDocumento} />
+            <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+          </div>
+        </Recolhido>
       </Formulario>
     </Dialogo>
   );
@@ -170,7 +181,7 @@ export function DialogoConta({ id, aoFechar, aoGravar }: { id: number; aoFechar:
   };
   const titulo = { ver: 'Conta a pagar', pagar: 'Pagar conta', alterar: 'Alterar conta', cancelar: 'Cancelar conta' }[modo];
   return (
-    <Dialogo titulo={c ? `${titulo}: ${c.descricao}` : titulo} aoFechar={aoFechar} largo>
+    <Dialogo titulo={c ? `${titulo}: ${c.descricao}` : titulo} aoFechar={aoFechar}>
       {conta.erro && <AvisoFixo nivel="erro">{conta.erro}</AvisoFixo>}
       {!c && <Botao onClick={aoFechar}>Fechar</Botao>}
       {c && modo === 'ver' && <VerConta conta={c} aoFechar={aoFechar} aoGravar={aoGravar} aoMudarModo={setModo} />}
@@ -212,11 +223,11 @@ function VerConta({
     }
   };
   const linhas: [string, string | null][] = [
-    ['Valor', formatarDinheiro(c.valorCentavos)],
+    // Só quando a conta não se resume ao valor grande do alto.
+    ['Valor', c.status === 'aberta' && c.abertoCentavos !== c.valorCentavos ? formatarDinheiro(c.valorCentavos) : null],
     ['Juros e multa', c.jurosCentavos > 0 ? formatarDinheiro(c.jurosCentavos) : null],
     ['Desconto', c.descontoCentavos > 0 ? formatarDinheiro(c.descontoCentavos) : null],
-    ['Já pago', c.pagoCentavos > 0 ? formatarDinheiro(c.pagoCentavos) : null],
-    ['Falta pagar', c.status === 'aberta' ? formatarDinheiro(c.abertoCentavos) : null],
+    ['Já pago', c.status !== 'paga' && c.pagoCentavos > 0 ? formatarDinheiro(c.pagoCentavos) : null],
     ['Parcela', c.totalParcelas > 1 ? `${c.parcela} de ${c.totalParcelas}` : null],
     ['Categoria', c.categoriaNome],
     ['Fornecedor', c.fornecedorNome],
@@ -224,23 +235,27 @@ function VerConta({
     ['Observação', c.observacao],
     ['Cancelada por', c.motivoCancelamento],
   ];
+  const dados = linhas.filter((l): l is [string, string] => l[1] !== null);
+  const principal = {
+    aberta: { rotulo: 'Falta pagar', valor: c.abertoCentavos },
+    paga: { rotulo: 'Já pago', valor: c.pagoCentavos },
+    cancelada: { rotulo: 'Valor', valor: c.valorCentavos },
+  }[c.status];
   return (
     <div className="rotinas-secao">
       {erro && <AvisoFixo nivel="erro">{erro}</AvisoFixo>}
-      <dl className="rotinas-dados">
-        <dt>Vencimento</dt>
-        <dd>
-          <Prazo diasAtraso={c.diasAtraso}>{formatarDia(c.vencimento)}</Prazo>
-        </dd>
-        {linhas.map(([rotulo, texto]) =>
-          texto === null ? null : (
-            <div key={rotulo} style={{ display: 'contents' }}>
-              <dt>{rotulo}</dt>
-              <dd>{texto}</dd>
-            </div>
-          ),
-        )}
-      </dl>
+      <Numeros
+        itens={[
+          { rotulo: principal.rotulo, valor: formatarDinheiro(principal.valor) },
+          {
+            rotulo: 'Vencimento',
+            valor: formatarDia(c.vencimento),
+            detalhe:
+              c.diasAtraso > 0 ? <Situacao nivel="erro">Atrasada {plural(c.diasAtraso, 'dia', 'dias')}</Situacao> : c.status === 'cancelada' && <Situacao>Cancelada</Situacao>,
+          },
+        ]}
+      />
+      {dados.length > 0 && <Dados itens={dados} />}
       {c.pagamentos.length > 0 && (
         <Tabela
           rotulo="Pagamentos"
@@ -258,28 +273,37 @@ function VerConta({
         />
       )}
       <div className="acoes">
+        {/* O que desfaz ou cancela fica do outro lado, longe do que se usa todo dia. */}
+        {c.pagoCentavos > 0 && (
+          <Botao tipo="discreto" className="rotinas-acao-longe" onClick={() => void desfazer()}>
+            Desfazer pagamentos
+          </Botao>
+        )}
+        {c.status === 'aberta' && c.pagoCentavos === 0 && (
+          <Botao
+            tipo="discreto"
+            className="rotinas-acao-longe"
+            onClick={() => {
+              aoMudarModo('cancelar');
+            }}
+          >
+            Cancelar conta
+          </Botao>
+        )}
         <Botao onClick={aoFechar}>Fechar</Botao>
-        {c.pagoCentavos > 0 && <Botao onClick={() => void desfazer()}>Desfazer pagamentos</Botao>}
         {c.status === 'aberta' && (
           <>
-            {c.pagoCentavos === 0 && (
-              <Botao
-                onClick={() => {
-                  aoMudarModo('cancelar');
-                }}
-              >
-                Cancelar conta
-              </Botao>
-            )}
             <Botao
               onClick={() => {
                 aoMudarModo('alterar');
               }}
             >
+              <Icone nome="lapis" />
               Alterar
             </Botao>
             <Botao
               tipo="principal"
+              data-foco
               onClick={() => {
                 aoMudarModo('pagar');
               }}
@@ -328,14 +352,12 @@ function PagarConta({ conta, aoVoltar, aoGravar }: PropsModo) {
         aoGravar();
       }}
     >
-      <div className="campos-lado-a-lado">
-        <div className="campo">
-          <span>Falta pagar</span>
-          <span className="rotinas-total">{formatarDinheiro(conta.abertoCentavos)}</span>
-        </div>
-        <CampoDinheiro rotulo="Juros e multa" nome="jurosCentavos" ajuda="Se pagou atrasado" valor={juros} aoMudar={setJuros} />
-        <CampoDinheiro rotulo="Desconto" nome="descontoCentavos" ajuda="Opcional" valor={desconto} aoMudar={setDesconto} />
-      </div>
+      <Numeros
+        itens={[
+          { rotulo: 'Falta pagar', valor: formatarDinheiro(falta) },
+          { rotulo: 'Vencimento', valor: formatarDia(conta.vencimento), alerta: conta.diasAtraso > 0 },
+        ]}
+      />
       <div className="campos-lado-a-lado">
         <CampoDinheiro
           rotulo="Valor pago agora"
@@ -356,8 +378,16 @@ function PagarConta({ conta, aoVoltar, aoGravar }: PropsModo) {
           }}
         />
       </div>
-      <CampoCaixa rotulo="Saiu do caixa da loja" marcado={doCaixa ?? forma === 'dinheiro'} aoMudar={setDoCaixa} />
-      <p className="secundario">Deixe desmarcado se pagou pelo banco ou com dinheiro de fora da loja.</p>
+      <div>
+        <CampoCaixa rotulo="Saiu do caixa da loja" marcado={doCaixa ?? forma === 'dinheiro'} aoMudar={setDoCaixa} />
+        <p className="secundario">Deixe desmarcado se pagou pelo banco ou com dinheiro de fora da loja.</p>
+      </div>
+      <Recolhido titulo="Juros, multa ou desconto" resumo="Se pagou atrasado ou adiantado" aberto={conta.diasAtraso > 0}>
+        <div className="campos-lado-a-lado">
+          <CampoDinheiro rotulo="Juros e multa" nome="jurosCentavos" ajuda="Se pagou atrasado" valor={juros} aoMudar={setJuros} />
+          <CampoDinheiro rotulo="Desconto" nome="descontoCentavos" ajuda="Opcional" valor={desconto} aoMudar={setDesconto} />
+        </div>
+      </Recolhido>
     </Formulario>
   );
 }
@@ -400,11 +430,13 @@ function AlterarConta({ conta, aoVoltar, aoGravar }: PropsModo) {
         />
         <CampoData rotulo="Vencimento" nome="vencimento" valor={vencimento} aoMudar={setVencimento} />
       </div>
-      <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
-      <div className="campos-lado-a-lado">
-        <CampoTexto rotulo="Número do boleto ou nota" nome="numeroDocumento" valor={documento} aoMudar={setDocumento} />
-        <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
-      </div>
+      <Recolhido titulo="Mais dados" resumo="Categoria, fornecedor, número do boleto e observação">
+        <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
+        <div className="campos-lado-a-lado">
+          <CampoTexto rotulo="Número do boleto ou nota" nome="numeroDocumento" valor={documento} aoMudar={setDocumento} />
+          <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+        </div>
+      </Recolhido>
     </Formulario>
   );
 }

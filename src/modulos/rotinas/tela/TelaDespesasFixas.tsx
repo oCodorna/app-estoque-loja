@@ -11,7 +11,11 @@ import {
   Dialogo,
   EstadoVazio,
   Formulario,
+  Icone,
+  Numeros,
   Pagina,
+  Recolhido,
+  Situacao,
   Tabela,
   useAvisos,
   useConfirmar,
@@ -19,7 +23,8 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { DespesaFixa } from '../contrato';
-import { novoPedido, useAcao } from './comuns';
+import { novoPedido, plural, useAcao } from './comuns';
+import './contas-balanco.css';
 import { CamposClassificacao, type Classificacao } from './DialogosConta';
 
 export function TelaDespesasFixas() {
@@ -45,17 +50,21 @@ export function TelaDespesasFixas() {
     });
   const colunas: Coluna<DespesaFixa>[] = [
     {
+      titulo: 'Vence todo dia',
+      ordenarPor: (d) => d.diaVencimento,
+      conteudo: (d) => <span className={d.ativa ? 'rotinas-dia' : 'rotinas-dia rotinas-dia-parada'}>{d.diaVencimento}</span>,
+    },
+    {
       titulo: 'Despesa',
       ordenarPor: (d) => d.descricao,
       conteudo: (d) => (
         <>
-          {d.descricao} {!d.ativa && <span className="etiqueta">Parada</span>}
+          <b>{d.descricao}</b> {!d.ativa && <Situacao>Parada</Situacao>}
+          {d.categoriaNome && <div className="secundario">{d.categoriaNome}</div>}
         </>
       ),
     },
-    { titulo: 'Categoria', conteudo: (d) => d.categoriaNome ?? '—' },
-    { titulo: 'Vence todo dia', alinhar: 'direita', ordenarPor: (d) => d.diaVencimento, conteudo: (d) => d.diaVencimento },
-    { titulo: 'Valor', alinhar: 'direita', ordenarPor: (d) => d.valorCentavos, conteudo: (d) => formatarDinheiro(d.valorCentavos) },
+    { titulo: 'Valor', alinhar: 'direita', ordenarPor: (d) => d.valorCentavos, conteudo: (d) => <b className="rotinas-valor">{formatarDinheiro(d.valorCentavos)}</b> },
     {
       titulo: 'Ações',
       alinhar: 'direita',
@@ -66,33 +75,48 @@ export function TelaDespesasFixas() {
       ),
     },
   ];
+  // Na ordem em que vencem; as paradas por último.
+  const linhas = fixas.dados && [...fixas.dados].sort((a, b) => Number(b.ativa) - Number(a.ativa) || a.diaVencimento - b.diaVencimento);
+  const ativas = linhas?.filter((d) => d.ativa) ?? [];
   return (
     <Pagina
       titulo="Despesas de todo mês"
       descricao="Aluguel, internet, contador... O programa lança a conta deste mês e a do próximo sozinho."
       acoes={
         <>
-          <Botao onClick={() => void navegar('/rotinas/contas')}>Voltar às contas</Botao>
+          <Botao onClick={() => void navegar('/rotinas/contas')}><Icone nome="direita" className="rotinas-seta-volta" />Voltar às contas</Botao>
           <Botao
             tipo="principal"
             onClick={() => {
               setEditando('nova');
             }}
           >
+            <Icone nome="mais" />
             Nova despesa fixa
           </Botao>
         </>
       }
     >
       {fixas.erro && <AvisoFixo nivel="erro">{fixas.erro}</AvisoFixo>}
+      {linhas && linhas.length > 0 && (
+        <Numeros
+          itens={[
+            {
+              rotulo: 'Por mês',
+              valor: formatarDinheiro(ativas.reduce((soma, d) => soma + d.valorCentavos, 0)),
+              detalhe: plural(ativas.length, 'despesa', 'despesas'),
+            },
+          ]}
+        />
+      )}
       <Tabela
         rotulo="Despesas fixas"
-        linhas={fixas.dados}
+        linhas={linhas}
         carregando={fixas.carregando}
         colunas={colunas}
         chave={(d) => d.id}
         aoAbrir={setEditando}
-        vazio={<EstadoVazio titulo="Nenhuma despesa fixa.">Cadastre o que se repete todo mês para não precisar lançar de novo.</EstadoVazio>}
+        vazio={<EstadoVazio icone="calendario" titulo="Nenhuma despesa fixa.">Cadastre o que se repete todo mês para não precisar lançar de novo.</EstadoVazio>}
       />
       {editando && (
         <DialogoFixa
@@ -122,7 +146,7 @@ function DialogoFixa({ despesa, aoFechar, aoGravar }: { despesa: DespesaFixa | n
   });
   const [proximo, setProximo] = useState(false);
   return (
-    <Dialogo titulo={despesa ? 'Alterar despesa fixa' : 'Nova despesa fixa'} aoFechar={aoFechar} largo>
+    <Dialogo titulo={despesa ? 'Alterar despesa fixa' : 'Nova despesa fixa'} aoFechar={aoFechar}>
       <Formulario
         aoCancelar={aoFechar}
         aoSalvar={async () => {
@@ -144,8 +168,10 @@ function DialogoFixa({ despesa, aoFechar, aoGravar }: { despesa: DespesaFixa | n
           <CampoDinheiro rotulo="Valor por mês" nome="valorCentavos" ajuda="Se varia, ponha a média e corrija na conta do mês" valor={valor} aoMudar={setValor} />
           <CampoNumero rotulo="Dia do vencimento" nome="diaVencimento" ajuda="31 vira o último dia nos meses curtos" valor={dia} aoMudar={setDia} />
         </div>
-        <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
         {!despesa && <CampoCaixa rotulo="A conta deste mês já foi paga: começar no mês que vem" marcado={proximo} aoMudar={setProximo} />}
+        <Recolhido titulo="Categoria e fornecedor" resumo="Opcional" aberto={classificacao.categoriaId !== null || classificacao.fornecedorId !== null}>
+          <CamposClassificacao valor={classificacao} aoMudar={setClassificacao} />
+        </Recolhido>
       </Formulario>
     </Dialogo>
   );
