@@ -8,7 +8,7 @@ import react from '@vitejs/plugin-react';
 import { chromium } from 'playwright-core';
 import { build } from 'vite';
 
-const cenas = process.argv.slice(2).length ? process.argv.slice(2) : ['papel', 'papel-curto', 'formulario', 'organizar', 'tabela'];
+const cenas = process.argv.slice(2).length ? process.argv.slice(2) : ['papel', 'papel-curto', 'formulario', 'organizar', 'tabela', 'desenhos', 'estados'];
 const saida = resolve('.cache/mostruario');
 mkdirSync(saida, { recursive: true });
 await build({

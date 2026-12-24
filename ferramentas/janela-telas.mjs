@@ -4,7 +4,7 @@
 //   node ferramentas/janela-telas.mjs vendas --so=700,escuro      só alguns tamanhos: 700, escuro, 125, 1920
 //   node ferramentas/janela-telas.mjs vendas --lista              diz os nomes, sem abrir nada
 //   node ferramentas/janela-telas.mjs todos                       todos os lotes
-// Na VPS: flock -o /tmp/app-estoque-verificar.lock nice -n 10 node ferramentas/janela-telas.mjs ...
+// Na VPS, dentro de uma vaga: vez.sh node ferramentas/janela-telas.mjs ...
 //
 // Saída: .cache/telas-<lote>/<cena>[-escuro|-125|-1920].png. Falha se uma cena não abrir, se houver erro no console ou se algo
 // passar da largura. Usa uma cópia dos dados em pasta temporária: nada mexe em .dados-dev nem no programa de outro workspace.
@@ -18,7 +18,8 @@
 //     grande: true,                                 // também em 1920x1080
 //     so125: false,                                 // false: não tirar em 125% (o padrão é tirar)
 //     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
-// Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t).
+// Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t),
+// evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -48,6 +49,8 @@ if (cenas.length === 0) throw new Error('Nenhuma cena com esse nome. Veja os nom
 if (!existsSync('out/main/index.js')) throw new Error('Rode "npm run build" antes.');
 if (!existsSync('.dados-dev/loja.db')) throw new Error('Rode "npm run dados:ficticios" antes.');
 
+/** O mesmo de src/compartilhado. */
+const CANAL_EVENTO = 'loja:evento';
 const problemas = [];
 const tela = await abrirTelaVirtual('1920x1080');
 const raiz = mkdtempSync(join(tmpdir(), 'estoque-telas-'));
@@ -96,6 +99,8 @@ async function rodar(tipo, lista) {
       campo: (nome) => pagina.getByLabel(nome, { exact: true }),
       dialogo: () => pagina.getByRole('dialog').last(),
       tecla: (t) => pagina.keyboard.press(t),
+      evento: (nome, dados) =>
+        programa.evaluate(({ BrowserWindow }, x) => { BrowserWindow.getAllWindows()[0].webContents.send(...x); }, [CANAL_EVENTO, nome, dados]),
       texto: (t) => pagina.getByText(t).first().waitFor(),
     };
     for (const c of lista) {

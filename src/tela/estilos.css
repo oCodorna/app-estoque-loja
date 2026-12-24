@@ -1306,11 +1306,11 @@ option {
   z-index: 20;
   display: grid;
   gap: 0.5rem;
-  max-width: 30rem;
+  max-width: 36rem;
 }
 /* Com papel ao lado, o aviso cabe na coluna do trabalho; com algo preso embaixo, sobe para cima dele. */
 :root:has(.com-papel) .avisos {
-  max-width: min(30rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
+  max-width: min(36rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
 }
 :root:has(.barra-presa) .avisos {
   bottom: 5.75rem;
@@ -1390,6 +1390,83 @@ option {
   font: 700 1.2rem var(--letra-titulo);
   color: var(--texto);
 }
+.menu-com-lupa {
+  display: flex;
+  gap: 2px;
+}
+.menu-com-lupa > a {
+  flex: 1;
+}
+.menu-lupa {
+  width: 2.5rem;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0;
+}
+.dialogo:has(> .procurar) {
+  width: min(38rem, 94vw);
+  margin-top: 9vh;
+}
+.procurar-campo {
+  width: 100%;
+  min-height: 3rem;
+  font-size: 1.1rem;
+}
+/* Altura certa desde o começo: a janela não pula enquanto se digita. */
+.procurar-achados {
+  height: min(24rem, 52vh);
+  overflow-y: auto;
+  margin-top: 0.8rem;
+}
+.procurar-achados > p[role='alert'] {
+  color: var(--erro);
+  font-weight: 600;
+}
+.procurar-grupo {
+  margin: 0.4rem 0 0.15rem;
+  font-size: var(--letra-rotulo);
+  font-weight: 600;
+  color: var(--texto-fraco);
+}
+.procurar-achado {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.procurar-achado > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  align-items: baseline;
+}
+.procurar-achado b {
+  font-weight: 600;
+}
+.procurar-achado small {
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.procurar-achado[aria-selected='true'] {
+  background: var(--marca-clara);
+  color: var(--marca-escura);
+}
+.procurar-teclas {
+  margin-top: 0.8rem;
+}
+.procurar-teclas kbd {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--linha-forte);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 600 0.8125rem var(--letra);
+}
+.procurar-teclas kbd:not(:first-child):nth-of-type(n + 3) {
+  margin-left: 0.8rem;
+}
 .estado-icone,
 .dialogo-icone {
   display: grid;
@@ -1420,7 +1497,7 @@ option {
   gap: 0.8rem;
   margin-bottom: 1rem;
 }
-.dialogo-cabeca h2 {
+.dialogo .dialogo-cabeca h2 {
   margin: 0;
 }
 /* Espera sem hora para acabar: um fio de linha que corre. */
@@ -1501,6 +1578,13 @@ option {
 }
 .dialogo-texto {
   margin-bottom: 1.4rem;
+}
+.dialogo-texto > p + p {
+  margin-top: 0.6rem;
+}
+/* Sem nada para clicar (Fechando o programa), o foco fica na própria janela. */
+.dialogo:focus-visible {
+  outline: none;
 }
 .etiqueta {
   display: inline-block;

@@ -40,8 +40,11 @@ export function Dialogo({
     const antes = document.activeElement;
     if (dialogo && !dialogo.open) dialogo.showModal();
     // autoFocus do React age antes de o diálogo abrir e se perde; garante o foco no primeiro controle.
-    if (dialogo && !dialogo.contains(document.activeElement)) {
-      (dialogo.querySelector<HTMLElement>('[data-foco]') ?? dialogo.querySelector<HTMLElement>('input, select, textarea, button'))?.focus();
+    const pedido = dialogo?.querySelector<HTMLElement>('[data-foco]');
+    // showModal() já põe o foco no primeiro controle: quem pediu com data-foco passa na frente.
+    if (pedido) pedido.focus();
+    else if (dialogo && !dialogo.contains(document.activeElement)) {
+      dialogo.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
     }
     return () => {
       dialogo?.close();
