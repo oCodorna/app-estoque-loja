@@ -19,6 +19,7 @@ import {
 } from '../../../tela/componentes';
 import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { totalizar } from '../calculo';
 import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoDesconto, DialogoGrade, DesenhoDaPeca, NomeDaPeca, useEnviar, useLeitor } from './comum';
 import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
@@ -35,7 +36,6 @@ import {
   useRascunho,
   type ItemRascunho,
 } from './guardado';
-import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 
 type Janela =
   | { tipo: 'pagamento' | 'desconto' | 'caixa' | 'cliente' }

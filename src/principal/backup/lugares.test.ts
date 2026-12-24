@@ -72,14 +72,16 @@ const segurar = (pasta: string) => {
   return { inicio, soltar: () => { soltar(); } };
 };
 const encerrar = () => {
-  const sair = vi.fn();
+  let avisar: () => void = () => undefined;
+  const saiu = new Promise<void>((ok) => { avisar = ok; });
+  const sair = vi.fn(() => { avisar(); });
   const perguntar = vi.fn(async () => true);
   const e = criarEncerramento({
     dadosAbertos: () => true, esperarFila: () => app.backup.esperarFila(), copiar: () => app.backup.concluir(),
     copiaPendente: () => app.backup.copiaPendente(), anotarInacabada: () => { app.backup.anotarInacabada(); },
     avisarTela: () => undefined, perguntar, sair,
   });
-  return { ...e, sair, perguntar };
+  return { ...e, sair, saiu, perguntar };
 };
 const fecharCaixa = async () => {
   await app.executar('vendas.caixa.abrir', { trocoInicialCentavos: 1000 });
@@ -96,7 +98,7 @@ describe('desligar e fechar', () => {
     const e = encerrar();
     expect(e.desligar(['shutdown'])).toBe(true);
     envio.soltar();
-    await vi.waitFor(() => { expect(e.sair).toHaveBeenCalled(); });
+    await e.saiu;
     // Uma cópia só: o X ou o desligamento logo depois do caixa não faz outra igual.
     expect(copias('E')).toEqual(['estoque-2026-12-23_090000-manual.db', 'estoque-2026-12-23_180000-diario.db']);
     expect(copias('copias')).toHaveLength(2);
@@ -110,7 +112,7 @@ describe('desligar e fechar', () => {
     renameSync(em('gaveta'), em('E'));
     const e = encerrar();
     expect(e.desligar(['shutdown'])).toBe(true);
-    await vi.waitFor(() => { expect(e.sair).toHaveBeenCalled(); });
+    await e.saiu;
     expect(copias('E')).toContain('estoque-2026-12-23_180000-diario.db');
     expect(app.backup.copiaPendente()).toBe(false);
   });
@@ -154,17 +156,29 @@ describe('desligar e fechar', () => {
 
   it('caixa e X em seguida, pendrive lento: os 90 segundos não contam as duas cópias', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    disco.esperar = async (destino) => { if (dirname(destino) === em('E')) await new Promise((ok) => setTimeout(ok, 60_000)); };
+    // Um minuto por cópia no pendrive. O relógio de mentira só anda enquanto ele segura uma: o resto é disco de verdade, sem hora
+    // para acabar, e num computador ocupado o limite venceria antes dele.
+    let noPendrive = false;
+    let segundos = 0;
+    disco.esperar = async (destino) => {
+      if (dirname(destino) !== em('E')) return;
+      noPendrive = true;
+      await new Promise((ok) => setTimeout(ok, 60_000));
+      noPendrive = false;
+    };
     await fecharCaixa();
     vender();
     const e = encerrar();
     const fechar = e.fechar();
-    for (let i = 0; i < 40 && !e.sair.mock.calls.length; i++) {
-      await vi.advanceTimersByTimeAsync(5_000);
-      const fim = performance.now() + 60; // o disco é de verdade e precisa de tempo de verdade
-      while (performance.now() < fim) await new Promise((ok) => setImmediate(ok));
+    while (!e.sair.mock.calls.length) {
+      if (noPendrive) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        segundos += 5;
+      }
+      await new Promise((ok) => setImmediate(ok));
     }
     await fechar;
+    expect(segundos).toBe(120); // as duas cópias foram mesmo feitas, e juntas passam dos 90
     expect(e.perguntar).not.toHaveBeenCalled();
     expect(e.sair).toHaveBeenCalled();
   });

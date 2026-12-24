@@ -3,10 +3,10 @@ import { formatarDia, somarMeses } from '../../../compartilhado/datas';
 import { dividirEmParcelas, formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { AvisoFixo, Botao, BuscaCliente, CampoData, CampoDinheiro, CampoNumero, Dialogo, Icone, type NomeIcone } from '../../../tela/componentes';
 import { mensagemDoErro } from '../../../tela/ponte';
+import { campoDeNumero, minimoDoCodigo, PAUSA_MS } from '../../../tela/leitor-na-quantidade';
 import type { ClienteResumo } from '../../comum/contrato';
 import { FORMAS_VENDA, type FiadoTela, type FormaVenda, type PagamentoTela } from '../contrato';
 import { rotuloForma } from './comum';
-import { campoDeNumero, minimoDoCodigo, PAUSA_MS } from './leitor-na-quantidade';
 import { hojeNaTela, type LinhaPagamento } from './guardado';
 
 /** Formas que aparecem uma vez só; cartão e Pix podem repetir (dois cartões, por exemplo). */

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** Telas de verdade ligadas ao serviço de verdade, com banco em memória: o caminho que o lojista faz. */
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
+import { passarTempo } from '../../../testes/relogio-dos-eventos';
 import type { ServicoBackup } from '../../principal/backup/servico';
 import { gravarConfig } from '../../principal/nucleo/configuracoes';
 import { dividaDoCliente } from '../../principal/nucleo/crediario';
@@ -21,7 +22,6 @@ import { rotinas } from './tela';
 
 // A VPS é compartilhada: o prazo padrão estoura quando ela está carregada.
 vi.setConfig({ testTimeout: 30_000 });
-configure({ asyncUtilTimeout: 8000 });
 
 let ctx: ContextoTeste;
 let pedidos: string[];
@@ -444,7 +444,10 @@ describe('balanço', () => {
     expect(await screen.findByText(/A leitura não foi contada/)).toBeTruthy();
     expect(pedidos).not.toContain('rotinas.balanco.definirQuantidade');
     await userEvent.clear(campo);
-    await userEvent.setup({ delay: 80 }).type(campo, '150');
+    for (const tecla of '150') {
+      passarTempo(80); // digitado pela pessoa, mais devagar que o leitor
+      await userEvent.type(campo, tecla);
+    }
     await userEvent.click(screen.getByRole('button', { name: 'Guardar contagem' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Voltar' }));
     expect(contada()).toBe(1);

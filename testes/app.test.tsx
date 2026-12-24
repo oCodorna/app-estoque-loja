@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, configure, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,6 @@ import { criarAplicacao, type Aplicacao } from '../src/principal/aplicacao';
 import { App } from '../src/tela/App';
 
 vi.setConfig({ testTimeout: 40_000 });
-configure({ asyncUtilTimeout: 10_000 }); // a VPS é lenta quando cheia
 let raiz: string;
 let momento: string;
 let app: Aplicacao;

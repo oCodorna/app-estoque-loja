@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-/** Mesmo jeito do módulo Estoque: quatro números bastam para quantidade; a partir de seis é código. */
+/** Quatro números bastam para quantidade; a partir de seis é código. */
 const DIGITOS_DE_QUANTIDADE = 4;
 const DIGITOS_DE_CODIGO = 6;
 /** Valor e desconto podem ter seis números; oito é o menor código de barras. */

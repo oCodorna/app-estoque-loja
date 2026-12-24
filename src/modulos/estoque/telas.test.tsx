@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /** Telas ligadas aos serviços de verdade, com banco em memória. Fica fora de tela/ porque usa o processo principal. */
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
+import { passarTempo } from '../../../testes/relogio-dos-eventos';
 import { paraMomento } from '../../compartilhado/datas';
 import type { ContextoOperacao } from '../../principal/nucleo/contexto';
 import type { Plataforma } from '../../principal/plataforma';
@@ -17,7 +18,6 @@ import { estoque } from './tela';
 
 // Fluxo inteiro por teste, numa máquina que costuma estar carregada.
 vi.setConfig({ testTimeout: 40_000 });
-configure({ asyncUtilTimeout: 10_000 });
 const registro = montarRegistro(modulos);
 let ctx: ContextoTeste;
 let plataforma: Partial<Plataforma>;
@@ -388,7 +388,7 @@ it('leitor na quantidade de etiquetas: o código não vira quantidade, não gera
   await u.clear(quantidade);
   await u.type(quantidade, '5');
   await u.click(quantidade);
-  await new Promise((pronto) => setTimeout(pronto, 1100));
+  passarTempo(1100);
   await u.keyboard(`${codigo(calca)}{Enter}`);
   expect(await screen.findByLabelText('Etiquetas de Calça Azul M')).toHaveProperty('value', '1');
   expect(quantidade).toHaveProperty('value', '5');
