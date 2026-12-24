@@ -63,8 +63,8 @@ const pedidas = [...css.matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)].map(([, 
 const letras = arquivos.filter((f) => f.endsWith('.woff2') && asar.extractFile(pacote, f).toString('latin1', 0, 4) === 'wOF2').map((f) => path.posix.basename(f));
 ok('letras embutidas', ['figtree-latin-wght', 'familjen-grotesk-latin-wght'].every((l) => pedidas.some((p) => p.startsWith(l))) && pedidas.every((p) => letras.includes(p)), `${letras.length} arquivos`);
 
-// Ícone: as mesmas imagens feitas de recursos/icone.png têm que estar no programa e no instalador.
-const ico = fs.readFileSync(path.join(saida, '.icon-ico/icon.ico'));
+// Ícone: as imagens de recursos/icone.ico têm que estar no programa (janela e atalhos) e no instalador. O desinstalador é conferido pelo testar-wine.mjs.
+const ico = fs.readFileSync(cfg.win.icon);
 const imagens = Array.from({ length: ico.readUInt16LE(4) }, (_, n) => ico.subarray(ico.readUInt32LE(18 + n * 16), ico.readUInt32LE(18 + n * 16) + ico.readUInt32LE(14 + n * 16)));
 ok('ícone no programa e no instalador', imagens.length > 3 && [exe.b, inst].every((b) => imagens.every((im) => b.includes(im))), `${imagens.length} tamanhos`);
 

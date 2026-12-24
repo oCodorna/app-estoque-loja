@@ -29,7 +29,7 @@ module.exports = {
   electronLanguages: ['pt-BR', 'en-US'],
   npmRebuild: false, // o better-sqlite3 já traz o binário de Windows pronto
   compression: process.env.ESTOQUE_COMPRESSAO || 'normal',
-  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: join(__dirname, 'recursos/icone.png') },
+  win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: join(__dirname, 'recursos/icone.ico') },
   // A pasta do programa já está pronta aqui e o instalador ainda não foi montado.
   artifactBuildStarted: () => gravarLista(join(process.env.ESTOQUE_SAIDA, 'win-unpacked'), join(__dirname, '.tmp/arquivos-do-programa.nsh')),
   nsis: {
