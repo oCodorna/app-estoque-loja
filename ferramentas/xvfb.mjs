@@ -38,10 +38,10 @@ function baixar() {
 }
 
 /** Devolve { display, parar }. */
-export async function abrirTelaVirtual() {
+export async function abrirTelaVirtual(tamanho = '1366x768') {
   const instalado = doSistema();
   if (!instalado) baixar();
-  const argumentos = ['-displayfd', '3', '-screen', '0', '1366x768x24', '-nolisten', 'tcp'];
+  const argumentos = ['-displayfd', '3', '-screen', '0', `${tamanho}x24`, '-nolisten', 'tcp'];
   const processo = spawn(instalado ?? './Xvfb', argumentos, {
     cwd: instalado ? undefined : join(PASTA, 'usr/bin'),
     env: instalado ? process.env : { ...process.env, LD_LIBRARY_PATH: join(PASTA, 'usr/lib/x86_64-linux-gnu') },

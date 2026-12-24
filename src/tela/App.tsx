@@ -1,11 +1,12 @@
-import { Component, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ReactNode } from 'react';
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
 import type { SituacaoBackup } from '../compartilhado/backup';
+import { CONFIG_PADRAO } from '../compartilhado/config-loja';
 import type { SituacaoRelogio } from '../compartilhado/relogio';
 import { TelaBackup } from '../modulos/configuracoes/tela/TelaBackup';
 import { telas } from '../modulos/telas';
 import { AvisoRelogio } from './AvisoRelogio';
-import { AvisoFixo, Botao, Dialogo, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao } from './componentes';
+import { AvisoFixo, Botao, Dialogo, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao, Simbolo } from './componentes';
 import { Menu } from './componentes/Menu';
 import { useConsulta, useEvento } from './ponte';
 
@@ -32,11 +33,14 @@ function Moldura() {
   // Ao abrir com data suspeita as telas esperam; com o programa em uso elas ficam montadas, para não perder o digitado.
   const [aberto, setAberto] = useState(false);
   if (!aberto && relogio?.problema === null) setAberto(true);
+  const { dados: config, recarregar: relerLoja } = useConsulta('configuracoes.loja.ler');
+  // O nome da loja é a marca do programa: ao sair de Dados da loja, a etiqueta do menu já mostra o novo.
+  useEffect(relerLoja, [pathname, relerLoja]);
   useEvento('backup:situacao', setRecente);
   useEvento('relogio:situacao', setRelogioRecente);
   useEvento('programa:fechando', setFechando);
 
-  if (!inicial.dados) return <div className="tela-cheia">{inicial.erro ?? 'Abrindo…'}</div>;
+  if (!inicial.dados) return <Abrindo erro={inicial.erro} />;
 
   const problema = inicial.dados.problemaNosDados;
   if (problema) {
@@ -55,7 +59,8 @@ function Moldura() {
   ) : (
     relogio?.problema && <AvisoRelogio problema={relogio.problema} aoResolver={setRelogioRecente} />
   );
-  if (!aberto) return porCima || <div className="tela-cheia">{relogioInicial.erro ?? 'Abrindo…'}</div>;
+  if (!aberto) return porCima || <Abrindo erro={relogioInicial.erro} />;
+  const situacaoBackup = recente ?? inicial.dados.backup;
   const rotas = telas.flatMap((t) => t.rotas);
   return (
     <div className="moldura">
@@ -70,9 +75,9 @@ function Moldura() {
       >
         Pular o menu
       </a>
-      <Menu telas={telas} />
+      <Menu telas={telas} loja={config?.['loja.nome'] ?? CONFIG_PADRAO['loja.nome']} backup={situacaoBackup} />
       <main id="conteudo" className="conteudo" tabIndex={-1}>
-        <FaixaBackup situacao={recente ?? inicial.dados.backup} />
+        <FaixaBackup situacao={situacaoBackup} />
         <BarreiraDeErro key={pathname}>
           <Routes>
             {rotas.map((r) => (
@@ -93,10 +98,20 @@ function Moldura() {
   );
 }
 
+function Abrindo({ erro }: { erro: string | null }) {
+  return (
+    <div className="tela-cheia">
+      <Simbolo tamanho={72} />
+      {erro ?? 'Abrindo…'}
+    </div>
+  );
+}
+
+/** Só a falha da cópia ocupa o alto de todas as telas. O resto fica no pé do menu e nos avisos do Início. */
 function FaixaBackup({ situacao }: { situacao: SituacaoBackup }) {
   const navegar = useNavigate();
   const { pathname } = useLocation();
-  if (situacao.nivel === 'ok' || situacao.mensagem === null || pathname === '/configuracoes/backup') return null;
+  if (situacao.nivel !== 'erro' || situacao.mensagem === null || pathname === '/configuracoes/backup') return null;
   return (
     <AvisoFixo
       nivel={situacao.nivel}

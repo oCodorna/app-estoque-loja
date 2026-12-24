@@ -1,0 +1,120 @@
+/*
+ * Ateliê: jeans cru, linha de pesponto ocre e etiqueta de papel.
+ * Toda cor do programa sai daqui. Claro e escuro são desenhados em par: nome novo entra nos dois.
+ */
+:root {
+  color-scheme: light;
+  /* Chão e papel */
+  --fundo: #f3f2f0;
+  --papel: #ffffff;
+  --papel-baixo: #f8f7f5;
+  --linha: #e2dfda;
+  --linha-forte: #c8c4bc;
+  --borda: #85837e; /* 3:1 no papel, para contorno de campo */
+  /* Texto */
+  --texto: #1a2433;
+  --texto-fraco: #535c69; /* 6:1 no fundo */
+  /* Jeans */
+  --marca: #26507f;
+  --marca-escura: #1b3c62;
+  --marca-clara: #e5edf6;
+  --marca-suave: #a9c1dc;
+  --sobre-marca: #ffffff;
+  /* Menu, a peça de jeans */
+  --tecido: #1f4069;
+  --tecido-alto: #2d5483;
+  --tecido-trama: rgb(255 255 255 / 0.045);
+  --sobre-tecido: #ffffff;
+  --sobre-tecido-fraco: #c3d3e6;
+  --menu-aqui: #ffffff;
+  /* Linha de costura */
+  --costura: #e09f3e;
+  --costura-no-papel: #c07c17;
+  /* Etiqueta de preço */
+  --etiqueta: #f4ecdb;
+  --etiqueta-borda: #dccfb2;
+  --etiqueta-texto: #1b3c62;
+  --ilhos: #b9ab8b;
+  /* Fundo atrás do desenho da peça */
+  --cabide: #edeae5;
+  --traco: #1a2433;
+  --peca-neutra: #a9b0b8;
+  /* Situação */
+  --erro: #a8231d;
+  --erro-escuro: #83170f;
+  --erro-claro: #fbe9e7;
+  --sobre-erro: #ffffff;
+  --atencao: #714700;
+  --atencao-clara: #fcf0d6;
+  --sucesso: #1b6340;
+  --sucesso-claro: #e2f2e8;
+  --foco: #b8590a;
+  --veu: rgb(20 30 45 / 0.5);
+  --desligado: #e6e4e0;
+  --dica: #1a2433;
+  --sobre-dica: #ffffff;
+  /* Sombra só no que está solto por cima do balcão */
+  --sombra-papel: 0 1px 2px rgb(40 35 25 / 0.08), 0 10px 24px -12px rgb(40 35 25 / 0.22);
+  --sombra-alta: 0 2px 6px rgb(40 35 25 / 0.1), 0 24px 48px -16px rgb(40 35 25 / 0.34);
+  /* Medidas */
+  --raio-pequeno: 6px;
+  --raio: 9px;
+  --raio-grande: 14px;
+  --largura-menu: 232px;
+  --margem: 28px;
+  /* Letra */
+  --letra: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
+  --letra-titulo: 'Familjen Grotesk Variable', 'Segoe UI', system-ui, sans-serif;
+  --letra-rotulo: 0.875rem; /* 14 px */
+  /* Movimento */
+  --rapido: 150ms;
+  --calmo: 220ms;
+  --saida: cubic-bezier(0.2, 0.8, 0.3, 1);
+  font-size: 16px;
+}
+:root[data-tema='escuro'] {
+  color-scheme: dark;
+  --fundo: #121923;
+  --papel: #1b2532;
+  --papel-baixo: #18212d;
+  --linha: #2d394a;
+  --linha-forte: #435368;
+  --borda: #75869d;
+  --texto: #f2efe9;
+  --texto-fraco: #adb7c5;
+  --marca: #92bbea;
+  --marca-escura: #b6d3f4;
+  --marca-clara: #25384f;
+  --marca-suave: #46668b;
+  --sobre-marca: #0f1c2d;
+  --tecido: #182c47;
+  --tecido-alto: #28456a;
+  --tecido-trama: rgb(255 255 255 / 0.03);
+  --sobre-tecido: #f4f1eb;
+  --sobre-tecido-fraco: #aebfd4;
+  --menu-aqui: #2f4d75;
+  --costura: #dc9c3f;
+  --costura-no-papel: #e4a94f;
+  --etiqueta: #e9dfca;
+  --etiqueta-borda: #e9dfca;
+  --etiqueta-texto: #182c47;
+  --ilhos: #94845f;
+  --cabide: #2a3646;
+  --traco: #f2efe9;
+  --peca-neutra: #7d8997;
+  --erro: #ff9f95;
+  --erro-escuro: #ffc0b9;
+  --erro-claro: #46231f;
+  --sobre-erro: #2c0d0a;
+  --atencao: #f3c36b;
+  --atencao-clara: #3d2f14;
+  --sucesso: #84d5a6;
+  --sucesso-claro: #18382a;
+  --foco: #f5b453;
+  --veu: rgb(5 9 15 / 0.66);
+  --desligado: #2a3442;
+  --dica: #f2efe9;
+  --sobre-dica: #121923;
+  --sombra-papel: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 24px -12px rgb(0 0 0 / 0.55);
+  --sombra-alta: 0 2px 6px rgb(0 0 0 / 0.35), 0 24px 48px -12px rgb(0 0 0 / 0.7);
+}

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import caminhoElectron from 'electron';
+import { irPeloMenu } from './menu.mjs';
 import { abrirTelaVirtual } from './xvfb.mjs';
 
 const conferir = (condicao, texto) => {
@@ -41,7 +42,7 @@ const fechar = async () => {
   programa = undefined;
 };
 const foto = (nome) => pagina.screenshot({ path: join(imagens, `${nome}.png`) });
-const menu = (nome) => pagina.getByRole('navigation').getByRole('link', { name: nome, exact: true }).click();
+const menu = (nome) => irPeloMenu(pagina, nome);
 const temMarca = async () => {
   await menu('Marcas');
   await pagina.getByRole('cell', { name: 'Marca Guardada', exact: true }).waitFor();
