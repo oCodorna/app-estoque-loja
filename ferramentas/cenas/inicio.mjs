@@ -132,11 +132,11 @@ export const cenas = [
     },
   },
   {
-    // Falta no dinheiro o que sobra no Pix. Fecha o caixa da loja inventada: fica depois das outras.
+    // Falta no dinheiro e sobra no crédito, a forma de nome mais comprido. Fecha o caixa da loja inventada: fica depois das outras.
     nome: 'relatorio-caixas-nao-bateu', repetir: false, endereco: '#/relatorios/caixas',
     passos: async (a) => {
       const { aberto } = await a.chamar('vendas.caixa.situacao');
-      const contado = Object.fromEntries(aberto.formas.map((f) => [f.forma, f.esperadoCentavos + ({ dinheiro: -5000, pix: 5000 }[f.forma] ?? 0)]));
+      const contado = Object.fromEntries(aberto.formas.map((f) => [f.forma, f.esperadoCentavos + ({ dinheiro: -5000, credito: 105000 }[f.forma] ?? 0)]));
       await a.chamar('vendas.caixa.fechar', { caixaId: aberto.id, contado, observacao: '', confirmacoes: ['diferenca_caixa'] });
       await a.pagina.reload();
       await pronto(a);

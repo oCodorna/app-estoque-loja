@@ -116,7 +116,7 @@ function TabelaRelatorio({ r }: { r: Relatorio }) {
     [r, comEstilo, somem],
   );
   return (
-    <div className={r.colunas.length <= 4 ? 'relatorios-tabela relatorios-tabela-curta' : 'relatorios-tabela'}>
+    <div className={`relatorios-tabela${r.colunas.length <= 4 ? ' relatorios-tabela-curta' : ''}${r.id === 'caixas' ? ' relatorios-tabela-caixas' : ''}`}>
       <Tabela
         rotulo={r.titulo}
         linhas={linhas}
