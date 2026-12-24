@@ -1,0 +1,154 @@
+/* Dados da loja: três assuntos separados por espaço; ao lado, o comprovante de verdade */
+.configuracoes-bloco {
+  display: grid;
+  gap: 0.6rem;
+}
+.configuracoes-bloco + .configuracoes-bloco {
+  margin-top: 0.6rem;
+}
+.configuracoes-par {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 0.8rem 1rem;
+}
+/* Cada regra é uma linha: o que é à esquerda, o número à direita. */
+.configuracoes-regras {
+  padding: 0.15rem 1.1rem;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-grande);
+}
+.configuracoes-regras > * {
+  padding-block: 0.25rem;
+}
+.configuracoes-regras > * + * {
+  border-top: 1px solid var(--linha);
+}
+.configuracoes-regras .campo {
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  gap: 0 1rem;
+  align-items: center;
+}
+.configuracoes-regras .campo > label {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.configuracoes-regras .campo > input {
+  grid-area: 1 / 2;
+}
+.configuracoes-regras .campo:has(.campo-ajuda) > input {
+  grid-area: 1 / 2 / span 2;
+}
+.configuracoes-regras .campo-erro {
+  grid-column: 1 / -1;
+}
+.configuracoes-regras .campo-caixa {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+.configuracoes-comprovante {
+  display: grid;
+  gap: 0.3rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.configuracoes-comprovante .secundario {
+  margin-bottom: 0.2rem;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+.configuracoes-comprovante > b {
+  font: 700 1.35rem/1.2 var(--letra-titulo);
+}
+.configuracoes-pecas {
+  display: grid;
+  gap: 0.6rem;
+  margin-block: 0.5rem;
+  padding-block: 0.8rem;
+  border-block: 1.5px dashed var(--linha-forte);
+}
+.configuracoes-pecas i {
+  height: 0.5rem;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--linha) 58%, transparent 0 78%, var(--linha) 0);
+}
+.configuracoes-pecas i:nth-child(2) {
+  background: linear-gradient(to right, var(--linha) 40%, transparent 0 82%, var(--linha) 0);
+}
+
+/* Cópias de segurança: primeiro como está, depois onde fica, por fim como voltar atrás */
+.configuracoes-como-esta {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 1.1rem 1.4rem;
+  border-radius: var(--raio-grande);
+}
+.configuracoes-como-esta p {
+  max-width: 60rem;
+}
+.configuracoes-como-esta p:first-child {
+  font: 700 1.5rem/1.25 var(--letra-titulo);
+}
+.configuracoes-como-esta p + p {
+  margin-top: 0.2rem;
+}
+.configuracoes-como-esta-ok {
+  background: var(--sucesso-claro);
+  color: var(--sucesso);
+}
+.configuracoes-como-esta-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.configuracoes-como-esta-erro {
+  background: var(--erro-claro);
+  color: var(--erro);
+}
+.configuracoes-parte {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 0.7rem;
+}
+.configuracoes-parte > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.configuracoes-parte .tabela :is(th, td) {
+  padding-block: 0.45rem;
+}
+.configuracoes-parte .tabela td:last-child {
+  white-space: nowrap;
+}
+.configuracoes-parte .tabela small {
+  display: block;
+  color: var(--texto-fraco);
+}
+.configuracoes-data {
+  font-weight: 650;
+  white-space: nowrap;
+}
+/* Endereço de pasta não tem espaço onde quebrar. */
+.configuracoes-caminho {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.configuracoes-falhou {
+  color: var(--erro);
+  font-weight: 600;
+}
+.configuracoes-mostrar-mais {
+  justify-self: start;
+}
+.configuracoes-do-zero {
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--linha-forte);
+}
+@media (min-width: 1181px) {
+  .configuracoes-parte .tabela .so-na-estreita {
+    display: none;
+  }
+}

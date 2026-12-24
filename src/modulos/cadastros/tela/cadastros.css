@@ -1,0 +1,102 @@
+/* Listas curtas: estreitas, para o olho ir do nome às ações sem atravessar a tela. O cabeçalho acompanha. */
+.pagina:has(> .cadastros-lista) {
+  width: 100%;
+  max-width: 47.5rem;
+  margin-inline: 0;
+}
+.cadastros-lista .tabela :is(th, td) {
+  padding-block: 0.4rem;
+}
+.cadastros-lista .tabela td:last-child {
+  white-space: nowrap;
+  width: 1%;
+  padding-right: 0.65rem;
+}
+.cadastros-lista .tabela-filtros input[type='search'] {
+  max-width: 20rem;
+}
+.cadastros-lista .tabela-filtros > .campo-caixa {
+  margin-left: auto;
+}
+.cadastros-lista .tabela .botao {
+  vertical-align: middle;
+}
+.cadastros-lista .botao-discreto {
+  font-size: 0.9375rem;
+}
+.cadastros-nome {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  font-weight: 650;
+}
+.cadastros-nome small {
+  display: block;
+  font-weight: 400;
+  color: var(--texto-fraco);
+}
+.cadastros-inativo,
+.cadastros-nenhum {
+  color: var(--texto-fraco);
+}
+.cadastros-mover {
+  width: 2.5rem;
+  padding: 0;
+}
+
+/* Tamanhos: a fita métrica com a ordem de agora. Fica à vista enquanto a lista rola. */
+.cadastros-fita {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  list-style: none;
+  margin: 0;
+  padding: 0 0.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--etiqueta-texto);
+  background: var(--etiqueta);
+  border: 1px solid var(--etiqueta-borda);
+  border-radius: 6px;
+  box-shadow: 0 0 0 0.6rem var(--fundo);
+}
+.cadastros-fita li {
+  position: relative;
+  flex: 1 0 auto;
+  min-width: 2.5rem;
+  padding: 0.75rem 0.45rem 0.4rem;
+  text-align: center;
+  font: 700 1rem/1.3 var(--letra-titulo);
+  /* Um risco comprido por tamanho e os curtos entre eles. */
+  background: linear-gradient(currentColor, currentColor) 50% 0 / 1.5px 9px no-repeat, repeating-linear-gradient(to right, currentColor 0 1px, transparent 1px 20%) 0 0 / 100% 5px no-repeat;
+}
+.cadastros-fita .cadastros-fita-movido {
+  color: var(--sobre-marca);
+  background: var(--marca);
+}
+
+/* Cores: a cartela */
+.cadastros-amostra {
+  flex-shrink: 0;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--raio);
+  border: 1px solid color-mix(in oklab, var(--traco) 30%, transparent);
+}
+.cadastros-sem-amostra {
+  background: repeating-linear-gradient(135deg, var(--linha-forte) 0 1px, transparent 1px 6px);
+}
+.cadastros-cor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.5rem;
+  align-items: start;
+}
+.cadastros-cor-campos {
+  display: grid;
+  gap: 0.9rem;
+}
+.cadastros-cor input[type='color'] {
+  padding: 0.25rem;
+  cursor: pointer;
+}

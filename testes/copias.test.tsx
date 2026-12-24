@@ -86,3 +86,15 @@ it('cópia com data no futuro aparece marcada', async () => {
   render(<App />);
   expect(await screen.findByText(/24\/01\/2027.*\(data errada\)/)).toBeTruthy();
 });
+
+it('muitas cópias: mostra as mais novas e o resto num clique', async () => {
+  for (let i = 0; i < 7; i += 1) {
+    momento = `2026-12-23 1${i}:00:00`;
+    await app.backup.copiar('manual');
+  }
+  render(<App />);
+  await screen.findByRole('button', { name: /Restaurar cópia de 23\/12\/2026 16:00/ });
+  expect(screen.queryByRole('button', { name: /Restaurar cópia de 23\/12\/2026 10:00/ })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /^Mostrar mais/ }));
+  expect(screen.getByRole('button', { name: /Restaurar cópia de 23\/12\/2026 10:00/ })).toBeTruthy();
+});

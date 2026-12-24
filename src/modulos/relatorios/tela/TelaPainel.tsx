@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { formatarMomento, lerData } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { AvisoFixo, Botao, Dica, Icone, Pagina, useAvisos, type NomeIcone } from '../../../tela/componentes';
+import { Botao, Dica, EstadoErro, Icone, Pagina, Passos, Trocador, useAvisos, type NomeIcone } from '../../../tela/componentes';
+import { useApareceu } from '../../../tela/fichas';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Alerta, Comparacao, IdRelatorio, Painel, PassoInicial, TipoAlerta } from '../contrato';
 import { formatarValorDe } from '../formatar';
@@ -36,15 +37,14 @@ export function TelaPainel() {
         ) : undefined
       }
     >
-      {erro && <AvisoFixo nivel="erro">{erro}</AvisoFixo>}
+      {erro && <EstadoErro aoTentarDeNovo={recarregar}>{erro}</EstadoErro>}
       {!p && !erro && <p className="carregando">Carregando…</p>}
-      {p?.primeirosPassos && <PrimeirosPassos passos={p.primeirosPassos} />}
-      {p?.primeirosPassos && p.alertas.length > 0 && <Alertas alertas={p.alertas} />}
+      {p?.primeirosPassos && <PrimeirosPassos passos={p.primeirosPassos} alertas={p.alertas} />}
       {p && !p.primeirosPassos && (
         <>
           <Resumo p={p} />
           <div className="relatorios-meio">
-            <Grafico dados={p.ultimosDias} />
+            <Grafico dados={p.ultimosDias} comHoje />
             <Alertas alertas={p.alertas} />
           </div>
           <DetalheDoMes />
@@ -54,29 +54,21 @@ export function TelaPainel() {
   );
 }
 
-function PrimeirosPassos({ passos }: { passos: PassoInicial[] }) {
-  const proximo = passos.findIndex((s) => !s.feito);
+/** Loja nova: o passo da vez em destaque; ao lado, o que pede atenção e a saída para quem está trocando de computador. */
+function PrimeirosPassos({ passos, alertas }: { passos: PassoInicial[]; alertas: Alerta[] }) {
   return (
-    <section className="cartao">
-      <h2>Siga estes passos, na ordem</h2>
-      <p>
-        Já usava em outro computador? <Link to="/configuracoes/backup">Restaure a cópia</Link> antes de começar.
-      </p>
-      <ol className="relatorios-passos">
-        {passos.map((s, i) => (
-          <li key={s.destino} className={s.feito ? 'relatorios-passo-feito' : i === proximo ? 'relatorios-passo-atual' : ''}>
-            <span className="relatorios-passo-numero" aria-hidden="true">
-              {s.feito ? <Icone nome="certo" /> : i + 1}
-            </span>
-            <span>
-              <Link to={s.destino}>{s.titulo}</Link>
-              {s.feito && <span className="etiqueta">Feito</span>}
-              <small>{s.detalhe}</small>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
+    <div className="relatorios-comeco">
+      <section className="cartao relatorios-passos">
+        <h2>Siga estes passos, na ordem</h2>
+        <Passos passos={passos.map((s) => ({ titulo: <Link to={s.destino}>{s.titulo}</Link>, detalhe: s.detalhe, feito: s.feito }))} />
+      </section>
+      <div className="relatorios-comeco-lado">
+        {alertas.length > 0 && <Alertas alertas={alertas} />}
+        <p className="relatorios-outro-computador">
+          Já usava em outro computador? <Link to="/configuracoes/backup">Restaure a cópia</Link> antes de começar.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -87,9 +79,6 @@ function Resumo({ p }: { p: Painel }) {
   return (
     <div className="relatorios-topo">
       <section className="relatorios-hoje">
-        <svg className="relatorios-hoje-fio" width="64" height="120" viewBox="0 0 64 120" aria-hidden="true">
-          <path className="fio" d="M62 60C44 60 40 88 26 86S16 58 26 54 30 86 0 74" />
-        </svg>
         <h2>
           Vendas de hoje <Dica sobre="Vendas de hoje">Já com descontos, trocas e devoluções.</Dica>
         </h2>
@@ -112,6 +101,7 @@ function Resumo({ p }: { p: Painel }) {
         </Medida>
         <Medida
           titulo="Lucro bruto do mês"
+          naBorda
           ajuda="Vendas menos o custo das peças. Ainda falta tirar as despesas."
           valor={formatarDinheiro(p.lucroMesCentavos)}
           negativo={p.lucroMesCentavos < 0}
@@ -134,6 +124,7 @@ function Resumo({ p }: { p: Painel }) {
         </Medida>
         <Medida
           titulo="Caixa"
+          naBorda
           ajuda={
             p.caixa
               ? `Aberto em ${formatarMomento(p.caixa.abertoEm)}. Em Pix, cartão e outras formas: ${formatarDinheiro(p.caixa.outrasFormasCentavos)}.`
@@ -161,11 +152,29 @@ function Dinheiro({ centavos }: { centavos: number }) {
   );
 }
 
-function Medida({ titulo, ajuda, valor, negativo = false, children }: { titulo: string; ajuda: string; valor: string; negativo?: boolean; children?: ReactNode }) {
+function Medida({
+  titulo,
+  ajuda,
+  valor,
+  negativo = false,
+  naBorda = false,
+  children,
+}: {
+  titulo: string;
+  ajuda: string;
+  valor: string;
+  negativo?: boolean;
+  /** Na coluna da direita, a explicação abre para o lado de dentro. */
+  naBorda?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div>
       <dt>
-        {titulo} <Dica sobre={titulo}>{ajuda}</Dica>
+        {titulo}{' '}
+        <Dica sobre={titulo} lado={naBorda ? 'esquerda' : 'centro'}>
+          {ajuda}
+        </Dica>
       </dt>
       <dd className={negativo ? 'numero-grande relatorios-negativo' : 'numero-grande'}>{valor}</dd>
       <dd>{children}</dd>
@@ -199,8 +208,12 @@ const ICONE_ALERTA: Record<TipoAlerta, NomeIcone> = {
   pecas_paradas: 'parada',
 };
 
-/** Resolver, olhar e, no fim, a cópia de segurança que só pede atenção: essa já está sempre no pé do menu. */
-const pesoDoAlerta = (a: Alerta) => (a.nivel === 'erro' ? 0 : a.tipo === 'backup' ? 2 : 1);
+/**
+ * Cópia que falhou vem antes de tudo, para nunca ficar entre os recolhidos. Depois resolver, olhar e, no fim, a cópia que só
+ * pede atenção: essa já está sempre no pé do menu.
+ */
+const pesoDoAlerta = (a: Alerta) => (a.tipo === 'backup' ? (a.nivel === 'erro' ? 0 : 3) : a.nivel === 'erro' ? 1 : 2);
+const emLista = new Intl.ListFormat('pt-BR');
 const ALERTAS_ABERTOS = 4;
 
 /** Os quatro mais importantes ficam à vista; o resto abre num clique, para o quadro caber na primeira tela. */
@@ -208,6 +221,7 @@ function Alertas({ alertas }: { alertas: Alerta[] }) {
   const emOrdem = [...alertas].sort((a, b) => pesoDoAlerta(a) - pesoDoAlerta(b));
   // Esconder um só não poupa nada.
   const corte = emOrdem.length > ALERTAS_ABERTOS + 1 ? ALERTAS_ABERTOS : emOrdem.length;
+  const recolhidos = emOrdem.slice(corte);
   return (
     <section className="cartao relatorios-alertas">
       <h2>
@@ -220,12 +234,15 @@ function Alertas({ alertas }: { alertas: Alerta[] }) {
       ) : (
         <>
           <LinhasDeAlerta alertas={emOrdem.slice(0, corte)} />
-          {corte < emOrdem.length && (
+          {recolhidos.length > 0 && (
             <details className="relatorios-mais-alertas">
               <summary>
-                <Icone nome="baixo" tamanho={18} /> Mais {emOrdem.length - corte} avisos
+                <Icone nome="baixo" tamanho={18} />
+                <span>
+                  Mais {recolhidos.length}: <span>{emLista.format(recolhidos.map((a) => a.titulo))}</span>
+                </span>
               </summary>
-              <LinhasDeAlerta alertas={emOrdem.slice(corte)} />
+              <LinhasDeAlerta alertas={recolhidos} />
             </details>
           )}
         </>
@@ -256,38 +273,32 @@ function LinhasDeAlerta({ alertas }: { alertas: Alerta[] }) {
   );
 }
 
-const DETALHES: { id: IdRelatorio; rotulo: string }[] = [
-  { id: 'mais-vendidos', rotulo: 'Mais vendidos' },
-  { id: 'vendas-por', rotulo: 'Categorias' },
-  { id: 'vendas-formas', rotulo: 'Formas de pagamento' },
+const DETALHES: { valor: IdRelatorio; rotulo: string }[] = [
+  { valor: 'mais-vendidos', rotulo: 'Mais vendidos' },
+  { valor: 'vendas-por', rotulo: 'Categorias' },
+  { valor: 'vendas-formas', rotulo: 'Formas de pagamento' },
 ];
 
-/** Um quadro só, que troca de assunto: os mesmos relatórios do menu, no mês de agora. */
+/** Um quadro só, que troca de assunto: os mesmos relatórios do menu, no mês de agora. Só faz a conta quando aparece na tela. */
 function DetalheDoMes() {
   const [id, setId] = useState<IdRelatorio>('mais-vendidos');
-  const { dados: r, erro } = useConsulta('relatorios.relatorio.gerar', { id, filtros: { periodo: 'mes' } });
+  const [quadro, apareceu] = useApareceu<HTMLElement>();
   return (
-    <section className="cartao relatorios-detalhe">
+    <section className="cartao relatorios-detalhe" ref={quadro}>
       <header>
         <h2>O mês em detalhe</h2>
-        <div className="relatorios-trocar" role="group" aria-label="O que ver do mês">
-          {DETALHES.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              aria-pressed={d.id === id}
-              onClick={() => {
-                setId(d.id);
-              }}
-            >
-              {d.rotulo}
-            </button>
-          ))}
-        </div>
+        <Trocador rotulo="O que ver do mês" opcoes={DETALHES} valor={id} aoMudar={setId} />
         <Link to={`/relatorios/${id}`}>Abrir o relatório</Link>
       </header>
-      {erro && <p role="alert">{erro}</p>}
-      {r?.id === id && (r.grafico ? <Barras key={id} dados={{ ...r.grafico, pontos: r.grafico.pontos.slice(0, 6) }} /> : <p className="secundario">Ainda há pouca venda neste mês para comparar.</p>)}
+      <div className="relatorios-detalhe-corpo">{apareceu && <BarrasDoMes key={id} id={id} />}</div>
     </section>
   );
+}
+
+function BarrasDoMes({ id }: { id: IdRelatorio }) {
+  const { dados: r, erro } = useConsulta('relatorios.relatorio.gerar', { id, filtros: { periodo: 'mes' } });
+  if (erro) return <p role="alert">{erro}</p>;
+  if (!r) return <p className="carregando">Carregando…</p>;
+  if (!r.grafico) return <p className="secundario">Ainda há pouca venda neste mês para comparar.</p>;
+  return <Barras dados={{ ...r.grafico, pontos: r.grafico.pontos.slice(0, 6) }} />;
 }

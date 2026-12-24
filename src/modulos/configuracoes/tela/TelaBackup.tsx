@@ -1,8 +1,12 @@
 import { useState } from 'react';
-import { ROTULO_BACKUP, type CopiaDisponivel } from '../../../compartilhado/backup';
+import { ROTULO_BACKUP, type CopiaDisponivel, type SituacaoBackup } from '../../../compartilhado/backup';
 import { formatarMomento } from '../../../compartilhado/datas';
-import { AvisoFixo, Botao, EstadoVazio, Pagina, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
+import { AvisoFixo, Botao, EstadoVazio, Icone, Pagina, Situacao, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta, useEvento } from '../../../tela/ponte';
+import './configuracoes.css';
+
+/** As mais novas primeiro; o resto abre num clique. */
+const COPIAS_A_VISTA = 5;
 
 const formatarTamanho = (bytes: number) =>
   `${(bytes / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
@@ -18,6 +22,7 @@ export function TelaBackup() {
   const situacao = useConsulta('configuracoes.backup.situacao');
   const copias = useConsulta('configuracoes.backup.listar');
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [todas, setTodas] = useState(false);
   const avisos = useAvisos();
   const confirmar = useConfirmar();
   const recarregar = () => {
@@ -114,16 +119,36 @@ export function TelaBackup() {
     });
   };
 
+  const backup = situacao.dados?.backup;
+  const locais = backup ? [backup.pastaLocal, ...(backup.pastaReserva ? [backup.pastaReserva] : [])] : [];
+  const ilegiveis = copias.dados?.ilegiveis ?? [];
+  const dadosAbertos = situacao.dados?.problemaNosDados === null;
+  // Os dados não abriram: a pessoa veio aqui para restaurar. Isso vem primeiro e nada fica recolhido.
+  const semDados = situacao.dados !== undefined && !dadosAbertos;
+  const lista = copias.dados?.copias;
+  const corte = semDados || todas ? Infinity : COPIAS_A_VISTA;
+
   const colunas: Coluna<CopiaDisponivel>[] = [
-    { titulo: 'Data', conteudo: (c) => formatarMomento(c.criadaEm) + (c.dataErrada ? ' (data errada)' : ''), ordenarPor: (c) => c.criadaEm },
-    { titulo: 'Tipo', conteudo: (c) => ROTULO_BACKUP[c.tipo] },
-    { titulo: 'Pasta', conteudo: (c) => c.pasta },
-    { titulo: 'Tamanho', alinhar: 'direita', conteudo: (c) => formatarTamanho(c.tamanhoBytes) },
+    {
+      titulo: 'Data',
+      conteudo: (c) => (
+        <>
+          <b className="configuracoes-data">{formatarMomento(c.criadaEm) + (c.dataErrada ? ' (data errada)' : '')}</b>
+          <small className="so-na-estreita secundario">{ROTULO_BACKUP[c.tipo]}</small>
+        </>
+      ),
+      // Pôr em ordem só um pedaço da lista enganaria.
+      ...((lista?.length ?? 0) <= corte ? { ordenarPor: (c: CopiaDisponivel) => c.criadaEm } : {}),
+    },
+    { titulo: 'Tipo', soNaLarga: true, conteudo: (c) => ROTULO_BACKUP[c.tipo] },
+    { titulo: 'Pasta', conteudo: (c) => <span className="configuracoes-caminho">{c.pasta}</span> },
+    { titulo: 'Tamanho', alinhar: 'direita', soNaLarga: true, conteudo: (c) => formatarTamanho(c.tamanhoBytes) },
     {
       titulo: 'Ações',
       alinhar: 'direita',
       conteudo: (c) => (
         <Botao
+          tipo={semDados && c === lista?.[0] ? 'principal' : 'comum'}
           disabled={ocupado !== null}
           aria-label={`Restaurar cópia de ${formatarMomento(c.criadaEm)}`}
           onClick={() => void restaurar(c.caminho, formatarMomento(c.criadaEm))}
@@ -133,10 +158,94 @@ export function TelaBackup() {
       ),
     },
   ];
-  const backup = situacao.dados?.backup;
-  const locais = backup ? [backup.pastaLocal, ...(backup.pastaReserva ? [backup.pastaReserva] : [])] : [];
-  const ilegiveis = copias.dados?.ilegiveis ?? [];
-  const dadosAbertos = situacao.dados?.problemaNosDados === null;
+
+  const ondeFicam = backup && (
+    <section className="configuracoes-parte" key="onde">
+      <header>
+        <h2>Onde as cópias são guardadas</h2>
+        {dadosAbertos && (
+          <Botao disabled={ocupado !== null} onClick={() => void fazer('Copiando para a pasta escolhida…', () => adicionar())}>
+            <Icone nome="mais" /> Adicionar pendrive ou pasta
+          </Botao>
+        )}
+      </header>
+      <Tabela
+        rotulo="Pastas das cópias"
+        linhas={[...locais, ...backup.pastasExtras]}
+        chave={(p) => p}
+        colunas={[
+          {
+            titulo: 'Pasta',
+            conteudo: (p) => (
+              <span className="configuracoes-caminho">
+                {p}
+                {locais.includes(p) && <small>Neste computador</small>}
+              </span>
+            ),
+          },
+          { titulo: 'Última cópia', conteudo: (p) => <UltimaCopia backup={backup} pasta={p} /> },
+          {
+            titulo: 'Ações',
+            alinhar: 'direita',
+            conteudo: (p) =>
+              !locais.includes(p) && (
+                <Botao
+                  tipo="discreto"
+                  disabled={ocupado !== null}
+                  aria-label={`Parar de copiar para ${p}`}
+                  onClick={() =>
+                    void fazer('Removendo a pasta…', async () => {
+                      await chamar('configuracoes.backup.removerPasta', { pasta: p });
+                      recarregar();
+                    })
+                  }
+                >
+                  Parar de copiar
+                </Botao>
+              ),
+          },
+        ]}
+      />
+    </section>
+  );
+
+  const restauracao = (
+    <section className="configuracoes-parte" key="restaurar">
+      <header>
+        <h2>Restaurar uma cópia</h2>
+        <Botao
+          disabled={ocupado !== null}
+          onClick={() =>
+            void fazer('Aguardando o arquivo…', async () => {
+              const arquivo = await chamar('configuracoes.backup.escolherArquivo');
+              if (arquivo) await restaurar(arquivo.caminho, arquivo.nome);
+            })
+          }
+        >
+          Restaurar de outro arquivo
+        </Botao>
+      </header>
+      {copias.erro && <AvisoFixo nivel="erro">Não deu para ler a lista de cópias. {copias.erro}</AvisoFixo>}
+      {ilegiveis.length > 0 && (
+        <AvisoFixo nivel="atencao">
+          Não deu para ler {ilegiveis.length === 1 ? 'este arquivo' : 'estes arquivos'}: {ilegiveis.join(', ')}. Escolha outra cópia da lista.
+        </AvisoFixo>
+      )}
+      <Tabela
+        rotulo="Cópias disponíveis"
+        linhas={lista?.slice(0, corte)}
+        carregando={copias.carregando}
+        colunas={colunas}
+        chave={(c) => c.caminho}
+        vazio={<EstadoVazio titulo="Nenhuma cópia encontrada.">Se ela está num pendrive, conecte-o e escolha o arquivo.</EstadoVazio>}
+      />
+      {lista && lista.length > corte && (
+        <Botao tipo="discreto" className="configuracoes-mostrar-mais" onClick={() => { setTodas(true); }}>
+          <Icone nome="baixo" tamanho={18} /> Mostrar mais ({lista.length - corte})
+        </Botao>
+      )}
+    </section>
+  );
 
   return (
     <Pagina
@@ -156,101 +265,16 @@ export function TelaBackup() {
               })
             }
           >
-            Fazer cópia agora
+            <Icone nome="copiaOk" /> Fazer cópia agora
           </Botao>
         )
       }
     >
       {ocupado && <AvisoFixo nivel="info">{ocupado} Não feche o programa.</AvisoFixo>}
-      {backup && (
-        <div className="cartao">
-          <h2>Onde as cópias são guardadas</h2>
-          {backup.mensagem && backup.nivel !== 'ok' && <AvisoFixo nivel={backup.nivel}>{backup.mensagem}</AvisoFixo>}
-          <p>
-            Última cópia: <strong>{backup.ultimoSucessoEm ? formatarMomento(backup.ultimoSucessoEm) : 'nenhuma ainda'}</strong>
-          </p>
-          <Tabela
-            rotulo="Pastas das cópias"
-            linhas={[...locais, ...backup.pastasExtras]}
-            chave={(p) => p}
-            colunas={[
-              { titulo: 'Pasta', conteudo: (p) => p },
-              {
-                titulo: 'Última cópia',
-                conteudo: (p) => {
-                  const r = backup.ultimosResultados.find((x) => x.pasta === p);
-                  if (!r) return 'Ainda não copiou';
-                  return (r.ok ? 'Certo' : `Falhou: ${r.mensagem}`) + (r.antes ? ` (o Windows mudou o lugar; antes era ${r.antes})` : '');
-                },
-              },
-              {
-                titulo: 'Ações',
-                alinhar: 'direita',
-                conteudo: (p) =>
-                  locais.includes(p) ? (
-                    'Neste computador'
-                  ) : (
-                    <Botao
-                      tipo="discreto"
-                      disabled={ocupado !== null}
-                      aria-label={`Parar de copiar para ${p}`}
-                      onClick={() =>
-                        void fazer('Removendo a pasta…', async () => {
-                          await chamar('configuracoes.backup.removerPasta', { pasta: p });
-                          recarregar();
-                        })
-                      }
-                    >
-                      Parar de copiar
-                    </Botao>
-                  ),
-              },
-            ]}
-          />
-          {dadosAbertos && (
-            <div>
-              <Botao
-                disabled={ocupado !== null}
-                onClick={() =>
-                  void fazer('Copiando para a pasta escolhida…', () => adicionar())
-                }
-              >
-                Adicionar pendrive ou pasta
-              </Botao>
-            </div>
-          )}
-        </div>
-      )}
-      <h2>Restaurar uma cópia</h2>
-      {copias.erro && <AvisoFixo nivel="erro">Não deu para ler a lista de cópias. {copias.erro}</AvisoFixo>}
-      {ilegiveis.length > 0 && (
-        <AvisoFixo nivel="atencao">
-          Não deu para ler {ilegiveis.length === 1 ? 'este arquivo' : 'estes arquivos'}: {ilegiveis.join(', ')}. Escolha outra cópia da lista.
-        </AvisoFixo>
-      )}
-      <Tabela
-        rotulo="Cópias disponíveis"
-        linhas={copias.dados?.copias}
-        carregando={copias.carregando}
-        colunas={colunas}
-        chave={(c) => c.caminho}
-        vazio={<EstadoVazio titulo="Nenhuma cópia encontrada.">Se ela está num pendrive, conecte-o e escolha o arquivo.</EstadoVazio>}
-      />
-      <div>
-        <Botao
-          disabled={ocupado !== null}
-          onClick={() =>
-            void fazer('Aguardando o arquivo…', async () => {
-              const arquivo = await chamar('configuracoes.backup.escolherArquivo');
-              if (arquivo) await restaurar(arquivo.caminho, arquivo.nome);
-            })
-          }
-        >
-          Restaurar de outro arquivo
-        </Botao>
-      </div>
+      {backup && <ComoEsta backup={backup} />}
+      {semDados ? [restauracao, ondeFicam] : [ondeFicam, restauracao]}
       {situacao.dados?.podeComecarDoZero && (
-        <div className="cartao">
+        <section className="configuracoes-parte configuracoes-do-zero">
           <h2>Não quer recuperar os dados?</h2>
           <p>Só se você apagou os dados de propósito e quer usar o programa como se fosse a primeira vez.</p>
           <div>
@@ -258,8 +282,34 @@ export function TelaBackup() {
               Começar uma loja nova, sem dados
             </Botao>
           </div>
-        </div>
+        </section>
       )}
     </Pagina>
+  );
+}
+
+/** A resposta que a pessoa veio buscar: quando foi a última cópia e se há algo a resolver. */
+function ComoEsta({ backup }: { backup: SituacaoBackup }) {
+  return (
+    <section className={`configuracoes-como-esta configuracoes-como-esta-${backup.nivel}`}>
+      <Icone nome={backup.nivel === 'ok' ? 'copiaOk' : 'copiaAtencao'} tamanho={40} />
+      <div>
+        <p>
+          Última cópia: <strong>{backup.ultimoSucessoEm ? formatarMomento(backup.ultimoSucessoEm) : 'nenhuma ainda'}</strong>
+        </p>
+        {backup.mensagem && backup.nivel !== 'ok' && <p role={backup.nivel === 'erro' ? 'alert' : 'status'}>{backup.mensagem}</p>}
+      </div>
+    </section>
+  );
+}
+
+function UltimaCopia({ backup, pasta }: { backup: SituacaoBackup; pasta: string }) {
+  const r = backup.ultimosResultados.find((x) => x.pasta === pasta);
+  if (!r) return <span className="secundario">Ainda não copiou</span>;
+  return (
+    <span className="configuracoes-caminho">
+      {r.ok ? <Situacao nivel="certo">Certo</Situacao> : <span className="configuracoes-falhou">Falhou: {r.mensagem}</span>}
+      {r.antes && <small>(o Windows mudou o lugar; antes era {r.antes})</small>}
+    </span>
   );
 }
