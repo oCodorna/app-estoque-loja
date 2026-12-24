@@ -19,7 +19,10 @@ import {
   Situacao,
 } from '../../../tela/componentes';
 import { useErroDoCampo } from '../../../tela/componentes/contexto-formulario';
-import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
+import { formatarDinheiro, lerDinheiro } from '../../../compartilhado/dinheiro';
+import { ErroOperacao } from '../../../tela/ponte';
 import { formatarPontos, lerPontos } from '../calculos';
 import { SITUACOES_ESTOQUE, type FiltroProdutos, type Opcoes, type ProdutoLinha, type SituacaoEstoque } from '../contrato';
 import { MAXIMO_POR_PECA } from './ler-peca';
@@ -159,6 +162,23 @@ export function SelecaoComNovo({
     </>
   );
 }
+
+/**
+ * O primeiro campo de dinheiro com um texto que não é valor. O CampoDinheiro entrega null tanto para ele quanto para o
+ * vazio, e o vazio é gravado como zero: confira antes de gravar. O lucro é porcentagem e não é gravado.
+ */
+export function dinheiroInvalido(dentro: Element | null): HTMLInputElement | null {
+  const campos = dentro?.querySelectorAll<HTMLInputElement>('.campo-dinheiro input:not([name="lucro"])') ?? [];
+  return (
+    [...campos].find((c) => {
+      const centavos = lerDinheiro(c.value);
+      return c.value.trim() !== '' && (centavos === null || centavos < 0);
+    }) ?? null
+  );
+}
+/** O erro que o Formulario mostra no próprio campo. */
+export const erroDeValor = (campo: HTMLInputElement) =>
+  new ErroOperacao({ codigo: 'validacao', mensagem: 'Digite um valor como 19,90.', campo: campo.name });
 
 /** Porcentagem em centésimos (3350 = 33,5%). */
 export function CampoPorcentagem({
@@ -345,10 +365,16 @@ export function FiltrosProduto({
   const escondidos = [filtro.colecaoId, filtro.fornecedorId, ...(comGrade ? [filtro.tamanhoId, filtro.corId, filtro.situacao !== 'todas' && filtro.situacao] : [])]
     .filter(Boolean).length;
   const [maisFiltros, setMaisFiltros] = useState(escondidos > 0);
+  const lugar = useLeitorNaTela<HTMLDivElement>();
   const buscar = (t: string) => {
     clearTimeout(espera.current);
     aoMudar({ ...atual.current, texto: t });
   };
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(lugar);
+    setTexto(codigo);
+    buscar(codigo);
+  });
   const selecao = (
     rotulo: string,
     vazio: string,
@@ -367,7 +393,7 @@ export function FiltrosProduto({
   );
   return (
     <div className="estoque-filtros" role="search">
-      <div className="campo estoque-filtro-texto">
+      <div className="campo estoque-filtro-texto" ref={lugar}>
         <label htmlFor={id}>Nome, referência ou código de barras</label>
         <input
           id={id}
@@ -376,6 +402,9 @@ export function FiltrosProduto({
           autoFocus={autoFocus}
           placeholder="Digite ou passe o leitor"
           value={texto}
+          onFocus={(e) => {
+            e.target.select(); // a leitura que começa fora do campo troca o que estava nele
+          }}
           onChange={(e) => {
             const novo = e.target.value;
             setTexto(novo);

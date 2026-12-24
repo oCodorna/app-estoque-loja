@@ -490,3 +490,233 @@ it('importa a planilha depois da conferência e bloqueia a segunda vez', async (
   expect(await screen.findByText(/já foi importada em/)).toBeTruthy();
   expect(listarProdutos(ctx, {})).toMatchObject([{ nome: 'Bolsa', disponivel: 3 }]);
 });
+
+const produtoDe = (v: number) => ctx.banco.valor<number>('SELECT produto_id FROM variacoes WHERE id = ?', [v]);
+const guardarEntrada = async (v: number, partes: Record<string, unknown> = {}) => {
+  const r = await window.loja.chamar('estoque.entradas.guardarRascunho', {
+    data: ctx.agora().slice(0, 10), freteCentavos: 0, descontoCentavos: 0, itens: [{ variacaoId: v, quantidade: 3, custoCentavos: 2000 }], ...partes,
+  });
+  if (!r.ok) throw new Error(r.erro.mensagem);
+  return r.valor as number;
+};
+
+it('remarcar com mais de 60 na lista: dá para tirar só os da lista', async () => {
+  const categoria = ctx.banco.executar("INSERT INTO categorias (nome, criado_em) VALUES ('Calças', '2026-01-02 10:00:00')").id;
+  for (let i = 1; i <= 70; i += 1) criarPeca(ctx, { nome: `Calça ${i}` });
+  ctx.banco.executar('UPDATE produtos SET categoria_id = ?', [categoria]);
+  for (let i = 1; i <= 5; i += 1) criarPeca(ctx, { nome: `Blusa ${i}` });
+  const u = abrir('/estoque/remarcacao');
+  await u.click(await botao('Marcar todos da lista (75)'));
+  expect(await screen.findByText('75 produtos marcados')).toBeTruthy();
+  await u.selectOptions(screen.getByLabelText('Categoria'), 'Calças');
+  await u.click(await botao('Desmarcar os da lista'));
+  expect(await screen.findByText('5 produtos marcados')).toBeTruthy();
+  await u.click(await botao('Marcar todos da lista (70)'));
+  expect(await screen.findByText('75 produtos marcados')).toBeTruthy();
+});
+
+it('entrada guardada, ao ser concluída, mostra a entrada pronta', async () => {
+  const id = await guardarEntrada(criarPeca(ctx, { nome: 'Calça' }));
+  const u = abrir(`/estoque/entradas/${id}`);
+  await u.click(await botao('Concluir entrada'));
+  await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir entrada' }));
+  await u.click(await botao('Agora não'));
+  expect(await screen.findByRole('heading', { name: `Entrada nº ${id}` })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Concluir entrada' })).toBeNull();
+  expect(lerEntrada(ctx, id).status).toBe('confirmada');
+});
+
+it('Voltar guarda a entrada com desconto maior que a compra, e só ao concluir reclama', async () => {
+  const u = abrir(`/estoque/entradas/nova?produto=${produtoDe(criarPeca(ctx, { nome: 'Calça' }))}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '1');
+  await u.type(screen.getByLabelText('Desconto da compra'), '5000');
+  await u.click(await botao('Voltar à lista'));
+  expect(await screen.findByRole('heading', { name: 'Entrada de mercadoria' })).toBeTruthy();
+  const [guardada] = listarEntradas(ctx);
+  expect(guardada).toMatchObject({ status: 'rascunho', pecas: 1, totalCentavos: 0 });
+  cleanup();
+  const u2 = abrir(`/estoque/entradas/${guardada?.id ?? 0}`);
+  expect(await screen.findByLabelText('Desconto da compra')).toHaveProperty('value', '5.000,00');
+  await u2.click(await botao('Concluir entrada'));
+  await u2.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir entrada' }));
+  expect(await screen.findByText('O desconto é maior que o valor da compra.')).toBeTruthy();
+  expect(listarEntradas(ctx)).toMatchObject([{ status: 'rascunho' }]);
+});
+
+it('Voltar com a data em branco fica na tela, com a mensagem e o que foi digitado', async () => {
+  const u = abrir(`/estoque/entradas/nova?produto=${produtoDe(criarPeca(ctx, { nome: 'Calça' }))}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '12');
+  await u.clear(screen.getByLabelText('Data da chegada'));
+  await u.click(await botao('Voltar à lista'));
+  expect(await screen.findByText(/Data inválida/)).toBeTruthy();
+  expect(screen.getByLabelText('Azul, tamanho M')).toHaveProperty('value', '12');
+  expect(listarEntradas(ctx)).toEqual([]);
+  await u.type(screen.getByLabelText('Data da chegada'), '2026-01-05');
+  await u.click(await botao('Voltar à lista'));
+  await waitFor(() => {
+    expect(listarEntradas(ctx)).toMatchObject([{ status: 'rascunho', pecas: 12 }]);
+  });
+});
+
+it('entrada guardada: mudar só o frete, a nota e a observação também fica guardado', async () => {
+  const id = await guardarEntrada(criarPeca(ctx, { nome: 'Calça' }));
+  const u = abrir(`/estoque/entradas/${id}`);
+  await u.type(await screen.findByLabelText('Frete'), '25');
+  await u.type(screen.getByLabelText('Número da nota (se tiver)'), '999');
+  await u.click(await botao('Voltar à lista'));
+  await screen.findByRole('heading', { name: 'Entrada de mercadoria' });
+  expect(lerEntrada(ctx, id)).toMatchObject({ freteCentavos: 2500, numeroDocumento: '999', totalCentavos: 8500 });
+});
+
+it('guardar a entrada guarda junto as contas a pagar, e concluir cria as parcelas', async () => {
+  const id = await guardarEntrada(criarPeca(ctx, { nome: 'Calça' }));
+  const u = abrir(`/estoque/entradas/${id}`);
+  await u.click(await screen.findByLabelText('Criar as contas a pagar desta compra'));
+  await u.clear(screen.getByLabelText('Em quantas vezes'));
+  await u.type(screen.getByLabelText('Em quantas vezes'), '3');
+  const vencimento = screen.getByLabelText('Vencimento da parcela 2');
+  await u.clear(vencimento);
+  await u.type(vencimento, '2027-03-15');
+  await u.click(await botao('Guardar para terminar depois'));
+  await screen.findByRole('heading', { name: 'Entrada de mercadoria' });
+  cleanup();
+  const u2 = abrir(`/estoque/entradas/${id}`);
+  expect(await screen.findByLabelText('Criar as contas a pagar desta compra')).toHaveProperty('checked', true);
+  expect(screen.getByLabelText('Em quantas vezes')).toHaveProperty('value', '3');
+  expect(screen.getByLabelText('Vencimento da parcela 2')).toHaveProperty('value', '2027-03-15');
+  await u2.click(await botao('Concluir entrada'));
+  await u2.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir entrada' }));
+  await u2.click(await botao('Agora não'));
+  expect(lerEntrada(ctx, id).contas.map((c) => [c.vencimento === '2027-03-15', c.valorCentavos])).toEqual([[false, 2000], [true, 2000], [false, 2000]]);
+});
+
+it('Consultar e Produtos: leitura com o cursor numa linha ou num título vai para a busca, no lugar do que estava lá', async () => {
+  criarPeca(ctx, { nome: 'Blusa' });
+  const codigo = ctx.banco.valor<string>(CODIGO_SQL, [criarPeca(ctx, { nome: 'Calça' })]);
+  for (const [endereco, tabela] of [['/estoque/consulta', 'Estoque'], ['/estoque/produtos', 'Produtos']] as const) {
+    const u = abrir(endereco);
+    const busca = await screen.findByLabelText('Nome, referência ou código de barras');
+    const linhas = async (quantas: number) => {
+      await waitFor(() => {
+        expect(within(screen.getByRole('table', { name: tabela })).getAllByRole('row')).toHaveLength(quantas + 1);
+      });
+    };
+    await linhas(2);
+    await u.type(busca, 'a');
+    await u.keyboard('{ArrowDown}');
+    expect(document.activeElement?.textContent).toContain('Blusa');
+    await u.keyboard(`${codigo}{Enter}`);
+    expect(busca).toHaveProperty('value', codigo);
+    await linhas(1);
+    (await botao(/^Preço/)).focus();
+    await u.keyboard(`${codigo}{Enter}`);
+    expect(busca).toHaveProperty('value', codigo);
+    await linhas(1);
+    await u.click(await botao('Limpar filtros'));
+    await linhas(2);
+    cleanup();
+  }
+});
+
+it('leitor no custo do produto e em Remarcar não vira valor', async () => {
+  const u = abrir('/estoque/produtos/novo');
+  await u.type(await screen.findByLabelText('Nome'), 'Saia');
+  await u.type(screen.getByLabelText('Custo'), '12,50');
+  passarTempo(1500);
+  await u.type(screen.getByLabelText('Custo'), '7891234567895{Enter}');
+  expect(screen.getByLabelText('Custo')).toHaveProperty('value', '12,50');
+  expect(await screen.findByText(/7891234567895/)).toBeTruthy();
+  expect(listarProdutos(ctx, {})).toEqual([]);
+  cleanup();
+  const codigo = ctx.banco.valor<string>(CODIGO_SQL, [criarPeca(ctx, { nome: 'Calça' })]);
+  const u2 = abrir('/estoque/remarcacao');
+  await u2.type(await screen.findByLabelText('Quanto'), `${codigo}{Enter}`);
+  expect(screen.getByLabelText('Quanto')).toHaveProperty('value', '');
+  expect(screen.getByLabelText('Nome, referência ou código de barras')).toHaveProperty('value', codigo);
+  await u2.click(await botao('Limpar filtros'));
+});
+
+it('leitor no preço do cadastro aberto por dentro da entrada não vira valor', async () => {
+  const u = abrir('/estoque/entradas/nova');
+  await u.click(await botao('Cadastrar produto novo'));
+  const janela = within(await screen.findByRole('dialog'));
+  await u.type(janela.getByLabelText('Preço de venda'), '7891234567895{Enter}');
+  expect(janela.getByLabelText('Preço de venda')).toHaveProperty('value', '');
+});
+
+it('busca nova: a seta para baixo entra na primeira linha', async () => {
+  for (let i = 1; i <= 5; i += 1) criarPeca(ctx, { nome: `Blusa ${i}` });
+  for (let i = 1; i <= 5; i += 1) criarPeca(ctx, { nome: `Calça ${i}` });
+  const u = abrir('/estoque/produtos');
+  const busca = await screen.findByLabelText('Nome, referência ou código de barras');
+  await screen.findByText('Blusa 1');
+  await u.click(busca);
+  await u.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+  expect(document.activeElement?.textContent).toContain('Blusa 4');
+  await u.type(busca, 'Calça{Enter}');
+  await waitFor(() => {
+    expect(screen.queryByText('Blusa 1')).toBeNull();
+  });
+  await u.keyboard('{ArrowDown}');
+  expect(document.activeElement?.textContent).toContain('Calça 1');
+  await u.click(await botao('Limpar filtros'));
+});
+
+it('produto: texto que não é valor não é gravado como zero, nem no preço de uma peça', async () => {
+  const u = abrir('/estoque/produtos/novo');
+  await u.type(await screen.findByLabelText('Nome'), 'Saia');
+  await u.type(screen.getByLabelText('Preço de venda'), '50');
+  await u.type(screen.getByLabelText('Custo'), '12,507891234567895');
+  await u.click(await botao('Salvar produto'));
+  expect(await screen.findByText('Digite um valor como 19,90.')).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Custo'));
+  expect(listarProdutos(ctx, {})).toEqual([]);
+  await u.clear(screen.getByLabelText('Custo'));
+  await u.type(screen.getByLabelText('Custo'), '12,50');
+  const daPeca = screen.getByLabelText(/^Preço de Única/);
+  await u.type(daPeca, '49,900');
+  await u.click(await botao('Salvar produto'));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(daPeca);
+  });
+  expect(daPeca.closest('details')?.open).toBe(true);
+  expect(listarProdutos(ctx, {})).toEqual([]);
+  await u.clear(daPeca);
+  await u.click(await botao('Salvar produto'));
+  await waitFor(() => {
+    expect(lerProduto(ctx, listarProdutos(ctx, {})[0]?.id ?? 0)).toMatchObject({ custoCentavos: 1250, precoCentavos: 5000 });
+  });
+});
+
+it('entrada: custo ou frete que não é valor não é gravado como zero, ao concluir, guardar ou voltar', async () => {
+  const produto = produtoDe(criarPeca(ctx, { nome: 'Calça' }));
+  const u = abrir(`/estoque/entradas/nova?produto=${produto}`);
+  await u.type(await screen.findByLabelText('Azul, tamanho M'), '2');
+  const custo = screen.getByLabelText('Custo de cada peça');
+  await u.clear(custo);
+  await u.type(custo, '12,500');
+  await u.click(screen.getByRole('heading', { name: 'Calça' }));
+  await waitFor(() => {
+    expect(custo.closest('details')?.open).toBe(false);
+  });
+  await u.click(await botao('Concluir entrada'));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(custo);
+  });
+  expect(custo.closest('details')?.open).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await u.clear(custo);
+  await u.type(custo, '12,50');
+  await u.type(screen.getByLabelText('Frete'), '10,000');
+  for (const nome of ['Guardar para terminar depois', 'Voltar à lista']) {
+    await u.click(await botao(nome));
+    expect((await screen.findAllByText(/A entrada não foi guardada. Em "Frete"/)).length).toBeGreaterThan(0);
+  }
+  expect(listarEntradas(ctx)).toEqual([]);
+  await u.clear(screen.getByLabelText('Frete'));
+  await u.type(screen.getByLabelText('Frete'), '10');
+  await u.click(await botao('Voltar à lista'));
+  await waitFor(() => {
+    expect(listarEntradas(ctx)).toMatchObject([{ status: 'rascunho', totalCentavos: 3500 }]);
+  });
+});

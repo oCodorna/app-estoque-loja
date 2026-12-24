@@ -3,7 +3,7 @@ import { hoje, type Contexto } from '../../../principal/nucleo/contexto';
 import { criarContasPagar } from '../../../principal/nucleo/contas';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
 import { estornarMovimentacoes, movimentar } from '../../../principal/nucleo/estoque';
-import type { EntradaCompleta, EntradaLinha, EntradaParaSalvar, ItemEntrada, ParcelaCompra, StatusEntrada } from '../contrato';
+import type { ContasGuardadas, EntradaCompleta, EntradaLinha, EntradaParaSalvar, ItemEntrada, ParcelaCompra, StatusEntrada } from '../contrato';
 
 export function listarEntradas(ctx: Contexto): EntradaLinha[] {
   return ctx.banco.todos<EntradaLinha>(
@@ -15,16 +15,18 @@ export function listarEntradas(ctx: Contexto): EntradaLinha[] {
 }
 
 export function lerEntrada(ctx: Contexto, id: number): EntradaCompleta {
-  const e = ctx.banco.um<Omit<EntradaCompleta, 'itens' | 'contas'>>(
+  const e = ctx.banco.um<Omit<EntradaCompleta, 'itens' | 'contas' | 'contasGuardadas'> & { contasGuardadas: string | null }>(
     `SELECT e.id, e.status, e.data, e.fornecedor_id AS fornecedorId, f.nome AS fornecedor, e.numero_documento AS numeroDocumento,
        e.frete_centavos AS freteCentavos, e.desconto_centavos AS descontoCentavos, e.total_centavos AS totalCentavos,
-       e.observacao, e.confirmada_em AS confirmadaEm, e.cancelada_em AS canceladaEm, e.motivo_cancelamento AS motivoCancelamento
+       e.observacao, e.confirmada_em AS confirmadaEm, e.cancelada_em AS canceladaEm, e.motivo_cancelamento AS motivoCancelamento,
+       e.contas_guardadas AS contasGuardadas
      FROM entradas e LEFT JOIN fornecedores f ON f.id = e.fornecedor_id WHERE e.id = ?`,
     [id],
   );
   if (!e) throw new ErroNegocio('Entrada não encontrada.', 'nao_encontrado');
   return {
     ...e,
+    contasGuardadas: e.contasGuardadas === null ? null : (JSON.parse(e.contasGuardadas) as ContasGuardadas),
     itens: ctx.banco.todos(
       `SELECT i.variacao_id AS variacaoId, i.quantidade, i.custo_unitario_centavos AS custoCentavos, v.produto_id AS produtoId,
          v.produto_nome AS produtoNome, v.cor_nome AS corNome, v.tamanho_nome AS tamanhoNome, v.descricao
@@ -54,8 +56,8 @@ export function guardarRascunho(ctx: Contexto, d: EntradaParaSalvar): number {
   if (new Set(d.itens.map((i) => i.variacaoId)).size !== d.itens.length) {
     throw new ErroNegocio('A mesma peça está duas vezes nesta entrada. Junte as quantidades.', 'validacao', 'itens');
   }
-  const total = totalDaEntrada(d);
-  if (total < 0) throw new ErroNegocio('O desconto é maior que o valor da compra.', 'validacao', 'descontoCentavos');
+  // Desconto digitado antes dos custos deixa a conta negativa: guarda assim mesmo, e concluir confere.
+  const total = Math.max(0, totalDaEntrada(d));
   return ctx.banco.transacao(() => {
     let id = d.id ?? null;
     const valores = {
@@ -66,18 +68,19 @@ export function guardarRascunho(ctx: Contexto, d: EntradaParaSalvar): number {
       desconto: d.descontoCentavos,
       total,
       observacao: d.observacao ?? null,
+      contas: d.contas ? JSON.stringify(d.contas) : null,
     };
     if (id === null) {
       id = ctx.banco.executar(
-        `INSERT INTO entradas (fornecedor_id, numero_documento, data, frete_centavos, desconto_centavos, total_centavos, observacao, criado_em)
-         VALUES (:fornecedor, :numero, :data, :frete, :desconto, :total, :observacao, :agora)`,
+        `INSERT INTO entradas (fornecedor_id, numero_documento, data, frete_centavos, desconto_centavos, total_centavos, observacao, contas_guardadas, criado_em)
+         VALUES (:fornecedor, :numero, :data, :frete, :desconto, :total, :observacao, :contas, :agora)`,
         { ...valores, agora: ctx.agora() },
       ).id;
     } else {
       exigirRascunho(ctx, id);
       ctx.banco.executar(
         `UPDATE entradas SET fornecedor_id = :fornecedor, numero_documento = :numero, data = :data, frete_centavos = :frete,
-           desconto_centavos = :desconto, total_centavos = :total, observacao = :observacao WHERE id = :id`,
+           desconto_centavos = :desconto, total_centavos = :total, observacao = :observacao, contas_guardadas = :contas WHERE id = :id`,
         { ...valores, id },
       );
       ctx.banco.executar('DELETE FROM entrada_itens WHERE entrada_id = ?', [id]);
@@ -97,6 +100,7 @@ export function concluirEntrada(ctx: Contexto, d: EntradaParaSalvar & { parcelas
     throw new ErroNegocio('Coloque pelo menos uma peça na entrada, com a quantidade que chegou.', 'validacao', 'itens');
   }
   const total = totalDaEntrada(d);
+  if (total < 0) throw new ErroNegocio('O desconto é maior que o valor da compra.', 'validacao', 'descontoCentavos');
   if (d.parcelas.length > 0) {
     const soma = d.parcelas.reduce((s, p) => s + p.valorCentavos, 0);
     if (soma !== total) {
@@ -108,7 +112,7 @@ export function concluirEntrada(ctx: Contexto, d: EntradaParaSalvar & { parcelas
     }
   }
   return ctx.banco.transacao(() => {
-    const id = guardarRascunho(ctx, d);
+    const id = guardarRascunho(ctx, { ...d, contas: null });
     const inativa = ctx.banco.um<{ descricao: string }>(
       `SELECT v.descricao FROM entrada_itens i JOIN v_variacoes v ON v.variacao_id = i.variacao_id WHERE i.entrada_id = ? AND NOT v.ativo`,
       [id],

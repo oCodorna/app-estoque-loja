@@ -85,6 +85,14 @@ const entrada = z.object({
   descontoCentavos: centavos,
   observacao: textoOpcional,
   itens: z.array(z.object({ variacaoId: id, quantidade, custoCentavos: centavos })).max(5000),
+  // Pode estar pela metade: a conferência é ao concluir.
+  contas: z
+    .object({
+      vezes: z.number().int().min(1).max(60),
+      primeiroVencimento: z.string().max(10),
+      parcelas: z.array(z.object({ vencimento: z.string().max(10), valorCentavos: centavos })).max(60).nullable(),
+    })
+    .nullish(),
 });
 const sentidoPreco = z.enum(['desconto', 'aumento']);
 const remarcacao = z.object({

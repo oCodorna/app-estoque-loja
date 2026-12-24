@@ -51,6 +51,15 @@ describe('entrada de mercadoria', () => {
     expect(lerHistorico(ctx, { produtoId, limite: 5 }).linhas[0]?.origem).toBe(`Entrada nº ${id} (Atacado Sol)`);
   });
 
+  it('guarda pela metade com as contas a pagar e com desconto maior que a compra; concluir confere e esquece as contas', () => {
+    const contas = { vezes: 2, primeiroVencimento: '', parcelas: null };
+    const id = guardarRascunho(ctx, dados({ descontoCentavos: 9_000_000, contas }));
+    expect(lerEntrada(ctx, id)).toMatchObject({ status: 'rascunho', descontoCentavos: 9_000_000, totalCentavos: 0, contasGuardadas: contas });
+    expect(() => concluirEntrada(ctx, dados({ id, descontoCentavos: 9_000_000, contas }))).toThrow(/desconto é maior/);
+    concluirEntrada(ctx, dados({ id, contas }));
+    expect(lerEntrada(ctx, id)).toMatchObject({ status: 'confirmada', contasGuardadas: null });
+  });
+
   it('recusa sem peça, data futura, peça repetida, parcela que não fecha e desconto maior, sem gravar nada', () => {
     expect(() => concluirEntrada(ctx, dados({ itens: [] }))).toThrow(/pelo menos uma peça/);
     expect(() => concluirEntrada(ctx, dados({ data: '2026-12-24' }))).toThrow(/futuro/);
