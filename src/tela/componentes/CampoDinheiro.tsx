@@ -25,10 +25,12 @@ export function CampoDinheiro({
 }) {
   // Enquanto digita, vale o texto; fora do campo, vale o número formatado.
   const [texto, setTexto] = useState<string | null>(null);
-  const [invalido, setInvalido] = useState(false);
+  const [saiu, setSaiu] = useState(false);
+  const lido = texto === null ? null : lerDinheiro(texto);
+  const invalido = texto !== null && texto.trim() !== '' && (lido === null || lido < 0) ? 'Digite um valor como 19,90.' : null;
   const mostrado = texto ?? (valor === null ? '' : formatarValor(valor));
   return (
-    <Campo {...campo} erro={erro ?? (invalido ? 'Digite um valor como 19,90.' : null)}>
+    <Campo {...campo} invalido={invalido} erro={erro ?? (saiu ? invalido : null)}>
       {(p) => (
         <div className="campo-dinheiro">
           <span aria-hidden="true">R$</span>
@@ -48,15 +50,12 @@ export function CampoDinheiro({
               const digitado = e.target.value;
               const centavos = lerDinheiro(digitado);
               setTexto(digitado);
-              setInvalido(false);
+              setSaiu(false);
               aoMudar(centavos !== null && centavos >= 0 ? centavos : null);
             }}
             onBlur={() => {
-              if (texto === null) return;
-              const centavos = lerDinheiro(texto);
-              const ruim = texto.trim() !== '' && (centavos === null || centavos < 0);
-              setInvalido(ruim);
-              if (!ruim) setTexto(null);
+              if (invalido) setSaiu(true);
+              else setTexto(null);
             }}
           />
         </div>

@@ -17,6 +17,7 @@ import {
   Dialogo,
   EstadoVazio,
   Formulario,
+  irAoValorInvalido,
   Icone,
   Miniatura,
   Pagina,
@@ -38,7 +39,7 @@ import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { formatarPontosInteiros, margemSobreVenda } from '../calculos';
 import type { EntradaCompleta, EntradaParaSalvar, ParcelaCompra, ProdutoCompleto, ProdutoLinha } from '../contrato';
-import { dinheiroInvalido, erroDeValor, Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
+import { Grupo, paraEscolher, pecas, SelecaoComNovo, Sobreposto, Voltar } from './comum';
 import { MAXIMO_POR_PECA } from './ler-peca';
 import { FormularioProduto } from './FormularioProduto';
 
@@ -250,17 +251,11 @@ function Editar({
     lerCodigo(codigo);
   });
 
-  /** Campo com um texto que não é valor: seria gravado como zero. Abre o produto dele, se estiver fechado. */
-  const valorInvalido = () => {
-    const campo = dinheiroInvalido(busca.current?.closest('form') ?? null);
-    if (campo) setBlocos((lista) => lista.map((b) => (campo.name === nomeDoCusto(b.produto.id) ? { ...b, aberto: true } : b)));
-    return campo;
-  };
-
   /** Volta para a lista só depois de guardar. Se o programa recusar, a tela fica, com tudo o que foi digitado. */
   const guardar = async () => {
     if (encerrada.current) return;
-    const invalido = valorInvalido();
+    // Guardar não passa pelo Formulario.
+    const invalido = irAoValorInvalido(busca.current?.closest('form'));
     if (invalido) {
       avisos.erro(`A entrada não foi guardada. Em "${invalido.labels?.[0]?.textContent ?? ''}", digite um valor como 19,90.`);
       return;
@@ -298,8 +293,6 @@ function Editar({
     }
   };
   const concluir = async () => {
-    const invalido = valorInvalido();
-    if (invalido) throw erroDeValor(invalido);
     const semCusto = itens.filter((i) => i.custoCentavos === 0).length;
     if (itens.length > 0) {
       const sim = await confirmar({

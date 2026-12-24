@@ -24,7 +24,7 @@ import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar } from '../../../tela/ponte';
 import { formatarPontosInteiros, lucroSobreCusto, margemSobreVenda, precoPeloLucro } from '../calculos';
 import type { Opcoes, ProdutoCompleto, VariacaoParaSalvar } from '../contrato';
-import { CampoPorcentagem, DialogoNome, dinheiroInvalido, erroDeValor, Grupo, paraEscolher, SelecaoComNovo, SEM_GRADE } from './comum';
+import { CampoPorcentagem, DialogoNome, Grupo, paraEscolher, SelecaoComNovo, SEM_GRADE } from './comum';
 import { reduzirFoto } from './foto';
 
 interface Detalhe {
@@ -104,7 +104,6 @@ export function FormularioProduto({
   const [faltavaPeca] = useState(grade.fora.size > 0);
   const [criando, setCriando] = useState<'tamanho' | 'cor' | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
-  const cadastro = useRef<HTMLDivElement>(null);
 
   const mudar = <K extends keyof typeof campos>(chave: K, valor: (typeof campos)[K]) => {
     setCampos((c) => ({ ...c, [chave]: valor }));
@@ -162,8 +161,6 @@ export function FormularioProduto({
   const fotoAtual = foto === undefined ? (produto?.foto ?? null) : foto;
 
   const salvar = async () => {
-    const invalido = dinheiroInvalido(cadastro.current);
-    if (invalido) throw erroDeValor(invalido);
     const variacoes: VariacaoParaSalvar[] = celulas.map(({ cor, tamanho, chave }) => ({
       corId: cor.id,
       tamanhoId: tamanho.id,
@@ -183,7 +180,7 @@ export function FormularioProduto({
 
   const categoria = opcoes.categorias.find((c) => c.id === campos.categoriaId)?.nome ?? null;
   return (
-    <div className="estoque-cadastro" ref={cadastro}>
+    <div className="estoque-cadastro">
     <Formulario aoSalvar={salvar} aoCancelar={aoCancelar} textoSalvar="Salvar produto" acoesNoPapel>
       <Grupo titulo="Produto">
  <div className="estoque-nome-e-referencia">

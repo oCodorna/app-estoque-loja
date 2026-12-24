@@ -1,5 +1,5 @@
-import { useId, type ReactNode, type Ref } from 'react';
-import { useErroDoCampo } from './contexto-formulario';
+import { useContext, useId, type ReactNode, type Ref } from 'react';
+import { ContextoInvalidos, useErroDoCampo } from './contexto-formulario';
 
 interface PropsCampo {
   rotulo: string;
@@ -7,6 +7,8 @@ interface PropsCampo {
   nome?: string;
   ajuda?: string;
   erro?: string | null;
+  /** Mensagem do texto que não é um valor. O Formulario não grava com ele, e só então a mostra (antes, passe também em `erro`). */
+  invalido?: string | null;
 }
 
 /** Rótulo, ajuda e erro ligados ao controle para leitor de tela. Os outros campos são feitos com este. */
@@ -15,6 +17,7 @@ export function Campo({
   nome,
   ajuda,
   erro,
+  invalido,
   children,
 }: PropsCampo & {
   children: (props: {
@@ -22,11 +25,13 @@ export function Campo({
     name: string | undefined;
     'aria-invalid': boolean;
     'aria-describedby': string | undefined;
+    'data-invalido': true | undefined;
   }) => ReactNode;
 }) {
   const id = useId();
   const doFormulario = useErroDoCampo(nome);
-  const mensagem = erro ?? doFormulario;
+  const tentouSalvar = useContext(ContextoInvalidos);
+  const mensagem = (tentouSalvar ? invalido : null) ?? erro ?? doFormulario;
   const descricao = [ajuda ? `${id}-ajuda` : '', mensagem ? `${id}-erro` : ''].filter(Boolean).join(' ');
   return (
     <div className={mensagem ? 'campo campo-com-erro' : 'campo'}>
@@ -36,6 +41,7 @@ export function Campo({
         name: nome,
         'aria-invalid': Boolean(mensagem),
         'aria-describedby': descricao || undefined,
+        'data-invalido': invalido ? true : undefined,
       })}
       {ajuda && (
         <small id={`${id}-ajuda`} className="campo-ajuda">
