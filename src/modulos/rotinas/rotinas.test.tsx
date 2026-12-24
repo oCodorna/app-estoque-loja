@@ -224,7 +224,9 @@ describe('sair da tela no meio e voltar', () => {
     const volta = abrir('/rotinas/condicional/nova');
     expect(await screen.findByLabelText('Quantidade: Blusa Azul M')).toHaveProperty('value', '1');
     expect(screen.getByLabelText('Observação')).toHaveProperty('value', 'Festa');
-    expect((await screen.findByRole('complementary', { name: 'Condicional' })).textContent).toMatch(/1 peçaR\$\s60,00/);
+    // O preço de agora chega numa segunda consulta.
+    const papel = await screen.findByRole('complementary', { name: 'Condicional' });
+    await waitFor(() => { expect(papel.textContent).toMatch(/1 peçaR\$\s60,00/); });
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     volta.unmount();
     abrir('/rotinas/condicional/nova');

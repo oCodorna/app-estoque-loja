@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { formatarDinheiro } from '../../compartilhado/dinheiro';
 import type { ClienteResumo, Peca } from '../../modulos/comum/contrato';
 import { chamar } from '../ponte';
@@ -14,22 +15,27 @@ interface Props<T> {
 /** Peça por nome, referência, cor, tamanho ou leitor de código de barras. */
 export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Peca>) {
   // A resposta pode chegar depois de a tela mudar: vale o que fazer agora, não o da hora da leitura.
-  // No useEffect, que só roda depois de desenhar, um computador lento atenderia a segunda leitura com a tela de antes.
   const escolher = useRef(aoEscolher);
-  useLayoutEffect(() => {
+  useEffect(() => {
     escolher.current = aoEscolher;
   });
+  // Desenha já: em computador lento, a leitura seguinte da fila agiria com a tela de antes desta.
+  const entregar = (peca: Peca) => {
+    flushSync(() => {
+      escolher.current(peca);
+    });
+  };
   const lerCodigo = useFilaDeLeitura(async (codigo) => {
     const peca = await chamar('comum.pecas.porCodigo', { codigo });
     if (peca) {
-      escolher.current(peca);
+      entregar(peca);
       return null;
     }
     // Referência só de números também é digitada aqui.
     const [achada, outra] = (await chamar('comum.pecas.buscar', { texto: codigo, limite: 100 })).filter((p) => p.referencia === codigo);
     if (!achada) return codigoDesconhecido(codigo);
     if (outra) return codigoRepetido(codigo);
-    escolher.current(achada);
+    entregar(achada);
     return null;
   });
   return (

@@ -26,12 +26,14 @@ it('computador lento: a segunda leitura já encontra a tela que a primeira abriu
   /** A resposta da segunda chega assim que a tela muda, antes de qualquer outra coisa. */
   const telaMudou = () =>
     new Promise<void>((ok) => {
-      const olho = new MutationObserver(() => {
+      const olho = new MutationObserver(() => { conferir(); });
+      const conferir = () => {
         if (!screen.queryByText(/^Aberta/)) return;
         olho.disconnect();
         ok();
-      });
+      };
       olho.observe(document.body, { childList: true, subtree: true });
+      conferir();
     });
   window.loja = {
     ouvir: () => () => undefined,
