@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ErroOperacao } from '../ponte';
 import {
-  AcoesDoFormulario, BarraPresa, CampoTexto, ComPapel, Dados, Dica, EstadoErro, Formulario, LinhaDePeca, Miniatura, Numeros, Papel, Passos, Recolhido, Regua, Situacao, Tabela,
+  AcoesDoFormulario, BarraPresa, CampoTexto, ComPapel, Dados, Dialogo, Dica, EstadoErro, Formulario, LinhaDePeca, Miniatura, Numeros, Papel, Passos, Recolhido, Regua, Situacao, Tabela,
   TotalDoPapel, Trocador,
 } from '.';
 
@@ -115,6 +115,17 @@ describe('Dica', () => {
     await userEvent.click(botao);
     await userEvent.click(document.body);
     expect(caixa?.className).toBe('dica');
+  });
+});
+
+describe('Dialogo', () => {
+  it('o foco vai para quem pediu, mesmo que o navegador já o tenha posto no primeiro botão', () => {
+    const antes = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.open = true; this.querySelector('button')?.focus(); };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+    render(<Dialogo titulo="Confira" obrigatorio><button>A data está certa</button><button data-foco>Já acertei</button></Dialogo>);
+    expect(document.activeElement?.textContent).toBe('Já acertei');
+    HTMLDialogElement.prototype.showModal = antes;
   });
 });
 

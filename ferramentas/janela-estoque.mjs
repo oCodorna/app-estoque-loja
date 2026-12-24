@@ -128,6 +128,8 @@ try {
   await pagina.keyboard.press('Escape');
 
   await menu('Consultar estoque');
+  // O filtro pode estar numa parte recolhida.
+  await pagina.locator('details:not([open]) > summary').filter({ hasText: 'situação' }).click({ timeout: 3000 }).catch(() => undefined);
   await pagina.getByLabel('Situação').selectOption({ label: 'Abaixo do mínimo' });
   await pagina.waitForTimeout(500);
   await foto('consulta-abaixo-minimo');

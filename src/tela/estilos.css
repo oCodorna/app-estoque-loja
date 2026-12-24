@@ -1306,11 +1306,11 @@ option {
   z-index: 20;
   display: grid;
   gap: 0.5rem;
-  max-width: 30rem;
+  max-width: 36rem;
 }
 /* Com papel ao lado, o aviso cabe na coluna do trabalho; com algo preso embaixo, sobe para cima dele. */
 :root:has(.com-papel) .avisos {
-  max-width: min(30rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
+  max-width: min(36rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
 }
 :root:has(.barra-presa) .avisos {
   bottom: 5.75rem;
@@ -1457,6 +1457,16 @@ option {
 .procurar-teclas {
   margin-top: 0.8rem;
 }
+.procurar-teclas kbd {
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--linha-forte);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 600 0.8125rem var(--letra);
+}
+.procurar-teclas kbd:not(:first-child):nth-of-type(n + 3) {
+  margin-left: 0.8rem;
+}
 .estado-icone,
 .dialogo-icone {
   display: grid;
@@ -1487,7 +1497,7 @@ option {
   gap: 0.8rem;
   margin-bottom: 1rem;
 }
-.dialogo-cabeca h2 {
+.dialogo .dialogo-cabeca h2 {
   margin: 0;
 }
 /* Espera sem hora para acabar: um fio de linha que corre. */
@@ -1568,6 +1578,13 @@ option {
 }
 .dialogo-texto {
   margin-bottom: 1.4rem;
+}
+.dialogo-texto > p + p {
+  margin-top: 0.6rem;
+}
+/* Sem nada para clicar (Fechando o programa), o foco fica na própria janela. */
+.dialogo:focus-visible {
+  outline: none;
 }
 .etiqueta {
   display: inline-block;
