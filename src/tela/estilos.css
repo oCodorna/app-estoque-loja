@@ -94,6 +94,10 @@ small {
   scrollbar-width: none;
   padding: 0 1.1rem 0 0.75rem;
 }
+/* Rolou: o item cortado no alto some aos poucos, em vez de aparecer pela metade. */
+.menu-rolou {
+  mask-image: linear-gradient(transparent, #000 1.75rem);
+}
 .menu ul {
   list-style: none;
   margin: 0;
@@ -349,6 +353,11 @@ small {
   flex-wrap: wrap;
   gap: 0.6rem 1rem;
   min-height: 2.75rem;
+}
+/* O título e a descrição quebram antes de os botões descerem para outra linha. */
+.pagina-cabecalho > :first-child {
+  flex: 1 1 17rem;
+  min-width: 0;
 }
 .pagina-descricao {
   margin-top: 0.15rem;
@@ -1101,7 +1110,9 @@ option {
   justify-content: space-between;
   gap: 1rem;
 }
+/* Valor em dinheiro nunca se parte: quem quebra é o rótulo. */
 .papel .dados dd {
+  overflow-wrap: break-word;
   text-align: right;
 }
 .recolhido {
@@ -1564,6 +1575,18 @@ option {
   color: var(--texto);
   box-shadow: var(--sombra-alta);
   animation: sobe var(--calmo) var(--saida);
+}
+/* Diálogo comprido: os botões ficam à vista enquanto os campos rolam. */
+.dialogo:has(> .formulario > .acoes:last-child) {
+  scroll-padding-bottom: 6rem;
+}
+.dialogo > .formulario > .acoes:last-child {
+  position: sticky;
+  bottom: -1.5rem;
+  z-index: 2;
+  margin: -0.4rem -1.5rem -1.5rem;
+  padding: 0.4rem 1.5rem 1.5rem;
+  background: var(--papel);
 }
 .dialogo-largo {
   width: min(62rem, 94vw);
