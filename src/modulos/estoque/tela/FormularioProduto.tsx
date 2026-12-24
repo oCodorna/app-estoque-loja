@@ -273,7 +273,7 @@ export function FormularioProduto({
             nome="precoPromocionalCentavos"
             valor={promocional}
             aoMudar={setPromocional}
-            ajuda="Se tiver: vale até você apagar."
+            ajuda="Vale até você apagar."
           />
         </div>
         {editando && produto.custosDiferentes && (

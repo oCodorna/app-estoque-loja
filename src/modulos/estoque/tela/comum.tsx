@@ -41,11 +41,11 @@ export function Sobreposto({ children }: { children: ReactNode }) {
   );
 }
 
-/** Parte de um formulário, com título. Com nome, mostra e recebe o foco do erro que o serviço apontar. */
+/** Parte de um formulário, com título. Com nome, mostra e recebe o foco do erro que o serviço apontar (só então: a janela que abre daria o foco a ele). */
 export function Grupo({ titulo, nome, children }: { titulo: string; nome?: string; children: ReactNode }) {
   const erro = useErroDoCampo(nome);
   return (
-    <fieldset className="estoque-grupo" name={nome} tabIndex={-1}>
+    <fieldset className="estoque-grupo" name={nome} tabIndex={erro ? -1 : undefined}>
       <legend>{titulo}</legend>
       {erro && (
         <span className="campo-erro" role="alert">
@@ -470,7 +470,7 @@ export function NomeDoProduto({ p, completo = false }: { p: ProdutoLinha; comple
   );
 }
 
-const CORES_A_VISTA = 5;
+const CORES_A_VISTA = 4;
 /** Cartela de cores e régua de tamanhos. Peça sem grade diz isso, em vez de uma régua de um risco só. */
 export function GradeDoProduto({ p }: { p: ProdutoLinha }) {
   const cores = p.cores.filter((c) => c.id !== SEM_GRADE);

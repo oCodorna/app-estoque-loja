@@ -85,8 +85,17 @@
   height: 3.4rem;
   padding-block: 0.3rem;
 }
-.estoque-lista td:first-child {
-  min-width: 12rem;
+/* O nome é o que a pessoa procura: fica com a maior parte, em duas linhas no máximo. */
+.estoque-lista td:first-child:not(.estoque-marcar),
+.estoque-marcar + td {
+  width: 42%;
+  min-width: 13rem;
+}
+.estoque-lista[data-lista-produtos] .linha-peca b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .estoque-inativo .linha-peca {
   opacity: 0.75;
@@ -111,7 +120,7 @@
 }
 /* Dez tamanhos cabem na mesma coluna que quatro. */
 .estoque-grade-longa .regua li {
-  min-width: 1.75rem;
+  min-width: 1.95rem;
 }
 .estoque-quantos {
   font: 700 1.15rem var(--letra-titulo);
@@ -146,7 +155,7 @@
   background: var(--costura-no-papel);
 }
 .estoque-marcar {
-  width: 4.5rem;
+  width: 1%;
 }
 .estoque-marcar input {
   display: block;
@@ -154,6 +163,13 @@
 .estoque-duas-linhas {
   display: grid;
   line-height: 1.35;
+}
+td:has(> .estoque-duas-linhas) {
+  width: 60%;
+}
+.estoque-numa-linha,
+[aria-label='Histórico'] thead th {
+  white-space: nowrap;
 }
 .estoque-duas-linhas b {
   font-weight: 650;
@@ -244,9 +260,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-width: 2.9rem;
+  min-width: 2.75rem;
   min-height: 2.5rem;
-  padding: 0.2rem 0.75rem;
+  padding: 0.2rem 0.6rem;
   border: 1px solid var(--linha-forte);
   border-radius: var(--raio);
   background: var(--papel);
@@ -408,6 +424,10 @@
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 0.8rem;
 }
+.estoque-compra input {
+  min-width: 0;
+  width: 100%;
+}
 .com-papel-trabalho > .estoque-grupo {
   align-content: start;
 }
@@ -496,6 +516,23 @@
   font-size: 1rem;
   color: var(--texto-fraco);
 }
+/* Compra grande: o valor desce inteiro para a linha de baixo, em vez de quebrar o rótulo. */
+.papel[aria-label='Conta da compra'] .papel-total {
+  flex-wrap: wrap;
+}
+.papel[aria-label='Conta da compra'] .papel-total strong {
+  margin-left: auto;
+}
+.estoque-vezes {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: end;
+  gap: 0.6rem;
+}
+.papel .estoque-grupo input:not([type='checkbox']) {
+  min-width: 0;
+  width: 100%;
+}
 .papel .estoque-grupo {
   padding-top: 2.4rem;
   border-top: 1px solid var(--linha);
@@ -553,6 +590,18 @@
 }
 .estoque-ate {
   display: block;
+}
+
+/* Grade de mais de seis tamanhos: as colunas encostam, para os dez caberem sem rolar para o lado. */
+.grade:has(thead th:nth-child(9)) :is(td, thead th:not(:first-child)) {
+  padding-inline: 0.12rem;
+}
+.grade:has(thead th:nth-child(9)) td input.numero {
+  width: 2.6rem;
+  padding-inline: 0.15rem;
+}
+.estoque-saldo:has(thead th:nth-child(9)) button {
+  min-width: 2.6rem;
 }
 
 /* ===== Ficha da peça ===== */
@@ -784,6 +833,7 @@
 }
 .estoque-ultima {
   min-height: 1.45rem;
+  margin-block: -0.6rem;
 }
 .com-papel-topo > .estoque-procura {
   margin: 0;
@@ -893,7 +943,7 @@
     min-width: 1.85rem;
   }
   .estoque-grade-longa .regua li {
-    min-width: 1.5rem;
+    min-width: 1.65rem;
   }
   /* A etiqueta que está sendo montada vira uma tira baixa no alto. */
   .estoque-cadastro {
@@ -941,6 +991,70 @@
   }
   :is(.estoque-previa-fio, .estoque-previa-cores, .estoque-previa .regua) {
     display: none;
+  }
+  .estoque-lista td:first-child:not(.estoque-marcar),
+  .estoque-marcar + td {
+    width: 34%;
+    min-width: 11.5rem;
+  }
+  .estoque-cores {
+    gap: 0.35rem;
+  }
+  .tabela-filtros:has(.estoque-periodo) input[type='search'] {
+    width: 11rem;
+  }
+  .estoque-compra {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .estoque-compra > :first-child {
+    grid-column: 1 / -1;
+  }
+  .estoque-conta-campos .campo {
+    grid-template-columns: 1fr 7.5rem;
+  }
+  .estoque-parcelas .campo-dinheiro > span {
+    display: none;
+  }
+  .estoque-bloco-dentro {
+    padding-inline: 0.7rem;
+  }
+  .estoque-bloco .grade td input.numero {
+    width: 3.4rem;
+    padding-inline: 0.3rem;
+  }
+  .estoque-bloco .grade tbody th,
+  .estoque-bloco .grade thead th:first-child {
+    padding-left: 0.6rem;
+  }
+  /* O total do produto continua no alto do bloco. */
+  .estoque-bloco .grade:has(thead th:nth-child(9)) :is(tbody .grade-total, tr > :last-child, .amostra-cor) {
+    display: none;
+  }
+  .estoque-bloco .grade:has(thead th:nth-child(9)) tbody th {
+    white-space: normal;
+  }
+  .estoque-bloco .grade:has(thead th:nth-child(9)) td input.numero {
+    width: 2.1rem;
+    padding-inline: 0;
+  }
+  .com-papel-topo .estoque-procura {
+    gap: 0.5rem;
+  }
+  .com-papel-topo .estoque-procura > .botao {
+    padding-inline: 0.7rem;
+  }
+  .com-papel-topo .estoque-procura > .botao .icone {
+    display: none;
+  }
+  .estoque-exemplo {
+    margin-inline: -1rem;
+  }
+  .estoque-sem-rotulo .estoque-contador input {
+    width: 3rem;
+  }
+  .estoque-sem-rotulo td:last-child .botao {
+    width: 2.5rem;
+    padding: 0;
   }
   .estoque-ficha {
     gap: 1.25rem;

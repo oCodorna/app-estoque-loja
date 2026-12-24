@@ -204,11 +204,19 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
                 <LinhaDePeca
                   nome={g.nome}
                   corHex={hexDe(g.itens[0]?.corNome ?? '')}
-                  detalhe={[...g.cores].map(([cor, itens]) => (
-                    <span key={cor} className="estoque-chegou">
-                      {cor}: {itens.map((i) => `${i.quantidade} ${i.tamanhoNome}`).join(', ')}
-                    </span>
-                  ))}
+                  detalhe={
+                    <>
+                      {[...g.cores].map(([cor, itens]) => (
+                        <span key={cor} className="estoque-chegou">
+                          {cor}: {itens.map((i) => `${i.quantidade} ${i.tamanhoNome}`).join(', ')}
+                        </span>
+                      ))}
+                      <span className="so-na-estreita">
+                        Custo {formatarDinheiro(g.custos[0] ?? 0)}
+                        {g.custos.length > 1 && ` até ${formatarDinheiro(g.custos.at(-1) ?? 0)}`}
+                      </span>
+                    </>
+                  }
                 />
               ),
             },
@@ -216,6 +224,7 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
             {
               titulo: 'Custo',
               alinhar: 'direita',
+              soNaLarga: true,
               conteudo: (g) => (
                 <>
                   {formatarDinheiro(g.custos[0] ?? 0)}
@@ -223,7 +232,7 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
                 </>
               ),
             },
-            { titulo: 'Total', alinhar: 'direita', conteudo: (g) => formatarDinheiro(g.valor) },
+            { titulo: 'Total', alinhar: 'direita', conteudo: (g) => <span className="estoque-numa-linha">{formatarDinheiro(g.valor)}</span> },
           ]}
           aoAbrir={(g) => void navegar(`/estoque/consulta/${g.id}`)}
         />
