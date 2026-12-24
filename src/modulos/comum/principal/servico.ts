@@ -1,11 +1,12 @@
 import { normalizar } from '../../../compartilhado/texto';
 import type { Contexto } from '../../../principal/nucleo/contexto';
-import type { ClienteResumo, CorLista, ItemLista, Peca } from '../contrato';
+import { comMiniatura } from '../../../principal/nucleo/miniaturas';
+import type { ClienteResumo, CorLista, ItemLista, Peca, PecaSemMiniatura } from '../contrato';
 
 const COLUNAS_PECA = `
   variacao_id AS variacaoId, produto_id AS produtoId, codigo_barras AS codigoBarras, referencia, descricao,
   produto_nome AS produtoNome, tamanho_id AS tamanhoId, tamanho_nome AS tamanhoNome, cor_id AS corId,
-  cor_nome AS corNome, custo_centavos AS custoCentavos, preco_centavos AS precoCentavos,
+  cor_nome AS corNome, (SELECT hex FROM cores WHERE id = cor_id) AS corHex, custo_centavos AS custoCentavos, preco_centavos AS precoCentavos,
   preco_tabela_centavos AS precoTabelaCentavos, disponivel, condicional`;
 
 /** Uma condição por palavra digitada: "camiseta m azul" acha em qualquer ordem, sem ligar para acento. */
@@ -18,10 +19,8 @@ function condicoesDeBusca(texto: string, campo: string): { sql: string; parametr
 }
 
 export function pecaPorCodigo(ctx: Contexto, codigo: string): Peca | null {
-  return (
-    ctx.banco.um<Peca>(`SELECT ${COLUNAS_PECA} FROM v_variacoes WHERE codigo_barras = ? AND ativo`, [codigo.trim()]) ??
-    null
-  );
+  const peca = ctx.banco.um<PecaSemMiniatura>(`SELECT ${COLUNAS_PECA} FROM v_variacoes WHERE codigo_barras = ? AND ativo`, [codigo.trim()]);
+  return peca ? (comMiniatura(ctx, [peca])[0] ?? null) : null;
 }
 
 export function buscarPecas(ctx: Contexto, texto: string, limite = 50): Peca[] {
@@ -31,11 +30,12 @@ export function buscarPecas(ctx: Contexto, texto: string, limite = 50): Peca[] {
     texto,
     `normalizar(produto_nome || ' ' || COALESCE(referencia, '') || ' ' || cor_nome || ' ' || tamanho_nome || ' ' || codigo_barras)`,
   );
-  return ctx.banco.todos<Peca>(
+  const pecas = ctx.banco.todos<PecaSemMiniatura>(
     `SELECT ${COLUNAS_PECA} FROM v_variacoes WHERE ativo AND ${sql}
      ORDER BY produto_nome, cor_nome, tamanho_ordem LIMIT ?`,
     [...parametros, limite],
   );
+  return comMiniatura(ctx, pecas);
 }
 
 export function buscarClientes(ctx: Contexto, texto: string, limite = 50): ClienteResumo[] {

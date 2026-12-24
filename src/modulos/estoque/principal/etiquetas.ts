@@ -62,10 +62,12 @@ export function apagarModelo(ctx: Contexto, id: number): void {
   ctx.banco.executar('DELETE FROM etiqueta_modelos WHERE id = ?', [id]);
 }
 
+/** Sem miniatura: a loja inteira cabe nesta lista, e a etiqueta não usa a foto. */
 const COLUNAS_PECA = `v.variacao_id AS variacaoId, v.produto_id AS produtoId, v.codigo_barras AS codigoBarras, v.referencia,
   v.descricao, v.produto_nome AS produtoNome, v.tamanho_id AS tamanhoId, v.tamanho_nome AS tamanhoNome, v.cor_id AS corId,
-  v.cor_nome AS corNome, v.custo_centavos AS custoCentavos, v.preco_centavos AS precoCentavos,
-  v.preco_tabela_centavos AS precoTabelaCentavos, v.disponivel, v.condicional`;
+  v.cor_nome AS corNome, (SELECT hex FROM cores WHERE id = v.cor_id) AS corHex, v.custo_centavos AS custoCentavos, v.preco_centavos AS precoCentavos,
+  v.preco_tabela_centavos AS precoTabelaCentavos, v.disponivel, v.condicional,
+  NULL AS miniatura`;
 
 export function sugerirEtiquetas(ctx: Contexto, e: PedidoSugestao): PecaEtiqueta[] {
   if (e.todas) {
