@@ -17,6 +17,7 @@ import {
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import { totalizar } from '../calculo';
 import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoDesconto, DialogoGrade, DesenhoDaPeca, NomeDaPeca, useEnviar, useLeitor } from './comum';
@@ -34,6 +35,7 @@ import {
   useRascunho,
   type ItemRascunho,
 } from './guardado';
+import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 
 type Janela =
   | { tipo: 'pagamento' | 'desconto' | 'caixa' | 'cliente' }
@@ -65,6 +67,11 @@ export function TelaVender() {
     setJanela({ tipo: 'grade', produtoId });
   };
   const lerCodigo = useLeitor(somarPeca, abrirGrade);
+  const leitor = useLeitorNaTela<HTMLDivElement>();
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(leitor);
+    lerCodigo(codigo);
+  });
 
   const totais = totalizar(venda.itens, venda.desconto);
   const pecas = venda.itens.reduce((s, i) => s + i.quantidade, 0);
@@ -186,12 +193,6 @@ export function TelaVender() {
       if (acao) {
         e.preventDefault();
         acao();
-        return;
-      }
-      // Leitor usado com o foco num botão: a leitura vai para o campo da peça.
-      const alvo = e.target as HTMLElement;
-      if (/^[\da-z]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !alvo.closest('input, select, textarea')) {
-        document.querySelector<HTMLElement>('.vendas-busca input')?.focus();
       }
     };
   });
@@ -234,14 +235,13 @@ export function TelaVender() {
       )}
       {caixa.dados?.esquecido && caixa.dados.aberto && (
         <AvisoFixo nivel="atencao" acao={<Botao onClick={() => void navegar('/vendas/caixa')}>Ir para o caixa</Botao>}>
-          O caixa do dia {formatarDia(caixa.dados.aberto.abertoEm)} ficou aberto. Feche-o e abra o de hoje, para as vendas não
-          se misturarem.
+          O caixa do dia {formatarDia(caixa.dados.aberto.abertoEm)} ficou aberto. Feche-o e abra o de hoje.
         </AvisoFixo>
       )}
       <ComPapel
         topo={
           <>
-            <div className="vendas-busca">
+            <div ref={leitor} className="vendas-busca">
               <BuscaBalcao autoFocus aoEscolherPeca={somarPeca} aoEscolherModelo={abrirGrade} />
             </div>
             {venda.feita && (
@@ -376,7 +376,6 @@ export function TelaVender() {
             descontos={totais.descontosItens}
             ultima={venda.ultima}
             aoAbrir={setJanela}
-            aoLerCodigo={lerCodigo}
           />
         )}
       </ComPapel>
@@ -461,13 +460,11 @@ function ListaDeItens({
   descontos,
   ultima,
   aoAbrir,
-  aoLerCodigo,
 }: {
   itens: ItemRascunho[];
   descontos: number[];
   ultima: number | null;
   aoAbrir: (janela: Janela) => void;
-  aoLerCodigo: (codigo: string) => void;
 }) {
   const tabela = useRef<HTMLTableElement>(null);
   useEffect(() => {
@@ -516,7 +513,7 @@ function ListaDeItens({
                   )}
                 </td>
                 <td>
-                  <Quantidade item={i} aoLerCodigo={aoLerCodigo} />
+                  <Quantidade item={i} />
                 </td>
                 <td className="direita">
                   {desconto > 0 && <div className="secundario">- {formatarDinheiro(desconto)}</div>}
@@ -567,8 +564,8 @@ function ListaDeItens({
   );
 }
 
-/** Só vale ao sair do campo ou no Enter. Leitura de código com o foco aqui soma a peça lida, não vira quantidade. */
-function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (codigo: string) => void }) {
+/** Só vale ao sair do campo ou no Enter. Código lido aqui não chega: ver useLeitorNaQuantidade. */
+function Quantidade({ item }: { item: ItemRascunho }) {
   const [texto, setTexto] = useState<string | null>(null);
   const mudar = (quantidade: number) => {
     if (quantidade >= 1) mudarItem(item.variacaoId, { quantidade });
@@ -606,11 +603,6 @@ function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (c
           if (e.key === 'Escape') setTexto(null);
           if (e.key !== 'Enter') return;
           e.preventDefault();
-          const lido = e.currentTarget.value;
-          if (texto !== null && lido.length >= 6) {
-            aoLerCodigo(lido);
-            setTexto(null);
-          }
           focarBusca();
         }}
       />

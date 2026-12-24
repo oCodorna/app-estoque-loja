@@ -23,6 +23,7 @@ import {
   useConfirmar,
   type ValoresGrade,
 } from '../../../tela/componentes';
+import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import type { Desconto } from '../calculo';
@@ -277,6 +278,9 @@ export function DialogoDesconto({
       setValor(v);
     },
   };
+  useLeitorNaQuantidade(() => {
+    setErro('O código lido não entrou no desconto. Para incluir outra peça, volte para a venda com a tecla Esc.');
+  }, 'janela');
   const reais = tipo === 'valor' ? (valor ?? 0) : Math.round((baseCentavos * (valor ?? 0)) / 10_000);
   return (
     <Dialogo titulo={titulo} aoFechar={aoFechar}>
@@ -456,6 +460,10 @@ export function DialogoGrade({
   const grade = useConsulta('vendas.pecas.grade', { produtoId });
   const [mudados, setMudados] = useState<ValoresGrade | null>(null);
   const dados = grade.dados;
+  const [erroLeitura, setErroLeitura] = useState(false);
+  useLeitorNaQuantidade(() => {
+    setErroLeitura(true);
+  }, 'janela');
   const lugar = useRef<HTMLDivElement>(null);
   const jaNaVenda = useRef(quantidades);
   // Quando a grade chega: sem estoque em cinza, e o cursor na peça que já está na venda ou na primeira com estoque.
@@ -509,7 +517,10 @@ export function DialogoGrade({
           cores={dados.cores}
           tamanhos={dados.tamanhos}
           valores={valores}
-          aoMudar={setMudados}
+          aoMudar={(v) => {
+            setErroLeitura(false);
+            setMudados(v);
+          }}
           existe={(cor, tamanho) => porCelula.has(chaveGrade(cor, tamanho))}
           detalhe={(cor, tamanho) => {
             const tem = porCelula.get(chaveGrade(cor, tamanho))?.disponivel ?? 0;
@@ -517,6 +528,11 @@ export function DialogoGrade({
           }}
         />
         </div>
+        {erroLeitura && (
+          <p role="alert" className="campo-erro">
+            O código lido não entrou nas quantidades. Para incluir outra peça, feche esta janela com a tecla Esc.
+          </p>
+        )}
       </Formulario>
     </Dialogo>
   );
