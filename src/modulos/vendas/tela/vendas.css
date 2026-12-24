@@ -711,7 +711,7 @@
     flex-basis: 10.3rem;
   }
   .vendas-filtros > .vendas-filtros-busca {
-    flex-basis: 15rem;
+    flex-basis: 13rem;
   }
   /* "Com defeito" embaixo do nome: ao lado, espremeria a peça. */
   .vendas-pecas .linha-peca {
