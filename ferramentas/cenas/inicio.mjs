@@ -1,5 +1,11 @@
 // Cenas do lote 4: Início, Relatórios, Cadastros e Configurações. Como escrever uma: veja o alto de ferramentas/janela-telas.mjs.
 // As de nome "inicio-..." que mudam os dados ficam no fim: a loja inventada é a mesma para todas as cenas da rodada.
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+// eslint-disable-next-line no-restricted-imports -- isto roda no Node, não no programa
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 const RELATORIOS = [
   'vendas-periodo', 'vendas-por', 'vendas-formas', 'mais-vendidos', 'curva-abc', 'estoque-posicao', 'pecas-paradas', 'grade-furada', 'reposicao',
   'resultado', 'lucro', 'caixas', 'fiado', 'contas', 'condicionais',
@@ -19,6 +25,23 @@ const editar = (nome) => async (a) => {
   await a.botao(`Editar ${nome}`).click();
   await a.dialogo().waitFor();
 };
+
+/** Escolhe uma pasta com a cópia de uma loja que não é a aberta. */
+async function pendriveDeOutraLoja(a) {
+  const pasta = mkdtempSync(join(tmpdir(), 'pendrive-'));
+  try {
+    const copia = join(pasta, 'estoque-2026-12-20_180000-diario.db');
+    copyFileSync('.dados-dev/loja.db', copia);
+    const banco = new DatabaseSync(copia);
+    banco.exec("UPDATE migracoes SET aplicada_em = '2020-01-01 08:00:00' WHERE numero = 1; DROP TABLE IF EXISTS loja; DELETE FROM migracoes WHERE numero = 501; PRAGMA journal_mode = DELETE");
+    banco.close();
+    await a.escolherPasta(pasta);
+    await a.botao('Adicionar pendrive ou pasta').click();
+    await a.dialogo().waitFor();
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
+}
 
 export const cenas = [
   { nome: 'inicio', escuro: true, grande: true, endereco: '#/' },
@@ -85,6 +108,8 @@ export const cenas = [
       await a.pagina.getByRole('table', { name: 'Cópias disponíveis' }).waitFor();
     },
   },
+  { nome: 'copias-outra-loja', escuro: true, repetir: false, endereco: '#/configuracoes/backup', passos: pendriveDeOutraLoja },
+  { nome: 'copias-computador-novo', dados: 'vazia', endereco: '#/configuracoes/backup', passos: pendriveDeOutraLoja },
   { nome: 'copias-nenhuma', dados: 'vazia', endereco: '#/configuracoes/backup' },
   {
     // Peça parada depois de 1 dia: aparecem todos os avisos que a loja inventada consegue ter.

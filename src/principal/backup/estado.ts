@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { renomearSync } from '../nucleo/disco';
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { insistirSync, renomearSync } from '../nucleo/disco';
+import { z } from '../nucleo/validacao';
 
 /**
  * Tudo que se sabe de cada pasta que recebe cópia, num registro só. O aviso, a tabela da tela, o reenvio e o
@@ -17,8 +18,8 @@ export interface Lugar {
   readonly falha: string | null;
   /** Ainda não recebeu a cópia mais nova. */
   readonly devendo: boolean;
-  /** Já tem o arquivo de identificação. */
-  readonly marcada: boolean;
+  /** Código no arquivo de identificação que está lá. null = ainda não tem. */
+  readonly marca: string | null;
 }
 
 /**
@@ -31,19 +32,70 @@ export interface Estado {
   readonly ultimoArquivo: string | null;
   /** A última cópia falhou porque os dados em uso estão danificados. */
   readonly dadosDanificados: boolean;
-  /** Identifica os lugares deste computador. */
-  readonly id: string;
+  /** O arquivo estragou e não deu para saber quais eram os pendrives: vale até a pessoa escolher de novo. */
+  readonly listaPerdida: boolean;
 }
 
-/** Como a versão 1.0.0 gravava. */
-interface EstadoAntigo {
-  pastasExtras?: string[];
-  ultimosResultados?: { pasta: string; ok: boolean; mensagem: string | null }[];
-}
+const momento = z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/).nullable();
+/** O que se aceita do arquivo. Qualquer outra coisa conta como arquivo estragado. */
+const GRAVADO = z.object({
+  lugares: z
+    .array(
+      z.object({
+        tipo: z.enum(['normal', 'reserva', 'extra']),
+        escolhida: z.string().min(1),
+        atual: z.string().min(1),
+        ultimaBoa: momento,
+        falha: z.string().nullable(),
+        devendo: z.boolean(),
+        marca: z.string().nullable().default(null),
+      }),
+    )
+    .optional(),
+  ultimoSucessoEm: momento.default(null),
+  ultimoArquivo: z.string().nullable().default(null),
+  dadosDanificados: z.boolean().default(false),
+  listaPerdida: z.boolean().default(false),
+  // Como a versão 1.0.0 gravava.
+  pastasExtras: z.array(z.string()).optional(),
+  ultimosResultados: z.array(z.object({ pasta: z.string(), ok: z.boolean(), mensagem: z.string().nullable() })).optional(),
+});
+type Gravado = z.infer<typeof GRAVADO>;
 
 export const novoLugar = (tipo: Lugar['tipo'], pasta: string): Lugar => ({
-  tipo, escolhida: pasta, atual: pasta, ultimaBoa: null, falha: null, devendo: tipo !== 'reserva', marcada: false,
+  tipo, escolhida: pasta, atual: pasta, ultimaBoa: null, falha: null, devendo: tipo !== 'reserva', marca: null,
 });
+
+const reservaDo = (arquivo: string) => `${arquivo}.anterior`;
+
+const lerArquivo = (caminho: string) => GRAVADO.parse(JSON.parse(insistirSync(() => readFileSync(caminho, 'utf8'))));
+
+/** O arquivo atual ou, se ele não servir, o de antes da última gravação. */
+function ler(arquivo: string, registrarErro: (onde: string, erro: unknown) => void): Gravado {
+  let estragou = false;
+  for (const caminho of [arquivo, reservaDo(arquivo)]) {
+    try {
+      return lerArquivo(caminho);
+    } catch (erro) {
+      if ((erro as { code?: string }).code === 'ENOENT') continue;
+      estragou = true;
+      registrarErro('ler estado do backup', erro);
+    }
+  }
+  return { ...GRAVADO.parse({}), listaPerdida: estragou };
+}
+
+function serve(caminho: string): boolean {
+  try {
+    lerArquivo(caminho);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** O programa já guardou alguma coisa aqui? */
+export const existeEstado = (arquivo: string) => existsSync(arquivo) || existsSync(reservaDo(arquivo));
 
 /** Lê o arquivo e acerta as pastas deste computador: Documentos pode ter sumido, voltado ou mudado desde a última vez. */
 export function lerEstado(
@@ -52,13 +104,8 @@ export function lerEstado(
   pastaReserva: string,
   registrarErro: (onde: string, erro: unknown) => void,
 ): Estado {
-  let lido: Partial<Estado> & EstadoAntigo = {};
-  try {
-    lido = JSON.parse(readFileSync(arquivo, 'utf8')) as typeof lido;
-  } catch (erro) {
-    if ((erro as { code?: string }).code !== 'ENOENT') registrarErro('ler estado do backup', erro);
-  }
-  const ultimoSucessoEm = lido.ultimoSucessoEm ?? null;
+  const lido = ler(arquivo, registrarErro);
+  const { ultimoSucessoEm } = lido;
   const resultado = (pasta: string) => lido.ultimosResultados?.find((r) => r.pasta === pasta);
   const doAntigo = (lugar: Lugar): Lugar => {
     const r = resultado(lugar.escolhida);
@@ -78,14 +125,22 @@ export function lerEstado(
       ...extras,
     ],
     ultimoSucessoEm,
-    ultimoArquivo: lido.ultimoArquivo ?? null,
-    dadosDanificados: lido.dadosDanificados ?? false,
-    id: lido.id ?? '',
+    ultimoArquivo: lido.ultimoArquivo,
+    dadosDanificados: lido.dadosDanificados,
+    listaPerdida: lido.listaPerdida,
   };
 }
 
+/** Só entra no lugar do atual depois de estar mesmo no disco: se faltar luz, sobra um dos dois inteiro. */
 export function escreverEstado(arquivo: string, estado: Estado): void {
   const temporario = `${arquivo}.tmp`;
-  writeFileSync(temporario, JSON.stringify(estado, null, 2));
+  const aberto = openSync(temporario, 'w');
+  try {
+    writeFileSync(aberto, JSON.stringify(estado, null, 2));
+    fsyncSync(aberto);
+  } finally {
+    closeSync(aberto);
+  }
+  if (serve(arquivo)) renomearSync(arquivo, reservaDo(arquivo)); // o estragado não toma o lugar de uma reserva boa
   renomearSync(temporario, arquivo);
 }

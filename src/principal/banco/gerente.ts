@@ -68,22 +68,27 @@ export function criarGerenteBanco(opcoes: {
     }
   };
 
-  const abrir = async (aceitarVazio: boolean) => {
-    mkdirSync(dirname(caminho), { recursive: true });
+  /** Faltou luz no meio de uma restauração, ou ela falhou: volta o que estava em uso. Falso = não deu, o arquivo está preso. */
+  const terminarDeDesfazer = (): boolean => {
     try {
-      // Faltou luz no meio de uma restauração, ou ela falhou: volta o que estava em uso.
       const trocaFalhou = existsSync(desfazer);
       if (existsSync(anterior) && (trocaFalhou || !existsSync(caminho))) {
         if (trocaFalhou) for (const s of [...sufixos].reverse()) apagarSync(caminho + s);
         renomearSync(anterior, caminho);
       }
       apagarSync(desfazer);
+      return true;
     } catch (erro) {
-      // Seguir daqui abriria a loja errada, ou uma vazia.
       opcoes.registrarErro('voltar ao banco anterior', erro);
       problema = PRESO;
-      return;
+      return false;
     }
+  };
+
+  const abrir = async (aceitarVazio: boolean) => {
+    mkdirSync(dirname(caminho), { recursive: true });
+    // Seguir daqui abriria a loja errada, ou uma vazia.
+    if (!terminarDeDesfazer()) return;
     let novo: Banco | null = null;
     try {
       const jaUsado = !aceitarVazio && (await opcoes.jaFoiUsado());
@@ -129,6 +134,8 @@ export function criarGerenteBanco(opcoes: {
       if (problema !== null) throw new ErroNegocio(problema, 'disco');
     },
     trocarPor: (arquivo) => {
+      // Uma troca anterior ainda por desfazer: os dados de verdade estão em ".anterior", que daqui a pouco daria lugar a outro.
+      if (banco === null && !terminarDeDesfazer()) throw new ErroNegocio(PRESO, 'disco');
       const antes = { problema, ausentes };
       banco?.fechar();
       banco = null;
@@ -138,7 +145,6 @@ export function criarGerenteBanco(opcoes: {
       let trocado = false;
       let novo: Banco | null = null;
       try {
-        apagarSync(desfazer);
         if (haviaBanco) {
           apagarSync(anterior);
           renomearSync(caminho, anterior);
@@ -200,8 +206,11 @@ export function conferirDono(banco: Banco): void {
 /** Guarda os arquivos de um banco que não abre, do jeito que estão, antes de uma restauração. */
 export function guardarDanificado(caminho: string, pasta: string, carimbo: string): void {
   mkdirSync(pasta, { recursive: true });
-  // Uma troca ficou pela metade: os dados de verdade estão aqui.
-  if (!existsSync(caminho) && existsSync(`${caminho}.anterior`)) copyFileSync(`${caminho}.anterior`, join(pasta, `danificado-${carimbo}.db`));
+  // Uma troca ficou pela metade: os dados de verdade estão no ".anterior", e o que está no lugar deles não interessa.
+  if (existsSync(`${caminho}.anterior`) && (existsSync(`${caminho}.desfazer`) || !existsSync(caminho))) {
+    copyFileSync(`${caminho}.anterior`, join(pasta, `danificado-${carimbo}.db`));
+    return;
+  }
   for (const s of sufixos) {
     // O -shm fica de fora: o SQLite refaz, e com o banco aberto o Windows pode não deixar ler.
     if (s !== '-shm' && existsSync(caminho + s)) copyFileSync(caminho + s, join(pasta, `danificado-${carimbo}.db${s}`));
