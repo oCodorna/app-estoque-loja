@@ -292,7 +292,8 @@ export function TelaVendaDetalhe() {
                 return (
                   <PecaDaLista peca={i} aoLado={i.devolvida > 0 && <Situacao>{i.devolvida === 1 ? '1 devolvida' : `${i.devolvida} devolvidas`}</Situacao>}>
                     <span className="vendas-junto">{formatarDinheiro(i.precoUnitarioCentavos)} cada</span>
-                    {desconto > 0 && <span className="vendas-junto"> · desconto de {formatarDinheiro(desconto)}</span>}
+                    {/* O espaço fica fora do trecho que não quebra: é ali que a linha muda na tela estreita. */}
+                    {desconto > 0 && <> <span className="vendas-junto">· desconto de {formatarDinheiro(desconto)}</span></>}
                   </PecaDaLista>
                 );
               },
