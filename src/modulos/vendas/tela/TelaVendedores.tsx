@@ -5,9 +5,12 @@ import {
   CampoCaixa,
   CampoTexto,
   Dialogo,
+  EstadoErro,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
+  Situacao,
   Tabela,
   useAvisos,
   useConfirmar,
@@ -57,11 +60,12 @@ export function TelaVendedores() {
             setEditando('novo');
           }}
         >
-          Novo vendedor
+          <Icone nome="mais" tamanho={18} /> Novo vendedor
         </Botao>
       }
     >
-      {vendedores.erro && <p role="alert">{vendedores.erro}</p>}
+      {vendedores.erro && <EstadoErro aoTentarDeNovo={vendedores.recarregar}>{vendedores.erro}</EstadoErro>}
+      <div className="vendas-estreita">
       <Tabela
         rotulo="Vendedores"
         linhas={vendedores.dados}
@@ -76,14 +80,22 @@ export function TelaVendedores() {
             ordenarPor: (v) => v.nome,
             conteudo: (v) => (
               <>
-                {v.nome} {!v.ativo && <span className="etiqueta">Inativo</span>}
+                <b>{v.nome}</b> {!v.ativo && <Situacao>Inativo</Situacao>}
+                {v.telefone && <div className="secundario">{v.telefone}</div>}
               </>
             ),
           },
-          { titulo: 'Telefone', conteudo: (v) => v.telefone ?? '—' },
-          { titulo: 'Comissão', alinhar: 'direita', conteudo: (v) => porcento(v.comissaoPontos) },
-          { titulo: 'Vendas no mês', alinhar: 'direita', conteudo: (v) => v.vendasNoMes },
-          { titulo: 'Vendido no mês', alinhar: 'direita', conteudo: (v) => formatarDinheiro(v.vendidoNoMesCentavos) },
+          { titulo: 'Comissão', alinhar: 'direita', conteudo: (v) => (v.comissaoPontos > 0 ? porcento(v.comissaoPontos) : 'Não recebe') },
+          {
+            titulo: 'Vendido no mês',
+            alinhar: 'direita',
+            conteudo: (v) => (
+              <>
+                <b>{formatarDinheiro(v.vendidoNoMesCentavos)}</b>
+                <div className="secundario">{v.vendasNoMes === 1 ? '1 venda' : `${v.vendasNoMes} vendas`}</div>
+              </>
+            ),
+          },
           {
             titulo: 'Ações',
             alinhar: 'direita',
@@ -95,6 +107,7 @@ export function TelaVendedores() {
           },
         ]}
       />
+      </div>
       {editando && (
         <EditarVendedor
           vendedor={editando === 'novo' ? null : editando}

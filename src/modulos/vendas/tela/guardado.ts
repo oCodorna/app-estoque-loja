@@ -30,6 +30,8 @@ export interface ItemRascunho {
   variacaoId: number;
   produtoId: number;
   descricao: string;
+  /** Para o desenho e as duas linhas da lista. Falta na venda guardada por uma versão antiga, até a conferência trazer. */
+  aparencia?: Pick<Peca, 'produtoNome' | 'corNome' | 'corHex' | 'tamanhoNome' | 'miniatura'>;
   precoCentavos: number;
   precoTabelaCentavos: number;
   disponivel: number;
@@ -110,6 +112,7 @@ const paraItem = (p: Peca, quantidade: number): ItemRascunho => ({
   variacaoId: p.variacaoId,
   produtoId: p.produtoId,
   descricao: p.descricao,
+  aparencia: { produtoNome: p.produtoNome, corNome: p.corNome, corHex: p.corHex, tamanhoNome: p.tamanhoNome, miniatura: p.miniatura },
   precoCentavos: p.precoCentavos,
   precoTabelaCentavos: p.precoTabelaCentavos,
   disponivel: p.disponivel,

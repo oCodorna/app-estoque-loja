@@ -9,16 +9,18 @@ import {
   CampoSelecao,
   CampoTexto,
   EstadoVazio,
+  ComPapel,
   Icone,
-  Miniatura,
   Pagina,
+  Papel,
+  TotalDoPapel,
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
-import { useFicha } from '../../../tela/fichas';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import { totalizar } from '../calculo';
-import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoDesconto, DialogoGrade, useEnviar, useLeitor } from './comum';
+import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoDesconto, DialogoGrade, DesenhoDaPeca, NomeDaPeca, useEnviar, useLeitor } from './comum';
 import { DialogoPagamento, type Recebimento } from './DialogoPagamento';
 import { DialogoCliente } from './FormularioCliente';
 import {
@@ -33,6 +35,7 @@ import {
   useRascunho,
   type ItemRascunho,
 } from './guardado';
+import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 
 type Janela =
   | { tipo: 'pagamento' | 'desconto' | 'caixa' | 'cliente' }
@@ -64,6 +67,11 @@ export function TelaVender() {
     setJanela({ tipo: 'grade', produtoId });
   };
   const lerCodigo = useLeitor(somarPeca, abrirGrade);
+  const leitor = useLeitorNaTela<HTMLDivElement>();
+  useLeitorNaQuantidade((codigo) => {
+    focarLeitor(leitor);
+    lerCodigo(codigo);
+  });
 
   const totais = totalizar(venda.itens, venda.desconto);
   const pecas = venda.itens.reduce((s, i) => s + i.quantidade, 0);
@@ -185,12 +193,6 @@ export function TelaVender() {
       if (acao) {
         e.preventDefault();
         acao();
-        return;
-      }
-      // Leitor usado com o foco num botão: a leitura vai para o campo da peça.
-      const alvo = e.target as HTMLElement;
-      if (/^[\da-z]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !alvo.closest('input, select, textarea')) {
-        document.querySelector<HTMLElement>('.vendas-busca input')?.focus();
       }
     };
   });
@@ -233,157 +235,150 @@ export function TelaVender() {
       )}
       {caixa.dados?.esquecido && caixa.dados.aberto && (
         <AvisoFixo nivel="atencao" acao={<Botao onClick={() => void navegar('/vendas/caixa')}>Ir para o caixa</Botao>}>
-          O caixa do dia {formatarDia(caixa.dados.aberto.abertoEm)} ficou aberto. Feche-o e abra o de hoje, para as vendas não
-          se misturarem.
+          O caixa do dia {formatarDia(caixa.dados.aberto.abertoEm)} ficou aberto. Feche-o e abra o de hoje.
         </AvisoFixo>
       )}
-      {venda.feita && (
-        <div className="vendas-feita" role="status">
-          <svg className="vendas-feita-selo" width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
-            <circle cx="26" cy="26" r="24" pathLength="1" />
-            <path d="M15 27l8 8 15-17" pathLength="1" />
-          </svg>
-          <p>
-            Venda nº {venda.feita.vendaId} gravada: <strong>{formatarDinheiro(venda.feita.totalCentavos)}</strong>
-          </p>
-          <p className="vendas-feita-troco">
-            {venda.feita.trocoCentavos > 0 ? (
-              <>
-                Troco: <strong>{formatarDinheiro(venda.feita.trocoCentavos)}</strong>
-              </>
-            ) : (
-              'Sem troco'
-            )}
-          </p>
-          <div className="acoes">
-            <BotoesImprimir documento={{ tipo: 'venda', id: venda.feita.vendaId }} />
-          </div>
-        </div>
-      )}
-      <div className="vendas-balcao">
-        <div className="vendas-lista">
-          <div className="vendas-busca">
-            <BuscaBalcao
-              autoFocus
-              aoEscolherPeca={somarPeca}
-              aoEscolherModelo={abrirGrade}
-            />
-          </div>
-          {venda.itens.length === 0 ? (
-            <EstadoVazio titulo="Nenhuma peça na venda.">Passe o leitor na etiqueta ou digite o nome da peça.</EstadoVazio>
-          ) : (
-            <ListaDeItens
-              itens={venda.itens}
-              descontos={totais.descontosItens}
-              ultima={venda.ultima}
-              aoAbrir={setJanela}
-              aoLerCodigo={lerCodigo}
-            />
-          )}
-        </div>
-        <div className="vendas-resumo">
-          <div className="vendas-cliente">
-            {venda.cliente ? (
-              <div className="vendas-escolhido">
+      <ComPapel
+        topo={
+          <>
+            <div ref={leitor} className="vendas-busca">
+              <BuscaBalcao autoFocus aoEscolherPeca={somarPeca} aoEscolherModelo={abrirGrade} />
+            </div>
+            {venda.feita && (
+              <div className="vendas-feita" role="status">
+                <svg className="vendas-feita-selo" width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+                  <circle cx="26" cy="26" r="24" pathLength="1" />
+                  <path d="M15 27l8 8 15-17" pathLength="1" />
+                </svg>
                 <div>
-                  <span className="secundario">Cliente (F4)</span>
-                  <strong>{venda.cliente.nome}</strong>
-                  {venda.cliente.dividaCentavos > 0 && <span>Deve {formatarDinheiro(venda.cliente.dividaCentavos)}</span>}
-                  {venda.cliente.creditoCentavos > 0 && <span>Tem {formatarDinheiro(venda.cliente.creditoCentavos)} de crédito</span>}
+                  <p>
+                    Venda nº {venda.feita.vendaId} gravada: <strong>{formatarDinheiro(venda.feita.totalCentavos)}</strong>
+                  </p>
+                  <p className="vendas-feita-troco">
+                    {venda.feita.trocoCentavos > 0 ? (
+                      <>
+                        Troco: <strong>{formatarDinheiro(venda.feita.trocoCentavos)}</strong>
+                      </>
+                    ) : (
+                      'Sem troco'
+                    )}
+                  </p>
                 </div>
-                <Botao
-                  tipo="discreto"
-                  onClick={() => {
-                    mudarRascunho(() => ({ cliente: null }));
-                    focar('.vendas-cliente input');
-                  }}
-                >
-                  Trocar
-                </Botao>
+                <div className="acoes">
+                  <BotoesImprimir documento={{ tipo: 'venda', id: venda.feita.vendaId }} />
+                </div>
               </div>
-            ) : (
+            )}
+          </>
+        }
+        papel={
+          <Papel
+            rotulo="Conta da venda"
+            pe={
               <>
-                <BuscaCliente
-                  rotulo="Cliente (F4), se quiser"
-                  aoEscolher={(cliente) => {
-                    mudarRascunho(() => ({ cliente }));
-                    focarBusca();
-                  }}
-                />
-                <Botao
-                  tipo="discreto"
-                  onClick={() => {
-                    setJanela({ tipo: 'cliente' });
-                  }}
-                >
-                  <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
+                <dl className="vendas-conta">
+                  <div>
+                    <dt>{pecas === 1 ? '1 peça' : `${pecas} peças`}</dt>
+                    <dd>{formatarDinheiro(totais.subtotalCentavos)}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <Botao
+                        tipo="discreto"
+                        disabled={venda.itens.length === 0}
+                        onClick={() => {
+                          setJanela({ tipo: 'desconto' });
+                        }}
+                      >
+                        Desconto (F8)
+                      </Botao>
+                    </dt>
+                    <dd>{totais.descontoCentavos > 0 && `- ${formatarDinheiro(totais.descontoCentavos)}`}</dd>
+                  </div>
+                </dl>
+                <TotalDoPapel rotulo="Total">{formatarDinheiro(totais.totalCentavos)}</TotalDoPapel>
+                <Botao tipo="principal" onClick={receber}>
+                  Receber (F9)
                 </Botao>
               </>
-            )}
-          </div>
-          {(vendedores.dados?.length ?? 0) > 0 && (
-            <div className="vendas-vendedor">
-              <CampoSelecao
-                rotulo="Vendedor (F6)"
-                valor={vendedorId}
-                opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
-                aoMudar={(id) => {
-                  setErroVendedor(null);
-                  mudarRascunho(() => ({ vendedorId: id }));
-                }}
-              />
-              {erroVendedor && vendedorId === null && (
-                <p role="alert" className="campo-erro">
-                  {erroVendedor}
-                </p>
+            }
+          >
+            <div className="vendas-cliente">
+              {venda.cliente ? (
+                <div className="vendas-escolhido">
+                  <div>
+                    <span className="secundario">Cliente (F4)</span>
+                    <strong>{venda.cliente.nome}</strong>
+                    {venda.cliente.dividaCentavos > 0 && <b className="vendas-deve">Deve {formatarDinheiro(venda.cliente.dividaCentavos)}</b>}
+                    {venda.cliente.creditoCentavos > 0 && <span>Tem {formatarDinheiro(venda.cliente.creditoCentavos)} de crédito</span>}
+                  </div>
+                  <Botao
+                    tipo="discreto"
+                    onClick={() => {
+                      mudarRascunho(() => ({ cliente: null }));
+                      focar('.vendas-cliente input');
+                    }}
+                  >
+                    Trocar
+                  </Botao>
+                </div>
+              ) : (
+                <>
+                  <BuscaCliente
+                    rotulo="Cliente (F4), se quiser"
+                    aoEscolher={(cliente) => {
+                      mudarRascunho(() => ({ cliente }));
+                      focarBusca();
+                    }}
+                  />
+                  <Botao
+                    tipo="discreto"
+                    onClick={() => {
+                      setJanela({ tipo: 'cliente' });
+                    }}
+                  >
+                    <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
+                  </Botao>
+                </>
               )}
             </div>
-          )}
-          <LinhasDaComanda itens={venda.itens} descontos={totais.descontosItens} ultima={venda.ultima} />
-          <dl className="vendas-totais">
-            <div>
-              <dt>{pecas === 1 ? '1 peça' : `${pecas} peças`}</dt>
-              <dd>{formatarDinheiro(totais.subtotalCentavos)}</dd>
+            <div className="vendas-anotar">
+              {(vendedores.dados?.length ?? 0) > 0 && (
+                <div className="vendas-vendedor">
+                  <CampoSelecao
+                    rotulo="Vendedor (F6)"
+                    valor={vendedorId}
+                    erro={vendedorId === null ? erroVendedor : null}
+                    opcoes={(vendedores.dados ?? []).map((v) => ({ valor: v.id, rotulo: v.nome }))}
+                    aoMudar={(id) => {
+                      setErroVendedor(null);
+                      mudarRascunho(() => ({ vendedorId: id }));
+                    }}
+                  />
+                </div>
+              )}
+              <CampoTexto
+                rotulo="Observação"
+                valor={venda.observacao}
+                aoMudar={(observacao) => {
+                  mudarRascunho(() => ({ observacao }));
+                }}
+              />
             </div>
-            <div>
-              <dt>
-                <Botao
-                  tipo="discreto"
-                  disabled={venda.itens.length === 0}
-                  onClick={() => {
-                    setJanela({ tipo: 'desconto' });
-                  }}
-                >
-                  Desconto (F8)
-                </Botao>
-              </dt>
-              <dd>{totais.descontoCentavos > 0 ? `- ${formatarDinheiro(totais.descontoCentavos)}` : formatarDinheiro(0)}</dd>
-            </div>
-            <div className="vendas-total">
-              <dt>Total</dt>
-              <dd key={totais.totalCentavos} className="numero-vivo">
-                {formatarDinheiro(totais.totalCentavos)}
-              </dd>
-            </div>
-          </dl>
-          <div className="vendas-observacao-campo">
-            <CampoTexto
-              rotulo="Observação"
-              valor={venda.observacao}
-              aoMudar={(observacao) => {
-                mudarRascunho(() => ({ observacao }));
-              }}
-            />
-          </div>
-          <Botao tipo="principal" className="vendas-receber" onClick={receber}>
-            Receber (F9)
-          </Botao>
-        </div>
-      </div>
-      <p className="secundario vendas-atalhos">
-        <span>Teclas:</span> <kbd>F2</kbd> peça <kbd>F3</kbd> quantidade da última peça <kbd>F4</kbd> cliente <kbd>F6</kbd> vendedor <kbd>F8</kbd> desconto{' '}
-        <kbd>F9</kbd> receber
-      </p>
+          </Papel>
+        }
+      >
+        {venda.itens.length === 0 ? (
+          <EstadoVazio titulo="Nenhuma peça na venda.">Passe o leitor na etiqueta ou digite o nome da peça.</EstadoVazio>
+        ) : (
+          <ListaDeItens
+            itens={venda.itens}
+            descontos={totais.descontosItens}
+            ultima={venda.ultima}
+            aoAbrir={setJanela}
+          />
+        )}
+      </ComPapel>
 
       {janela?.tipo === 'pagamento' && (
         <DialogoPagamento
@@ -460,51 +455,16 @@ export function TelaVender() {
   );
 }
 
-/** O que já está na venda, como numa comanda. A lista ao lado tem os mesmos itens com os botões: aqui é só para conferir. */
-function LinhasDaComanda({ itens, descontos, ultima }: { itens: ItemRascunho[]; descontos: number[]; ultima: number | null }) {
-  const lista = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    // Só a lista da comanda rola: a tela fica onde está.
-    const alvo = lista.current?.querySelector<HTMLElement>('.vendas-comanda-ultima');
-    if (alvo && lista.current) lista.current.scrollTop = alvo.offsetTop - lista.current.offsetTop;
-  }, [ultima, itens.length]);
-  return (
-    <ul ref={lista} className="vendas-comanda" aria-hidden="true">
-      {itens.length === 0 && <li className="secundario">As peças da venda aparecem aqui.</li>}
-      {itens.map((i, n) => {
-        const valor = i.precoCentavos * i.quantidade - (descontos[n] ?? 0);
-        return (
-          <li key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-comanda-ultima' : undefined}>
-            <span>{i.quantidade}</span>
-            <span>{i.descricao}</span>
-            <span key={valor} className="numero-vivo">
-              {formatarDinheiro(valor)}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function FotoDoItem({ item }: { item: ItemRascunho }) {
-  const ficha = useFicha(item.produtoId);
-  const variacao = ficha?.variacoes.find((v) => v.id === item.variacaoId);
-  return <Miniatura nome={item.descricao} foto={ficha?.foto} corHex={variacao?.corHex} tamanho={variacao?.tamanhoNome} lado={60} />;
-}
-
 function ListaDeItens({
   itens,
   descontos,
   ultima,
   aoAbrir,
-  aoLerCodigo,
 }: {
   itens: ItemRascunho[];
   descontos: number[];
   ultima: number | null;
   aoAbrir: (janela: Janela) => void;
-  aoLerCodigo: (codigo: string) => void;
 }) {
   const tabela = useRef<HTMLTableElement>(null);
   useEffect(() => {
@@ -518,7 +478,7 @@ function ListaDeItens({
             <th scope="col" colSpan={2}>
               Peça
             </th>
-            <th scope="col">Quantidade</th>
+            <th scope="col">Quantidade (F3)</th>
             <th scope="col" className="direita">
               Total
             </th>
@@ -530,14 +490,20 @@ function ListaDeItens({
             <tbody key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-item vendas-item-ultimo' : 'vendas-item'}>
               <tr>
                 <td rowSpan={2} className="vendas-item-foto">
-                  <FotoDoItem item={i} />
+                  <DesenhoDaPeca peca={i} />
                 </td>
                 <td>
-                  <strong>{i.descricao}</strong>
-                  <div className="secundario">
-                    {formatarDinheiro(i.precoCentavos)} cada
-                    {i.precoCentavos < i.precoTabelaCentavos && ` (promoção, era ${formatarDinheiro(i.precoTabelaCentavos)})`}
-                  </div>
+                  <NomeDaPeca peca={i}>
+                    {/* Uma peça sem desconto: o preço já é o total da linha. */}
+                    {i.quantidade > 1 || desconto > 0 || i.precoCentavos < i.precoTabelaCentavos ? (
+                      <>
+                        <span className="vendas-junto">{formatarDinheiro(i.precoCentavos)} cada</span>
+                        {i.precoCentavos < i.precoTabelaCentavos && (
+                          <span className="vendas-junto"> (promoção, era {formatarDinheiro(i.precoTabelaCentavos)})</span>
+                        )}
+                      </>
+                    ) : null}
+                  </NomeDaPeca>
                   {i.foraDeVenda ? (
                     <p className="campo-erro">Esta peça não está mais à venda. Tire-a da lista.</p>
                   ) : (
@@ -547,7 +513,7 @@ function ListaDeItens({
                   )}
                 </td>
                 <td>
-                  <Quantidade item={i} aoLerCodigo={aoLerCodigo} />
+                  <Quantidade item={i} />
                 </td>
                 <td className="direita">
                   {desconto > 0 && <div className="secundario">- {formatarDinheiro(desconto)}</div>}
@@ -555,7 +521,7 @@ function ListaDeItens({
                 </td>
               </tr>
               <tr>
-                <td colSpan={3} className="vendas-item-rodape">
+                <td colSpan={2} className="vendas-item-rodape">
                   <div className="vendas-item-acoes">
                     <Botao
                       tipo="discreto"
@@ -575,17 +541,19 @@ function ListaDeItens({
                     >
                       <Icone nome="tamanhos" tamanho={16} /> Tamanho e cor
                     </Botao>
-                    <Botao
-                      tipo="discreto"
-                      aria-label={`Tirar ${i.descricao}`}
-                      onClick={() => {
-                        tirarItem(i.variacaoId);
-                        focarBusca();
-                      }}
-                    >
-                      <Icone nome="fechar" tamanho={16} /> Tirar
-                    </Botao>
                   </div>
+                </td>
+                <td className="vendas-item-rodape direita">
+                  <Botao
+                    tipo="discreto"
+                    aria-label={`Tirar ${i.descricao}`}
+                    onClick={() => {
+                      tirarItem(i.variacaoId);
+                      focarBusca();
+                    }}
+                  >
+                    <Icone nome="fechar" tamanho={16} /> Tirar
+                  </Botao>
                 </td>
               </tr>
             </tbody>
@@ -596,8 +564,8 @@ function ListaDeItens({
   );
 }
 
-/** Só vale ao sair do campo ou no Enter. Leitura de código com o foco aqui soma a peça lida, não vira quantidade. */
-function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (codigo: string) => void }) {
+/** Só vale ao sair do campo ou no Enter. Código lido aqui não chega: ver useLeitorNaQuantidade. */
+function Quantidade({ item }: { item: ItemRascunho }) {
   const [texto, setTexto] = useState<string | null>(null);
   const mudar = (quantidade: number) => {
     if (quantidade >= 1) mudarItem(item.variacaoId, { quantidade });
@@ -635,11 +603,6 @@ function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (c
           if (e.key === 'Escape') setTexto(null);
           if (e.key !== 'Enter') return;
           e.preventDefault();
-          const lido = e.currentTarget.value;
-          if (texto !== null && lido.length >= 6) {
-            aoLerCodigo(lido);
-            setTexto(null);
-          }
           focarBusca();
         }}
       />

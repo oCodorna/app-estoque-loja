@@ -8,22 +8,31 @@ import {
   Botao,
   CampoDinheiro,
   CampoTexto,
+  Dados,
   Dialogo,
+  EstadoErro,
   EstadoVazio,
   Formulario,
   Icone,
   Pagina,
+  Recolhido,
+  Situacao,
   Tabela,
   useAvisos,
   type NomeIcone,
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { CaixaDetalhe, FormaDoCaixa } from '../contrato';
-import { BotoesImprimir, Dados, DialogoAbrirCaixa, rotuloForma, SeletorPeriodo, useEnviar, Voltar } from './comum';
+import { BotoesImprimir, DialogoAbrirCaixa, rotuloForma, SeletorPeriodo, useEnviar, ValorComSinal, Voltar } from './comum';
 import { datasDoPeriodo, periodo, useGuardado } from './guardado';
 
 const diferenca = (centavos: number) =>
   centavos === 0 ? 'Bateu' : `${centavos < 0 ? 'Faltam' : 'Sobram'} ${formatarDinheiro(Math.abs(centavos))}`;
+
+const SituacaoDaDiferenca = ({ centavos }: { centavos: number }) => (
+  <Situacao nivel={centavos === 0 ? 'certo' : centavos < 0 ? 'erro' : 'atencao'}>{diferenca(centavos)}</Situacao>
+);
+const dinheiroNaGaveta = (caixa: CaixaDetalhe) => caixa.formas.find((f) => f.forma === 'dinheiro')?.esperadoCentavos ?? 0;
 
 export function TelaCaixa() {
   const situacao = useConsulta('vendas.caixa.situacao');
@@ -39,7 +48,9 @@ export function TelaCaixa() {
       descricao={caixa ? `Aberto em ${formatarMomento(caixa.abertoEm)}` : undefined}
       acoes={
         <>
-          <Voltar para="/vendas/caixa/anteriores">Ver caixas anteriores</Voltar>
+          <Botao onClick={() => void navegar('/vendas/caixa/anteriores')}>
+            <Icone nome="relogio" tamanho={18} /> Ver caixas anteriores
+          </Botao>
           {caixa && (
             <Botao
               tipo="principal"
@@ -53,9 +64,10 @@ export function TelaCaixa() {
         </>
       }
     >
-      {situacao.erro && <p role="alert">{situacao.erro}</p>}
+      {situacao.erro && <EstadoErro aoTentarDeNovo={situacao.recarregar}>{situacao.erro}</EstadoErro>}
       {situacao.dados && !caixa && (
         <EstadoVazio
+          icone="caixa"
           titulo="O caixa está fechado."
           acao={
             <Botao
@@ -84,17 +96,17 @@ export function TelaCaixa() {
                 setJanela('sangria');
               }}
             >
-              <Icone nome="saiu" /> Sangria (tirar dinheiro)
+              <Icone nome="menos" /> Sangria (tirar dinheiro)
             </Botao>
             <Botao
               onClick={() => {
                 setJanela('suprimento');
               }}
             >
-              <Icone nome="entrou" /> Suprimento (pôr dinheiro)
+              <Icone nome="mais" /> Suprimento (pôr dinheiro)
             </Botao>
           </Gaveta>
-          <Movimento caixa={caixa} />
+          <Movimento caixa={caixa} titulo="Movimento" />
         </>
       )}
       {janela === 'abrir' && (
@@ -107,9 +119,10 @@ export function TelaCaixa() {
           }}
         />
       )}
-      {(janela === 'sangria' || janela === 'suprimento') && (
+      {(janela === 'sangria' || janela === 'suprimento') && caixa && (
         <DialogoLancar
           tipo={janela}
+          naGavetaCentavos={dinheiroNaGaveta(caixa)}
           aoFechar={fechar}
           aoLancar={() => {
             fechar();
@@ -128,13 +141,12 @@ const ICONE_FORMA: Partial<Record<FormaPagamento, NomeIcone>> = { dinheiro: 'din
 
 /** Caixa aberto: o dinheiro que tem de estar na gaveta é o assunto; as outras formas e o dia ficam ao lado. */
 function Gaveta({ caixa, children }: { caixa: CaixaDetalhe; children: ReactNode }) {
-  const dinheiro = caixa.formas.find((f) => f.forma === 'dinheiro')?.esperadoCentavos ?? 0;
   const maior = Math.max(1, ...caixa.formas.map((f) => f.esperadoCentavos));
   return (
     <div className="cartao vendas-gaveta">
       <section>
         <h2>Dinheiro na gaveta</h2>
-        <strong className="numero-grande">{formatarDinheiro(dinheiro)}</strong>
+        <strong className="numero-grande">{formatarDinheiro(dinheiroNaGaveta(caixa))}</strong>
         <p className="secundario">Com o troco inicial de {formatarDinheiro(caixa.trocoInicialCentavos)}</p>
         <div className="vendas-gaveta-acoes">{children}</div>
       </section>
@@ -164,77 +176,61 @@ function Gaveta({ caixa, children }: { caixa: CaixaDetalhe; children: ReactNode 
   );
 }
 
-function ResumoCaixa({ caixa }: { caixa: CaixaDetalhe }) {
+/** Conferência por forma. Com o caixa aberto, só o que deve haver. */
+function Conferencia({ caixa }: { caixa: CaixaDetalhe }) {
   const fechado = caixa.fechadoEm !== null;
   return (
-    <>
-      <div className="cartao">
-        <Dados
-          itens={[
-            ['Troco inicial', formatarDinheiro(caixa.trocoInicialCentavos)],
-            ['Vendas feitas', caixa.vendas],
-            ['Vendido no fiado', formatarDinheiro(caixa.fiadoCentavos)],
-            ['Pago com crédito da loja', formatarDinheiro(caixa.creditoLojaCentavos)],
-          ]}
-        />
-      </div>
-      <h2>{fechado ? 'Conferência' : 'Quanto deve haver em cada forma'}</h2>
-      <Tabela<FormaDoCaixa>
-        rotulo="Valores por forma de pagamento"
-        linhas={caixa.formas}
-        chave={(f) => f.forma}
-        colunas={[
-          {
-            titulo: 'Forma',
-            conteudo: (f) => (f.forma === 'dinheiro' ? 'Dinheiro na gaveta (com o troco inicial)' : rotuloForma(f.forma)),
-          },
-          { titulo: 'No sistema', alinhar: 'direita', conteudo: (f) => formatarDinheiro(f.esperadoCentavos) },
-          ...(fechado
-            ? [
-                { titulo: 'Contado', alinhar: 'direita' as const, conteudo: (f: FormaDoCaixa) => formatarDinheiro(f.contadoCentavos ?? 0) },
-                {
-                  titulo: 'Diferença',
-                  alinhar: 'direita' as const,
-                  conteudo: (f: FormaDoCaixa) => diferenca((f.contadoCentavos ?? 0) - f.esperadoCentavos),
-                },
-              ]
-            : []),
-        ]}
-      />
-      <Movimento caixa={caixa} />
-    </>
+    <Tabela<FormaDoCaixa>
+      rotulo="Valores por forma de pagamento"
+      titulo={fechado ? 'Conferência' : 'Quanto deve haver em cada forma'}
+      linhas={caixa.formas}
+      chave={(f) => f.forma}
+      colunas={[
+        {
+          titulo: 'Forma',
+          conteudo: (f) => (
+            <span className="vendas-forma">
+              <Icone nome={ICONE_FORMA[f.forma] ?? 'moedas'} />
+              {f.forma === 'dinheiro' ? 'Dinheiro na gaveta (com o troco inicial)' : rotuloForma(f.forma)}
+            </span>
+          ),
+        },
+        { titulo: 'No sistema', alinhar: 'direita', conteudo: (f) => formatarDinheiro(f.esperadoCentavos) },
+        ...(fechado
+          ? [
+              { titulo: 'Contado', alinhar: 'direita' as const, conteudo: (f: FormaDoCaixa) => formatarDinheiro(f.contadoCentavos ?? 0) },
+              {
+                titulo: 'Diferença',
+                alinhar: 'direita' as const,
+                conteudo: (f: FormaDoCaixa) => <SituacaoDaDiferenca centavos={(f.contadoCentavos ?? 0) - f.esperadoCentavos} />,
+              },
+            ]
+          : []),
+      ]}
+    />
   );
 }
 
 /** "10:42" no próprio dia do caixa; com a data quando é de outro dia. */
-const hora = (momento: string, caixa: CaixaDetalhe) =>
-  momento.slice(0, 10) === caixa.abertoEm.slice(0, 10) ? momento.slice(11, 16) : formatarMomento(momento);
+const hora = (momento: string, abertoEm: string) => (momento.slice(0, 10) === abertoEm.slice(0, 10) ? momento.slice(11, 16) : formatarMomento(momento));
 
-function Movimento({ caixa }: { caixa: CaixaDetalhe }) {
+function Movimento({ caixa, titulo }: { caixa: CaixaDetalhe; titulo?: string }) {
   return (
-    <>
-      <h2>Movimento</h2>
-      <Tabela
-        rotulo="Movimento do caixa"
-        linhas={caixa.lancamentos}
-        chave={(l) => l.id}
-        textoBusca={(l) => `${l.descricao} ${TIPOS_LANCAMENTO[l.tipo]} ${rotuloForma(l.forma)}`}
-        vazio={<EstadoVazio titulo="Nenhum movimento ainda." />}
-        colunas={[
-          { titulo: 'Hora', conteudo: (l) => hora(l.criadoEm, caixa) },
-          { titulo: 'O que foi', 
-            conteudo: (l) => (
-              <span className={l.valorCentavos < 0 ? 'vendas-movimento vendas-movimento-saiu' : 'vendas-movimento'}>
-                <Icone nome={l.valorCentavos < 0 ? 'saiu' : 'entrou'} tamanho={16} /> {TIPOS_LANCAMENTO[l.tipo]}
-              </span>
-            ),
-          },
-          { titulo: 'Detalhe', conteudo: (l) => l.descricao },
-          { titulo: 'Forma', conteudo: (l) => rotuloForma(l.forma) },
-          { titulo: 'Valor', alinhar: 'direita', conteudo: (l) => <b>{formatarDinheiro(l.valorCentavos)}</b> },
-        ]}
-      />
-    </>
+    <Tabela
+      rotulo="Movimento do caixa"
+      titulo={titulo}
+      linhas={caixa.lancamentos}
+      chave={(l) => l.id}
+      textoBusca={(l) => `${l.descricao} ${TIPOS_LANCAMENTO[l.tipo]} ${rotuloForma(l.forma)}`}
+      vazio={<EstadoVazio titulo="Nenhum movimento ainda." />}
+      colunas={[
+        { titulo: 'Hora', conteudo: (l) => hora(l.criadoEm, caixa.abertoEm) },
+        { titulo: 'O que foi', conteudo: (l) => <b>{TIPOS_LANCAMENTO[l.tipo]}</b> },
+        { titulo: 'Detalhe', conteudo: (l) => l.descricao },
+        { titulo: 'Forma', conteudo: (l) => rotuloForma(l.forma) },
+        { titulo: 'Valor', alinhar: 'direita', conteudo: (l) => <ValorComSinal centavos={l.valorCentavos} /> },
+      ]}
+    />
   );
 }
 
@@ -243,11 +239,22 @@ const TEXTOS = {
   suprimento: { titulo: 'Suprimento: pôr dinheiro no caixa', salvar: 'Pôr dinheiro', exemplo: 'Ex.: mais troco', feito: 'postos no caixa' },
 } as const;
 
-function DialogoLancar({ tipo, aoFechar, aoLancar }: { tipo: 'sangria' | 'suprimento'; aoFechar: () => void; aoLancar: () => void }) {
+function DialogoLancar({
+  tipo,
+  naGavetaCentavos,
+  aoFechar,
+  aoLancar,
+}: {
+  tipo: 'sangria' | 'suprimento';
+  naGavetaCentavos: number;
+  aoFechar: () => void;
+  aoLancar: () => void;
+}) {
   const [valor, setValor] = useState<number | null>(null);
   const [descricao, setDescricao] = useState('');
   const avisos = useAvisos();
   const textos = TEXTOS[tipo];
+  const fica = naGavetaCentavos + (tipo === 'sangria' ? -1 : 1) * (valor ?? 0);
   return (
     <Dialogo titulo={textos.titulo} aoFechar={aoFechar}>
       <Formulario
@@ -259,7 +266,15 @@ function DialogoLancar({ tipo, aoFechar, aoLancar }: { tipo: 'sangria' | 'suprim
           aoLancar();
         }}
       >
-        <CampoDinheiro rotulo="Valor" nome="valorCentavos" valor={valor} aoMudar={setValor} />
+        <div className="vendas-valor-grande">
+          <CampoDinheiro rotulo="Valor" nome="valorCentavos" valor={valor} aoMudar={setValor} />
+        </div>
+        <p className="vendas-de-por" aria-live="polite">
+          <span>{valor ? 'Fica na gaveta' : 'Na gaveta agora'}</span>
+          <strong key={fica} className={fica < 0 ? 'numero-vivo vendas-saiu' : 'numero-vivo'}>
+            {formatarDinheiro(fica)}
+          </strong>
+        </p>
         <CampoTexto rotulo="Motivo" nome="descricao" valor={descricao} aoMudar={setDescricao} ajuda={textos.exemplo} />
       </Formulario>
     </Dialogo>
@@ -286,6 +301,7 @@ function DialogoFechar({ caixa, aoFechar, aoConcluir }: { caixa: CaixaDetalhe; a
   };
   return (
     <Dialogo titulo={`Fechar o caixa de ${formatarDia(caixa.abertoEm)}`} aoFechar={aoFechar} largo>
+      <div className="vendas-fechar">
       <Formulario
         textoSalvar="Fechar o caixa"
         aoCancelar={aoFechar}
@@ -306,9 +322,9 @@ function DialogoFechar({ caixa, aoFechar, aoConcluir }: { caixa: CaixaDetalhe; a
           return (
             <div key={f.forma} className="vendas-conferencia">
               {soEstorno ? (
-                <p>
-                  <strong>{rotuloForma(f.forma)}</strong>: {formatarDinheiro(f.esperadoCentavos)} de estornos. Confira na maquininha ou no
-                  banco.
+                <p className="vendas-conferencia-estorno">
+                  <b>{rotuloForma(f.forma)}</b>
+                  <small className="campo-ajuda">{formatarDinheiro(f.esperadoCentavos)} de estornos. Confira na maquininha ou no banco.</small>
                 </p>
               ) : (
                 <CampoDinheiro
@@ -321,18 +337,14 @@ function DialogoFechar({ caixa, aoFechar, aoConcluir }: { caixa: CaixaDetalhe; a
                   }}
                 />
               )}
-              <p>
-                No sistema: {formatarDinheiro(f.esperadoCentavos)}
-                <br />
-                <strong className={valor !== null && valor !== f.esperadoCentavos ? 'campo-erro' : ''}>
-                  {valor === null ? 'Falta conferir' : diferenca(valor - f.esperadoCentavos)}
-                </strong>
-              </p>
+              <p>No sistema: {formatarDinheiro(f.esperadoCentavos)}</p>
+              <p>{valor === null ? <span className="secundario">Falta conferir</span> : <SituacaoDaDiferenca centavos={valor - f.esperadoCentavos} />}</p>
             </div>
           );
         })}
         <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} ajuda="Se houve diferença, escreva o que pode ter sido." />
       </Formulario>
+      </div>
     </Dialogo>
   );
 }
@@ -343,10 +355,10 @@ export function TelaCaixasAnteriores() {
   const navegar = useNavigate();
   return (
     <Pagina titulo="Caixas anteriores" acoes={<Voltar para="/vendas/caixa">Voltar ao caixa do dia</Voltar>}>
-      <div className="campos-lado-a-lado">
+      <div className="vendas-filtros">
         <SeletorPeriodo valor={quando} aoMudar={setQuando} />
       </div>
-      {caixas.erro && <p role="alert">{caixas.erro}</p>}
+      {caixas.erro && <EstadoErro aoTentarDeNovo={caixas.recarregar}>{caixas.erro}</EstadoErro>}
       <Tabela
         rotulo="Caixas"
         linhas={caixas.dados}
@@ -355,15 +367,20 @@ export function TelaCaixasAnteriores() {
         aoAbrir={(c) => void navegar(`/vendas/caixa/${c.id}`)}
         vazio={<EstadoVazio titulo="Nenhum caixa neste período." />}
         colunas={[
-          { titulo: 'Aberto', ordenarPor: (c) => c.abertoEm, conteudo: (c) => formatarMomento(c.abertoEm) },
-          { titulo: 'Fechado', conteudo: (c) => (c.fechadoEm ? formatarMomento(c.fechadoEm) : <span className="etiqueta">Aberto</span>) },
-          { titulo: 'Troco inicial', alinhar: 'direita', conteudo: (c) => formatarDinheiro(c.trocoInicialCentavos) },
-          { titulo: 'Movimento', alinhar: 'direita', ordenarPor: (c) => c.movimentoCentavos, conteudo: (c) => formatarDinheiro(c.movimentoCentavos) },
+          { titulo: 'Dia', ordenarPor: (c) => c.abertoEm, conteudo: (c) => <b>{formatarDia(c.abertoEm)}</b> },
+          { titulo: 'Abriu', conteudo: (c) => c.abertoEm.slice(11, 16) },
+          { titulo: 'Fechou', conteudo: (c) => (c.fechadoEm ? hora(c.fechadoEm, c.abertoEm) : <Situacao>Aberto</Situacao>) },
+          {
+            titulo: 'Movimento',
+            alinhar: 'direita',
+            ordenarPor: (c) => c.movimentoCentavos,
+            conteudo: (c) => <b>{formatarDinheiro(c.movimentoCentavos)}</b>,
+          },
           {
             titulo: 'Diferença',
             alinhar: 'direita',
             ordenarPor: (c) => c.diferencaCentavos ?? 0,
-            conteudo: (c) => (c.diferencaCentavos === null ? '—' : diferenca(c.diferencaCentavos)),
+            conteudo: (c) => (c.diferencaCentavos === null ? '—' : <SituacaoDaDiferenca centavos={c.diferencaCentavos} />),
           },
         ]}
       />
@@ -380,20 +397,39 @@ export function TelaCaixaDetalhe() {
     <Pagina
       titulo={c ? `Caixa de ${formatarDia(c.abertoEm)}` : 'Caixa'}
       descricao={c ? `Aberto em ${formatarMomento(c.abertoEm)}${c.fechadoEm ? `, fechado em ${formatarMomento(c.fechadoEm)}` : ', ainda aberto'}` : undefined}
-      acoes={<Voltar para="/vendas/caixa/anteriores">Ver caixas anteriores</Voltar>}
+      acoes={
+        <>
+          <Voltar para="/vendas/caixa/anteriores">Ver caixas anteriores</Voltar>
+          {c && <BotoesImprimir documento={{ tipo: 'caixa', id: c.id }} rotulo="Resumo" />}
+        </>
+      }
     >
-      {!c && <p role={consulta.erro ? 'alert' : undefined}>{consulta.erro ?? 'Carregando…'}</p>}
+      {!c && (consulta.erro ? <EstadoErro aoTentarDeNovo={consulta.recarregar}>{consulta.erro}</EstadoErro> : <p className="carregando">Carregando…</p>)}
       {c && (
         <>
           {outroDia && <AvisoFixo nivel="info">Este caixa ficou aberto e foi fechado em outro dia.</AvisoFixo>}
-          {c.diferencaCentavos !== null && c.diferencaCentavos !== 0 && (
-            <AvisoFixo nivel="atencao">O caixa não bateu. {diferenca(c.diferencaCentavos)} no total.</AvisoFixo>
+          {c.diferencaCentavos !== null && (
+            <p className={`vendas-veredito ${c.diferencaCentavos === 0 ? 'vendas-entrou' : c.diferencaCentavos < 0 ? 'vendas-saiu' : 'vendas-deve'}`}>
+              {c.diferencaCentavos === 0 ? 'O caixa bateu.' : `O caixa não bateu. ${diferenca(c.diferencaCentavos)}.`}
+            </p>
           )}
           {c.observacao && <p className="vendas-observacao">Observação: {c.observacao}</p>}
-          <div className="pagina-acoes">
-            <BotoesImprimir documento={{ tipo: 'caixa', id: c.id }} rotulo="Resumo" />
-          </div>
-          <ResumoCaixa caixa={c} />
+          <Conferencia caixa={c} />
+          <Dados
+            itens={[
+              ['Troco inicial', formatarDinheiro(c.trocoInicialCentavos)],
+              ['Vendas feitas', c.vendas],
+              ['Vendido no fiado', formatarDinheiro(c.fiadoCentavos)],
+              ['Pago com crédito da loja', formatarDinheiro(c.creditoLojaCentavos)],
+            ]}
+          />
+          <Recolhido
+            titulo="Movimento"
+            resumo={c.lancamentos.length === 1 ? '1 lançamento' : `${c.lancamentos.length} lançamentos`}
+            aberto={c.fechadoEm === null}
+          >
+            <Movimento caixa={c} />
+          </Recolhido>
         </>
       )}
     </Pagina>
