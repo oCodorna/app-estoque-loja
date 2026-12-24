@@ -1,7 +1,6 @@
 # Olhar de conjunto
 
-O que ainda destoa entre os módulos, visto nas imagens dos lotes em 24/12/2026 (Vendas: as do workspace do lote, ainda fora da main). Do mais visível para o menos.
-O que era comum (`src/tela`) e do lote do Início já foi corrigido e está no fim, para ninguém corrigir de novo no módulo.
+As regras que deixam os módulos iguais, e o que ficou de fora. A lista de defeitos foi aplicada nos quatro módulos em 24/12/2026.
 
 ## A regra que vale para todos
 
@@ -14,54 +13,19 @@ O que era comum (`src/tela`) e do lote do Início já foi corrigido e está no f
 | Vermelho em dinheiro | Só a parte vencida. Dívida em dia tem a cor do texto. |
 | Situação | Só o que foge do normal. "Bateu" e "Encerrada" em toda linha não dizem nada. |
 | Sem valor | "—" (travessão), em cinza. |
+| Linha com ações | "Editar" e "Desativar" (ou "Parar"), discretos, mesmo que o clique na linha também abra. |
+| Quantidade e tamanho juntos | "3 P", mas "5 do 38": dois números lado a lado se leem errado. |
 
-## Vendas
+O botão vermelho sai sozinho de `icone={{ nome: 'alerta', nivel: 'erro' }}` no `Dialogo`; falta só pôr `textoCancelar="Voltar"`.
 
-| Tela | Defeito | Conserto |
+## Ficou de fora
+
+| Tela | O quê | Por quê |
 |---|---|---|
-| Vendas feitas | "Mais filtros" é uma faixa com linhas, da largura da tela; em Produtos e Relatórios é um botão discreto | Botão discreto ao lado do período; os campos abrem embaixo |
-| Cliente | "Deve R$ 1.123,54" todo em vermelho, e só R$ 718,53 venceram; em Fiado o mesmo total é escuro | Total na cor do texto; vermelho só no "atrasado" |
-| Clientes | Toda dívida em marrom, mesmo em dia | Cor do texto; a linha "atrasado" continua vermelha |
-| Venda nº e Devolução nº | "Cancelar venda" em vermelho, com X, solto embaixo da lista; em Condicional e Entrada fica no alto, discreto | Levar para o alto, discreto |
-| Caixas anteriores | "Bateu" verde em todas as linhas esconde a que não bateu | Só mostrar a diferença quando houver; senão, "—" |
-| Caixa de um dia | "O caixa bateu." e, embaixo, "Bateu" em cada forma: diz duas vezes | Deixar a frase; na tabela, só a forma com diferença |
-| Vender, diálogo do caixa | "Abrir caixa" aqui, "Abrir o caixa" no Caixa do dia e no Início | "Abrir o caixa" nos três |
-| Vender a 125% | Com o aviso do caixa de ontem, a lista abre com o cabeçalho cortado ao meio | Cabeçalho da lista preso no alto, como em Contagem |
-| Vendedores | Só "Desativar" na linha; em Categorias, Marcas e Cores há "Editar" e "Desativar" | Pôr "Editar" |
-| Vendas feitas, sem resultado | Etiqueta no vazio; em Trocas, a mesma busca mostra a lupa | Lupa quando for busca sem resultado |
-| Cliente, Cadastro aberto | Quatro "—" grandes quando nada foi preenchido | Mostrar só o que tem valor |
-
-## Estoque
-
-| Tela | Defeito | Conserto |
-|---|---|---|
-| Entrada nº, cancelar | "Cancelar" ao lado de "Cancelar entrada", em azul e sem alerta, para algo que não se desfaz | `DialogoMotivo`: alerta, botão vermelho e "Voltar" (`textoCancelar`) |
-| Remarcar preços a 125% | A lista de produtos começa fora da tela, e a barra de baixo cobre os filtros | Os quatro campos de "O que fazer" numa linha só, e a busca na linha dos filtros |
-| Nova entrada a 125% | No papel, a caixa "Criar as contas a pagar" aparece cortada ao meio | "Guardar para terminar depois" discreto, para sobrar altura no miolo |
-| Entrada nº e ficha da peça | O botão diz só "Voltar"; nos outros módulos, diz para onde | "Voltar à lista" |
-| Fornecedores | Só "Desativar" na linha; nos Cadastros há "Editar" e "Desativar" | Pôr "Editar" |
-| Ajustes | "Tem na loja" quebra em três linhas, com espaço sobrando ao lado | Largura mínima na coluna |
-| Consultar estoque, Produtos, Fornecedores | "–" curto onde os outros usam "—" | "—" |
-
-## Rotinas: Fiado e Condicional
-
-| Tela | Defeito | Conserto |
-|---|---|---|
-| Condicional nº a 125% | "Forma de pagamento" e "Valor" colados, e o "R$" encostado na lista | Uma embaixo da outra quando o papel é estreito |
-| Condicional nº a 125% | O pagamento some atrás do aviso das peças e do total: só cabe uma linha à vista | Encurtar o aviso ("10 continuam com o cliente") e pôr o prazo na mesma linha |
-| Condicional nº, pergunta | Atrás da pergunta o botão já diz "Salvando…", e nada foi gravado | Perguntar antes de entrar no estado de gravação |
-| Fiado a 125% | A barra "39% já venceu" desce e a lista começa quase fora da tela | Esconder a barra abaixo de 1180 px: o cartão "Atrasado" já diz |
-| Condicional encerrada | "Encerrada" em verde, como se fosse algo a notar | Texto simples ou a etiqueta neutra |
-| Perdoar dívida | "Cancelar" ao lado de "Perdoar dívida"; nas outras perguntas vermelhas é "Voltar" | "Voltar" |
-
-## Rotinas: Contas a pagar e Balanço
-
-| Tela | Defeito | Conserto |
-|---|---|---|
-| Conta, cancelar | "Não dá para desfazer" com botão azul e sem alerta; em Venda e Condicional é vermelho com alerta | Alerta e botão vermelho |
-| Despesas de todo mês, Conferir, Balanço nº | Voltar com seta de ângulo (‹); nos outros é a seta reta (←) | Seta reta |
-| Contas a pagar | "Categoria" sozinha na ponta direita, longe da busca | Ao lado da busca, como nas outras listas |
-| Conferir e Contagem | A miniatura da peça não tem o tamanho no canto, como em Vender e Condicional | Passar o tamanho para a miniatura |
+| Conferir e Contagem | Tamanho no canto da miniatura | O nome da peça já termina no tamanho |
+| Condicional nº, pergunta | "Salvando…" no botão atrás da pergunta | Só aparência; mudar mexe no formulário comum |
+| Condicional nº a 125%, com muita coisa preenchida | O desconto e o pagamento pedem rolagem dentro do papel | O aviso das peças e o total ficam à vista, que é o que não pode passar |
+| Nova entrada a 125% | "Guardar para terminar depois" continua com borda | Gosto: nada fica inacessível |
 
 ## Já corrigido (comum e Início)
 

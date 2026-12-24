@@ -157,6 +157,33 @@ describe('confirmação', () => {
 });
 
 describe('CampoBusca', () => {
+  it('sem nada encontrado, o cadastro fica dentro da lista, uma vez só, por clique ou Enter', async () => {
+    const aoPedir = vi.fn();
+    render(
+      <CampoBusca
+        rotulo="Cliente"
+        buscar={() => Promise.resolve([] as string[])}
+        chave={(i) => i}
+        mostrar={(i) => i}
+        aoEscolher={() => undefined}
+        novo={{ rotulo: 'Cadastrar cliente novo', aoPedir }}
+      />,
+    );
+    const campo = screen.getByLabelText('Cliente');
+    await userEvent.type(campo, 'Josefa');
+    const aviso = await screen.findByText('Nada encontrado.');
+    const botao = screen.getByRole('button', { name: 'Cadastrar cliente novo' });
+    expect(aviso.parentElement?.contains(botao)).toBe(true);
+    await userEvent.click(botao);
+    expect(aoPedir).toHaveBeenLastCalledWith('Josefa');
+    expect(screen.queryByText('Nada encontrado.')).toBeNull();
+    expect(document.activeElement).toBe(campo);
+    await userEvent.keyboard('{Enter}');
+    await screen.findByText('Nada encontrado.');
+    await userEvent.keyboard('{Enter}');
+    expect(aoPedir).toHaveBeenCalledTimes(2);
+  });
+
   it('leitor de código de barras: digita, manda Enter e a peça única é escolhida', async () => {
     const aoEscolher = vi.fn();
     const buscar = vi.fn(async (texto: string) => (texto === '789' ? ['Saia'] : ['Saia', 'Blusa']));

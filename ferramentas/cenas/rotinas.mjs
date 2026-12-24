@@ -53,6 +53,7 @@ export const cenas = [
     },
   },
   { nome: 'condicional-nova', endereco: '#/rotinas/condicional/nova' },
+  { nome: 'condicional-nova-sem-cliente', endereco: '#/rotinas/condicional/nova', passos: async (a) => { await a.pagina.getByRole('combobox', { name: 'Cliente', exact: true }).fill('Josefa Pereira'); await a.texto('Nada encontrado.'); } },
   {
     nome: 'condicional-nova-cheia', endereco: '#/rotinas/condicional/nova',
     passos: async (a) => {
@@ -130,6 +131,7 @@ export const cenas = [
     await a.campo('Juros ao mês (%)').fill('1');
   } },
   { nome: 'fiado-caderno', endereco: '#/rotinas/fiado', passos: abrir('Lançar dívida do caderno') },
+  { nome: 'fiado-caderno-sem-cliente', endereco: '#/rotinas/fiado', passos: async (a) => { await abrir('Lançar dívida do caderno')(a); await a.pagina.getByRole('combobox', { name: 'Cliente', exact: true }).fill('Josefa Pereira'); await a.texto('Nada encontrado.'); } },
   { nome: 'fiado-caderno-cheio', endereco: '#/rotinas/fiado', passos: async (a) => {
     await abrir('Lançar dívida do caderno')(a);
     await a.pagina.getByRole('combobox', { name: 'Cliente', exact: true }).fill('ana');

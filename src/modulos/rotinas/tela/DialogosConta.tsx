@@ -181,7 +181,11 @@ export function DialogoConta({ id, aoFechar, aoGravar }: { id: number; aoFechar:
   };
   const titulo = { ver: 'Conta a pagar', pagar: 'Pagar conta', alterar: 'Alterar conta', cancelar: 'Cancelar conta' }[modo];
   return (
-    <Dialogo titulo={c ? `${titulo}: ${c.descricao}` : titulo} aoFechar={aoFechar}>
+    <Dialogo
+      titulo={c ? `${titulo}: ${c.descricao}` : titulo}
+      aoFechar={aoFechar}
+      icone={modo === 'cancelar' ? { nome: 'alerta', nivel: 'erro' } : undefined}
+    >
       {conta.erro && <AvisoFixo nivel="erro">{conta.erro}</AvisoFixo>}
       {!c && <Botao onClick={aoFechar}>Fechar</Botao>}
       {c && modo === 'ver' && <VerConta conta={c} aoFechar={aoFechar} aoGravar={aoGravar} aoMudarModo={setModo} />}
@@ -459,7 +463,7 @@ function CancelarConta({ conta, aoVoltar, aoGravar }: PropsModo) {
         A conta de {formatarDinheiro(conta.valorCentavos)} sai da lista do que falta pagar. Não dá para desfazer; se precisar,
         lance outra.
       </p>
-      <CampoTexto rotulo="Motivo" nome="motivo" ajuda="Ex.: lançada duas vezes" valor={motivo} aoMudar={setMotivo} />
+      <CampoTexto rotulo="Motivo" nome="motivo" ajuda="Ex.: lançada duas vezes" valor={motivo} aoMudar={setMotivo} autoFocus />
     </Formulario>
   );
 }

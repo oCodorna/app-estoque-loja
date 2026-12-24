@@ -21,7 +21,9 @@
 //     papel: '#conteudo',                          // imagem do manual: só este pedaço, em docs/imagens, sem as outras variantes
 //     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
 // Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t),
-// evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'; escolherPasta(caminho): responde à janela do Windows.
+// escolherPasta(caminho): responde à janela de escolher pasta do Windows;
+// arquivo(caminho): o que as janelas de salvar e abrir do sistema devolvem;
+// evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -104,6 +106,11 @@ async function rodar(tipo, lista) {
       evento: (nome, dados) =>
         programa.evaluate(({ BrowserWindow }, x) => { BrowserWindow.getAllWindows()[0].webContents.send(...x); }, [CANAL_EVENTO, nome, dados]),
       escolherPasta: (p) => programa.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, p),
+      arquivo: (caminho) =>
+        programa.evaluate(({ dialog }, c) => {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath: c });
+          dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [c] });
+        }, caminho),
       texto: (t) => pagina.getByText(t).first().waitFor(),
     };
     for (const c of lista) {

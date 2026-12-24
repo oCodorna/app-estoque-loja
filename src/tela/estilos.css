@@ -417,12 +417,15 @@ small {
   background: var(--botao-em-cima);
   border-color: var(--botao-em-cima);
 }
-.botao-perigo {
+/* Num diálogo com o sinal de alerta vermelho, o botão que faz é vermelho também. */
+.botao-perigo,
+.dialogo:has(> .dialogo-cabeca .dialogo-icone-erro) .formulario > .acoes .botao-principal {
   background: var(--erro);
   border-color: var(--erro);
   color: var(--sobre-erro);
 }
-.botao-perigo:hover {
+.botao-perigo:hover,
+.dialogo:has(> .dialogo-cabeca .dialogo-icone-erro) .formulario > .acoes .botao-principal:hover {
   background: var(--erro-escuro);
   border-color: var(--erro-escuro);
 }
@@ -551,25 +554,48 @@ option {
   position: relative;
 }
 .campo-busca-lista {
-  position: absolute;
-  z-index: 5;
-  left: 0;
-  right: 0;
+  inset: auto;
+  position-area: bottom center;
+  width: anchor-size(width);
+  max-height: min(22rem, 100% - 0.85rem);
   margin: 0.35rem 0 0;
   padding: 0.35rem;
-  list-style: none;
-  max-height: 22rem;
   overflow-y: auto;
+  color: var(--texto);
   background: var(--papel);
   border: 1px solid var(--linha-forte);
   border-radius: var(--raio-grande);
   box-shadow: var(--sombra-alta);
 }
+.campo-busca-lista ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.campo-busca-nada {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+}
+/* "Cadastrar cliente novo": embaixo do campo; com a lista aberta, no pé dela, sempre à vista. */
+.campo-busca > .campo-busca-novo {
+  margin: 0.2rem 0 0 -0.6rem;
+}
+.campo-busca-novo-lugar {
+  height: 2.7rem;
+}
+.campo-busca-lista > .campo-busca-novo {
+  position: sticky;
+  bottom: -0.35rem;
+  width: 100%;
+  justify-content: flex-start;
+  background: var(--papel);
+}
 .campo-busca-lista li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: 0 1rem;
   min-height: 2.75rem;
   padding: 0.4rem 0.7rem;
   border-radius: var(--raio);
@@ -1323,8 +1349,13 @@ option {
 :root:has(.com-papel) .avisos {
   max-width: min(36rem, calc(100vw - var(--largura-menu) - 2 * var(--margem) - 360px - 1.75rem));
 }
+/* A barra fica no meio da tela quando a lista é curta: o aviso acompanha, sempre acima dela. */
+.barra-presa {
+  anchor-name: --barra-presa;
+}
 :root:has(.barra-presa) .avisos {
-  bottom: 5.75rem;
+  position-anchor: --barra-presa;
+  bottom: calc(anchor(--barra-presa top, 5.15rem) + 0.6rem);
 }
 @media (max-width: 980px) {
   :root:has(.com-papel) .avisos {

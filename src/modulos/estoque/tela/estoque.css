@@ -703,6 +703,7 @@
   padding-right: 0;
 }
 .estoque-lancamento thead th {
+  white-space: nowrap;
   background: none;
 }
 .estoque-lancamento tbody th {
@@ -839,6 +840,12 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* O tamanho não encosta no preço: "P  R$ 199,90". */
+.estoque-exemplo span:has(b) {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.7em;
 }
 .estoque-exemplo span b {
   font-size: 1.15em;
@@ -1104,8 +1111,13 @@
   .estoque-ficha-peca .peca-mini {
     --lado: 128px !important;
   }
+  /* Tudo em duas linhas, para a lista de produtos aparecer sem rolar. */
   .estoque-remarcar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+  .pagina:has(.estoque-remarcar) .estoque-filtros .estoque-filtro-texto {
+    flex-basis: 14rem;
   }
 }
 
