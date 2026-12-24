@@ -234,6 +234,9 @@ function FormularioEncargos({ multaInicial, jurosInicial, aoFechar }: { multaIni
   );
 }
 
+/** O mesmo do serviço (principal/index.ts). Acima disso ele recusa, e a prévia não aparece. */
+const MAXIMO_DE_PARCELAS = 120;
+
 function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar: (clienteId: number) => void }) {
   const [pedido] = useState(novoPedido);
   const [cliente, setCliente] = useState<ClienteResumo | null>(null);
@@ -243,7 +246,7 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
   const [observacao, setObservacao] = useState('');
   const [cadastrando, setCadastrando] = useState<string | null>(null);
   const avisos = useAvisos();
-  const divisao = valor && parcelas ? dividirEmParcelas(valor, Math.min(parcelas, 60)) : [];
+  const divisao = valor && parcelas && parcelas <= MAXIMO_DE_PARCELAS ? dividirEmParcelas(valor, parcelas) : [];
   const [primeira] = divisao;
   return (
     <>

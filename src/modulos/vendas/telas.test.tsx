@@ -170,6 +170,25 @@ describe('tela Vender', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it.each(['Vendedor (F6)', 'Observação'])('leitura com o cursor em %s soma a peça e o campo fica como estava', async (rotulo) => {
+    comCaixaAberto(ctx);
+    ctx.banco.executar("INSERT INTO vendedores (nome, criado_em) VALUES ('Vera', '2026-01-01 10:00:00'), ('Vando', '2026-01-01 10:00:00')");
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 3000, saldo: 5 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Saia Azul M');
+    await teclado.selectOptions(await screen.findByLabelText('Vendedor (F6)'), 'Vera');
+    await teclado.type(screen.getByLabelText('Observação'), 'embrulhar ');
+    const campo = screen.getByLabelText<HTMLInputElement>(rotulo);
+    const antes = campo.value;
+    campo.focus();
+    await teclado.keyboard(`${codigo(blusa)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Blusa Azul M');
+    expect(campo.value).toBe(antes);
+    expect(contar('vendas')).toBe(0);
+  });
+
   it('nome com vários tamanhos abre a grade; as quantidades escolhidas entram na venda', async () => {
     comCaixaAberto(ctx);
     const m = criarPeca(ctx, { nome: 'Vestido', preco: 5000, saldo: 5 });
@@ -525,4 +544,21 @@ it('"Quantas voltaram" seleciona o que tem ao receber o cursor: digitar 1 no lug
   expect(document.activeElement).toBe(quantas);
   await teclado.keyboard('3');
   expect(quantas.value).toBe('3');
+});
+
+it('leitor com o cursor em "Motivo" de Trocar ou devolver: a peça nova entra e o motivo continua o escolhido', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  const calca = criarPeca(ctx, { nome: 'Calça', preco: 8000, saldo: 5 });
+  const { vendaId } = registrarVenda(ctx, { itens: [{ variacaoId: saia, quantidade: 1 }], pagamentos: [{ forma: 'pix', valorCentavos: 5000 }] });
+  abrir(`/vendas/trocas/${vendaId}`);
+  const motivo = await screen.findByLabelText<HTMLSelectElement>('Motivo');
+  const outro = [...motivo.options].find((o) => o.value !== motivo.value)?.value ?? '';
+  await teclado.selectOptions(motivo, outro);
+  motivo.focus();
+  await teclado.keyboard(`${codigo(calca)}{Enter}`);
+  expect(await screen.findByRole('button', { name: 'Tirar Calça Azul M' })).toBeTruthy();
+  expect(motivo.value).toBe(outro);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(contar('devolucoes')).toBe(0);
 });

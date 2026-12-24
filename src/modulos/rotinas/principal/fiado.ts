@@ -50,6 +50,8 @@ function parcelasDoCliente(ctx: Contexto, clienteId: number): ParcelaFiado[] {
             ORDER BY r.id LIMIT 1) AS vencimentoOriginal,
          COALESCE((SELECT SUM(b.valor_centavos) FROM parcela_baixas b JOIN recebimentos r ON r.id = b.recebimento_id
             WHERE b.parcela_id = p.parcela_id AND b.tipo = 'recebimento' AND r.status = 'concluido'), 0) AS recebidoCentavos,
+         COALESCE((SELECT SUM(b.valor_centavos) FROM parcela_baixas b LEFT JOIN parcela_baixas o ON o.id = b.estorno_de_id
+            WHERE b.parcela_id = p.parcela_id AND COALESCE(o.tipo, b.tipo) = 'perda'), 0) AS perdoadoCentavos,
          (SELECT MAX(b.criado_em) FROM parcela_baixas b JOIN recebimentos r ON r.id = b.recebimento_id
             WHERE b.parcela_id = p.parcela_id AND b.tipo = 'recebimento' AND r.status = 'concluido') AS ultimoPagamento
        FROM v_parcelas p WHERE p.cliente_id = ? ORDER BY p.vencimento, p.crediario_id, p.numero`,

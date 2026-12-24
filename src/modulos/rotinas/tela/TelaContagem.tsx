@@ -93,12 +93,15 @@ export function TelaContagem() {
   const [ultima, setUltima] = useState<Leitura | null>(null);
   const [digitando, setDigitando] = useState<Alvo | null>(null);
   const b = balanco.dados;
-  // Contagem guardada: o cursor volta ao leitor. Na busca, a próxima leitura abriria a janela em vez de somar.
+  // Contagem guardada: o cursor volta para onde a pessoa está trabalhando. Quem procura pelo nome continua na busca; nos outros
+  // casos vai para o leitor, porque na busca a próxima leitura abriria a janela em vez de somar.
   const guardou = useRef(false);
+  const busca = useRef<HTMLDivElement>(null);
+  const peloNome = useRef(false);
   useEffect(() => {
     if (digitando || !guardou.current) return;
     guardou.current = false;
-    focarLeitor(leitor);
+    focarLeitor(peloNome.current ? busca : leitor);
   }, [digitando, leitor]);
 
   const ler = async (codigo: string) => {
@@ -192,22 +195,32 @@ export function TelaContagem() {
           </div>
         </div>
         <div className="rotinas-contagem-lista">
-          <BuscaPeca
-            rotulo="Peça sem etiqueta, ou para digitar a quantidade"
-            aoEscolher={(p) => {
-              // Leitura que chegou com a janela da anterior aberta não pode tomar o lugar dela.
-              if (digitando) {
-                apitar();
-                avisos.erro(`Guarde primeiro a contagem de ${digitando.descricao}. Depois passe ${p.descricao} de novo.`);
-                return;
-              }
-              setDigitando({
-                variacaoId: p.variacaoId,
-                descricao: p.descricao,
-                quantidade: b.contagens.find((c) => c.variacaoId === p.variacaoId)?.quantidade ?? null,
-              });
+          <div
+            ref={busca}
+            onKeyDownCapture={(e) => {
+              if (e.key === 'Enter' && e.target instanceof HTMLInputElement) peloNome.current = !/^\d{6,}$/.test(e.target.value.trim());
             }}
-          />
+            onClickCapture={() => {
+              peloNome.current = true;
+            }}
+          >
+            <BuscaPeca
+              rotulo="Peça sem etiqueta, ou para digitar a quantidade"
+              aoEscolher={(p) => {
+                // Leitura que chegou com a janela da anterior aberta não pode tomar o lugar dela.
+                if (digitando) {
+                  apitar();
+                  avisos.erro(`Guarde primeiro a contagem de ${digitando.descricao}. Depois passe ${p.descricao} de novo.`);
+                  return;
+                }
+                setDigitando({
+                  variacaoId: p.variacaoId,
+                  descricao: p.descricao,
+                  quantidade: b.contagens.find((c) => c.variacaoId === p.variacaoId)?.quantidade ?? null,
+                });
+              }}
+            />
+          </div>
           {recontar.length > 0 && (
             <p className="rotinas-contagem-recontar">
               <b>Contar de novo: {plural(recontar.length, 'peça', 'peças')}.</b> O estoque mudou depois de contar. Toque na peça e digite quantas há.
@@ -221,7 +234,10 @@ export function TelaContagem() {
             chave={(p) => p.variacaoId}
             textoBusca={contagens.length > 8 ? (p) => `${p.descricao} ${p.codigoBarras}` : undefined}
             dicaBusca="Buscar nas já contadas"
-            aoAbrir={setDigitando}
+            aoAbrir={(p) => {
+              peloNome.current = false;
+              setDigitando(p);
+            }}
             vazio={<EstadoVazio titulo="Nenhuma peça contada ainda.">Peça que está com cliente em condicional não entra na conta.</EstadoVazio>}
           />
         </div>
