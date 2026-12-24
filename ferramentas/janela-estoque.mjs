@@ -189,7 +189,15 @@ try {
   await pagina.getByText('Pronto: 3 peças no estoque.').waitFor();
   await foto('importar-pronto');
   await botao('Fazer etiquetas').click();
-  conferir((await pagina.getByLabel('Etiquetas de Macacão Vinho M').inputValue()) === '2', 'da planilha direto para as etiquetas da loja toda');
+  // A lista é comprida e mostra o resto conforme rola.
+  const macacao = pagina.getByLabel('Etiquetas de Macacão Vinho M');
+  const resto = pagina.getByRole('button', { name: /^Mostrar mais/ });
+  await pagina.getByRole('table', { name: 'Peças para etiquetar' }).waitFor();
+  for (let i = 0; i < 20 && (await macacao.count()) === 0 && (await resto.count()) > 0; i += 1) {
+    await resto.scrollIntoViewIfNeeded().catch(() => undefined); // ele some quando a lista termina de aparecer
+    await pagina.waitForTimeout(200);
+  }
+  conferir((await macacao.inputValue()) === '2', 'da planilha direto para as etiquetas da loja toda');
   await fotoInteira('etiquetas-loja-toda');
   await botao('Trazer peças com estoque').click();
   await foto('etiquetas-trazer');

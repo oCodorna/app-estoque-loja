@@ -144,7 +144,7 @@ it.each(MODELOS)('modelo %s: toda cor e tamanho do programa cabe inteiro, com e 
       etiqueta({ cor, tamanho, precoCentavos: 119990, precoAntesCentavos: 129990 }),
     ]),
   );
-  expect(etiquetas).toHaveLength(14 * 16 * 3);
+  expect(etiquetas).toHaveLength(14 * 19 * 3);
   const m = modelo(nome);
   for (const loja of [null, 'Minha loja']) {
     const medidas = medirTextos(montarHtml(etiquetas, m, { mostrarPreco: true, loja, posicaoInicial: 1 }).html);
