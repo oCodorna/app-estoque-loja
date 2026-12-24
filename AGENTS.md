@@ -91,6 +91,7 @@ Teste de tela (`.test.tsx`) começa com `// @vitest-environment jsdom`.
 ## Instalador de Windows
 ```
 nice -n 10 npm run instalador   # sai em release/Estoque-da-Loja-Instalador-<versão>.exe
+empacotamento/entregar.sh definitivo   # tudo: gera, testa no Wine, PDFs, partes e conferência ("ensaio" sai em empacotamento/.tmp/ensaio)
 ```
 Usa uma cópia limpa do **último commit** (o que não foi commitado fica de fora) e a versão do `package.json`: aumente-a antes de cada
 entrega. Termina conferindo o pacote; se algo reprovar, o comando falha. Teste no Wine e detalhes: `empacotamento/LEIAME.md`.

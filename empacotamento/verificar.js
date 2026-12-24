@@ -1,5 +1,5 @@
 // Confere o pacote pronto, sem executar. Chamado pelo gerar.sh; falha = instalador não serve.
-const fs = require('node:fs'), path = require('node:path');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const asar = require('@electron/asar');
 const raiz = path.join(__dirname, '..');
 const copia = process.env.ESTOQUE_COPIA || path.join(__dirname, '.tmp/copia');
@@ -56,6 +56,23 @@ ok('versão, name e productName dentro do pacote', dentro.version === pkg.versio
 const principal = asar.extractFile(pacote, 'out/main/index.js').toString();
 ok('appId do programa igual ao do instalador', principal.includes(cfg.appId));
 ok('trava de uma instância só', principal.includes('requestSingleInstanceLock'));
+
+// Letras do visual: o CSS só pode apontar para arquivos que estão no pacote, e as letras com acento (latin) têm que ser arquivo.
+const css = arquivos.filter((f) => /^out\/renderer\/.*\.css$/.test(f)).map((f) => asar.extractFile(pacote, f).toString()).join('\n');
+const pedidas = [...css.matchAll(/url\(["']?([^"')]+\.woff2)["']?\)/g)].map(([, u]) => path.posix.basename(u));
+const letras = arquivos.filter((f) => f.endsWith('.woff2') && asar.extractFile(pacote, f).toString('latin1', 0, 4) === 'wOF2').map((f) => path.posix.basename(f));
+ok('letras embutidas', ['figtree-latin-wght', 'familjen-grotesk-latin-wght'].every((l) => pedidas.some((p) => p.startsWith(l))) && pedidas.every((p) => letras.includes(p)), `${letras.length} arquivos`);
+
+// Ícone: as mesmas imagens feitas de recursos/icone.png têm que estar no programa e no instalador.
+const ico = fs.readFileSync(path.join(saida, '.icon-ico/icon.ico'));
+const imagens = Array.from({ length: ico.readUInt16LE(4) }, (_, n) => ico.subarray(ico.readUInt32LE(18 + n * 16), ico.readUInt32LE(18 + n * 16) + ico.readUInt32LE(14 + n * 16)));
+ok('ícone no programa e no instalador', imagens.length > 3 && [exe.b, inst].every((b) => imagens.every((im) => b.includes(im))), `${imagens.length} tamanhos`);
+
+// Nada desta máquina nem de quem gerou.
+const { execFileSync } = require('node:child_process');
+const pessoais = [os.homedir(), execFileSync('git', ['-C', raiz, 'log', '-1', '--format=%ae'], { encoding: 'utf8' }).trim()].filter((t) => t.length > 5);
+const comPessoais = arquivos.filter((f) => pessoais.some((t) => asar.extractFile(pacote, f).includes(t)));
+ok('sem caminho desta máquina nem e-mail de quem gerou', comPessoais.length === 0 && !pessoais.some((t) => exe.b.includes(t)), comPessoais.slice(0, 5).join(', '));
 
 const nativos = fs.readdirSync(path.join(app, 'resources'), { recursive: true }).filter((f) => f.endsWith('.node'));
 ok('um só binário nativo, o SQLite de Windows 64 bits', nativos.length === 1 && lerPe(path.join(app, 'resources', nativos[0])).x64, nativos.join(', '));

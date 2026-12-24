@@ -58,7 +58,7 @@ Se o Windows disser que o Estoque da Loja está impedindo o desligamento, espere
 
 ### Trocar ou devolver
 1. **Trocas e devoluções**: ache a venda original.
-2. Diga quantas peças voltaram e o **Motivo**. Marque **Com defeito** se a peça não pode ser vendida de novo.
+2. Passe o leitor em cada peça que voltou: o programa conta sozinho. Sem leitor, diga quantas voltaram. Escolha o **Motivo** e marque **Com defeito** se a peça não pode ser vendida de novo.
 3. Na troca, escolha a **Peça nova**. Na devolução, pule este passo.
 4. Se a peça nova custa mais, use **Receber a diferença**. Se sobra dinheiro, escolha como devolver.
 5. Clique em **Concluir troca** ou **Concluir devolução**.
