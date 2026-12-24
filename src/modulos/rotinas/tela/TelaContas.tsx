@@ -1,50 +1,86 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { formatarDia } from '../../../compartilhado/datas';
+import { formatarDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
   AvisoFixo,
   Botao,
   CampoSelecao,
   EstadoVazio,
+  Icone,
   Pagina,
+  Recolhido,
+  Situacao,
   Tabela,
+  Trocador,
   useAvisos,
   type Coluna,
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import { VISOES_CONTAS, type Conta, type VisaoContas } from '../contrato';
-import { Cartao, plural, Prazo } from './comuns';
+import { hojeNaTela, plural } from './comuns';
+import './contas-balanco.css';
 import { DialogoConta, DialogoNovaConta } from './DialogosConta';
 
-const EM_CARTAO = ['atrasadas', 'semana', 'mes', 'abertas'] as const;
+/** Só o que pede atenção ganha etiqueta: atrasada, hoje e amanhã. */
+function QuandoVence({ conta: c }: { conta: Conta }) {
+  const hoje = hojeNaTela();
+  const perto = c.status !== 'aberta' ? null : c.vencimento === hoje ? 'Vence hoje' : c.vencimento === somarDias(hoje, 1) ? 'Vence amanhã' : null;
+  return (
+    <span className="rotinas-vence">
+      {formatarDia(c.vencimento)}
+      {c.diasAtraso > 0 && <Situacao nivel="erro">Atrasada {plural(c.diasAtraso, 'dia', 'dias')}</Situacao>}
+      {perto && <Situacao nivel="atencao">{perto}</Situacao>}
+    </span>
+  );
+}
+
+/** Fornecedor, "Todo mês" e, na tela estreita, a categoria, que lá perde a coluna. */
+function SegundaLinha({ conta: c }: { conta: Conta }) {
+  const sempre = [c.fornecedorNome, c.fixa ? 'Todo mês' : null].filter(Boolean).join(' · ');
+  const categoria = c.categoriaNome === c.descricao ? null : c.categoriaNome;
+  if (!sempre && !categoria) return null;
+  return (
+    <div className={sempre ? 'secundario' : 'secundario so-na-estreita'}>
+      {sempre}
+      {categoria && (
+        <span className="so-na-estreita">
+          {sempre && ' · '}
+          {categoria}
+        </span>
+      )}
+    </div>
+  );
+}
 
 const COLUNAS: Coluna<Conta>[] = [
   {
     titulo: 'Vencimento',
     ordenarPor: (c) => c.vencimento,
-    conteudo: (c) => <Prazo diasAtraso={c.diasAtraso}>{formatarDia(c.vencimento)}</Prazo>,
+    conteudo: (c) => <QuandoVence conta={c} />,
   },
   {
     titulo: 'Conta',
     ordenarPor: (c) => c.descricao,
     conteudo: (c) => (
       <>
-        {c.descricao}
-        {c.totalParcelas > 1 && ` (${c.parcela} de ${c.totalParcelas})`} {c.fixa && <span className="etiqueta">Todo mês</span>}
-        {c.fornecedorNome && <div className="secundario">{c.fornecedorNome}</div>}
+        <b>
+          {c.descricao}
+          {c.totalParcelas > 1 && ` (${c.parcela}\u00a0de\u00a0${c.totalParcelas})`}
+        </b>
+        <SegundaLinha conta={c} />
       </>
     ),
   },
-  { titulo: 'Categoria', ordenarPor: (c) => c.categoriaNome ?? '', conteudo: (c) => c.categoriaNome ?? '—' },
+  { titulo: 'Categoria', soNaLarga: true, ordenarPor: (c) => c.categoriaNome ?? '', conteudo: (c) => c.categoriaNome ?? '—' },
   {
     titulo: 'Valor',
     alinhar: 'direita',
     ordenarPor: (c) => c.abertoCentavos || c.pagoCentavos,
     conteudo: (c) => (
       <>
-        {formatarDinheiro(c.status === 'aberta' ? c.abertoCentavos : c.status === 'paga' ? c.pagoCentavos : c.valorCentavos)}
-        {c.status === 'aberta' && c.pagoCentavos > 0 && <div className="secundario">já pagou {formatarDinheiro(c.pagoCentavos)}</div>}
+        <b className="rotinas-valor">{formatarDinheiro(c.status === 'aberta' ? c.abertoCentavos : c.status === 'paga' ? c.pagoCentavos : c.valorCentavos)}</b>
+        {c.status === 'aberta' && c.pagoCentavos > 0 && <div className="secundario rotinas-valor-detalhe">já pagou {formatarDinheiro(c.pagoCentavos)}</div>}
         {c.pagaEm && <div className="secundario">paga em {formatarDia(c.pagaEm)}</div>}
       </>
     ),
@@ -92,36 +128,38 @@ export function TelaContas() {
       descricao="Boletos de fornecedor, aluguel, luz e outras despesas."
       acoes={
         <>
-          <Botao onClick={() => void navegar('/rotinas/contas/fixas')}>Despesas de todo mês</Botao>
+          <Botao onClick={() => void navegar('/rotinas/contas/fixas')}><Icone nome="calendario" />Despesas de todo mês</Botao>
           <Botao
             tipo="principal"
             onClick={() => {
               setJanela('nova');
             }}
           >
+            <Icone nome="mais" />
             Nova conta
           </Botao>
         </>
       }
     >
       {(lista.erro ?? resumo.erro) && <AvisoFixo nivel="erro">{lista.erro ?? resumo.erro}</AvisoFixo>}
-      <div className="rotinas-cartoes">
-        {EM_CARTAO.map((v) => {
-          const t = resumo.dados?.[v];
-          return (
-            <Cartao
-              key={v}
-              rotulo={VISOES_CONTAS[v]}
-              valor={formatarDinheiro(t?.totalCentavos ?? 0)}
-              detalhe={plural(t?.quantidade ?? 0, 'conta', 'contas')}
-              alerta={v === 'atrasadas' && (t?.quantidade ?? 0) > 0}
-              escolhido={visao === v}
-              aoEscolher={() => {
-                setVisao(v);
-              }}
-            />
-          );
-        })}
+      <div className="rotinas-visoes">
+        <Trocador
+          rotulo="Mostrar"
+          valor={visao}
+          aoMudar={setVisao}
+          opcoes={(Object.keys(VISOES_CONTAS) as VisaoContas[]).map((v) => {
+            const t = v === 'pagas' || v === 'canceladas' ? undefined : resumo.dados?.[v];
+            return {
+              valor: v,
+              rotulo: VISOES_CONTAS[v],
+              detalhe: t && (
+                <span className={v === 'atrasadas' && t.quantidade > 0 ? 'rotinas-visao rotinas-visao-alerta' : 'rotinas-visao'}>
+                  <b>{formatarDinheiro(t.totalCentavos)}</b> {plural(t.quantidade, 'conta', 'contas')}
+                </span>
+              ),
+            };
+          })}
+        />
       </div>
       <div className="rotinas-contas">
         <Tabela
@@ -136,41 +174,34 @@ export function TelaContas() {
             setJanela(c.id);
           }}
           extra={
-            <>
-              <CampoSelecao
-                rotulo="Mostrar"
-                opcoes={(Object.keys(VISOES_CONTAS) as VisaoContas[]).map((v) => ({ valor: v, rotulo: VISOES_CONTAS[v] }))}
-                valor={visao}
-                aoMudar={(v) => {
-                  if (v) setVisao(v);
-                }}
-              />
-              <CampoSelecao
-                rotulo="Categoria"
-                vazio="Todas"
-                opcoes={(categorias.dados ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))}
-                valor={categoriaId}
-                aoMudar={setCategoriaId}
-              />
-            </>
+            <CampoSelecao
+              rotulo="Categoria"
+              vazio="Todas"
+              opcoes={(categorias.dados ?? []).map((c) => ({ valor: c.id, rotulo: c.nome }))}
+              valor={categoriaId}
+              aoMudar={setCategoriaId}
+            />
           }
-          vazio={<EstadoVazio titulo="Nenhuma conta aqui.">Toque em “Nova conta” para lançar um boleto ou despesa.</EstadoVazio>}
+          vazio={<EstadoVazio icone="contas" titulo="Nenhuma conta aqui.">
+              {visao === 'atrasadas' && categoriaId === null ? 'Nada vencido. Está tudo em dia.' : 'Toque em “Nova conta” para lançar um boleto ou despesa.'}
+            </EstadoVazio>}
         />
       </div>
       {resumo.dados && resumo.dados.porCategoria.length > 0 && (
-        <section className="rotinas-secao">
-          <h2>Em aberto por categoria</h2>
-          <Tabela
-            rotulo="Em aberto por categoria"
-            linhas={resumo.dados.porCategoria}
-            chave={(c) => c.categoriaId ?? 0}
-            colunas={[
-              { titulo: 'Categoria', conteudo: (c) => c.nome },
-              { titulo: 'Contas', alinhar: 'direita', conteudo: (c) => c.quantidade },
-              { titulo: 'Total', alinhar: 'direita', conteudo: (c) => formatarDinheiro(c.totalCentavos) },
-            ]}
-          />
-        </section>
+        <Recolhido titulo="Em aberto por categoria" resumo={resumo.dados.porCategoria.slice(0, 3).map((c) => `${c.nome} ${formatarDinheiro(c.totalCentavos)}`).join(' · ')}>
+          <div className="rotinas-por-categoria">
+            <Tabela
+              rotulo="Em aberto por categoria"
+              linhas={resumo.dados.porCategoria}
+              chave={(c) => c.categoriaId ?? 0}
+              colunas={[
+                { titulo: 'Categoria', conteudo: (c) => c.nome },
+                { titulo: 'Contas', alinhar: 'direita', conteudo: (c) => c.quantidade },
+                { titulo: 'Total', alinhar: 'direita', conteudo: (c) => <b className="rotinas-valor">{formatarDinheiro(c.totalCentavos)}</b> },
+              ]}
+            />
+          </div>
+        </Recolhido>
       )}
       {janela === 'nova' && <DialogoNovaConta aoFechar={fechar} aoGravar={aoGravar} />}
       {typeof janela === 'number' && <DialogoConta id={janela} aoFechar={fechar} aoGravar={aoGravar} />}
