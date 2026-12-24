@@ -5,11 +5,12 @@ import { migracoesDoPrograma } from '../../../principal/banco/migracoes';
 import { migrar } from '../../../principal/banco/migrador';
 import type { ContextoOperacao } from '../../../principal/nucleo/contexto';
 import { movimentar } from '../../../principal/nucleo/estoque';
+import { fazerMiniatura } from '../../../principal/nucleo/miniaturas';
 import { executarOperacao, montarRegistro } from '../../../principal/registro';
+import type { Peca } from '../../comum/contrato';
 import { modulos } from '../../principal';
-import type { ProdutoLinha, ProdutoParaSalvar } from '../contrato';
-import { fazerMiniatura, listarComMiniaturas } from './miniaturas';
-import { listarProdutos, salvarProduto, totaisDosProdutos } from './produtos';
+import { ORDENS_PRODUTOS, type ProdutoLinha, type ProdutoParaSalvar } from '../contrato';
+import { listarComMiniaturas, listarProdutos, salvarProduto, totaisDosProdutos } from './produtos';
 
 let ctx: ContextoTeste;
 /** "Reduz" para o primeiro byte da foto: dá para saber de qual foto a miniatura veio. */
@@ -86,6 +87,35 @@ it('traz uma página, na mesma ordem da lista inteira, e os totais do filtro tod
   expect(totaisDosProdutos(ctx, { texto: 'nada disso' })).toEqual({ produtos: 0, disponivel: 0, condicional: 0 });
 });
 
+it('ordena por qualquer coluna antes da página, sem ligar para acento, com desempate por nome e id', () => {
+  const criar = (nome: string, preco: number, saldo: number, marca: string | null, referencia: string | null) => {
+    const v = criarPeca(ctx, { nome, preco, saldo });
+    const marcaId = marca && ctx.banco.valor<number>("INSERT INTO marcas (nome, criado_em) VALUES (?, 'x') ON CONFLICT DO UPDATE SET nome = nome RETURNING id", [marca]);
+    ctx.banco.executar('UPDATE produtos SET marca_id = ?, referencia = ?, categoria_id = NULL WHERE id = (SELECT produto_id FROM variacoes WHERE id = ?)', [marcaId, referencia, v]);
+  };
+  criar('saia', 3000, 5, 'Única', 'B2');
+  criar('Água', 9000, 1, null, null);
+  criar('Blusa', 3000, 5, 'água viva', 'a1');
+  criar('ábaco', 5000, 0, 'Única', 'C3');
+  criar('Blusa', 3000, 9, null, null);
+  const ver = (f: Parameters<typeof listarProdutos>[1]) => listarProdutos(ctx, f).map((p) => `${p.nome} ${p.disponivel}`);
+  expect(ver({})).toEqual(['ábaco 0', 'Água 1', 'Blusa 5', 'Blusa 9', 'saia 5']);
+  expect(ver({ ordem: 'nome', sentido: 'crescente' })).toEqual(ver({}));
+  expect(ver({ sentido: 'decrescente' })).toEqual(['saia 5', 'Blusa 5', 'Blusa 9', 'Água 1', 'ábaco 0']);
+  expect(ver({ ordem: 'preco' })).toEqual(['Blusa 5', 'Blusa 9', 'saia 5', 'ábaco 0', 'Água 1']);
+  expect(ver({ ordem: 'preco', sentido: 'decrescente' })).toEqual(['Água 1', 'ábaco 0', 'Blusa 5', 'Blusa 9', 'saia 5']);
+  expect(ver({ ordem: 'disponivel', sentido: 'decrescente', limite: 2 })).toEqual(['Blusa 9', 'Blusa 5']);
+  expect(ver({ ordem: 'disponivel', sentido: 'decrescente', limite: 2, inicio: 2 })).toEqual(['saia 5', 'Água 1']);
+  // Sem marca ou sem referência: no fim, nos dois sentidos.
+  expect(ver({ ordem: 'marca' })).toEqual(['Blusa 5', 'ábaco 0', 'saia 5', 'Água 1', 'Blusa 9']);
+  expect(ver({ ordem: 'marca', sentido: 'decrescente' })).toEqual(['ábaco 0', 'saia 5', 'Blusa 5', 'Água 1', 'Blusa 9']);
+  expect(ver({ ordem: 'referencia', sentido: 'decrescente' })).toEqual(['ábaco 0', 'saia 5', 'Blusa 5', 'Água 1', 'Blusa 9']);
+  for (const ordem of ORDENS_PRODUTOS) {
+    const inteira = ver({ ordem });
+    expect([0, 1, 2, 3, 4].flatMap((inicio) => ver({ ordem, inicio, limite: 1 }))).toEqual(inteira);
+  }
+});
+
 it('pela operação: a miniatura nasce ao gravar, muda com a foto e some com ela; página errada é recusada', async () => {
   const registro = montarRegistro(modulos);
   const pedir = async (nome: string, entrada: unknown) => executarOperacao(registro, op(), nome, entrada, () => undefined);
@@ -108,6 +138,8 @@ it('pela operação: a miniatura nasce ao gravar, muda com a foto e some com ela
   expect((await lista()).miniatura).toBeNull();
   expect(ctx.banco.valor('SELECT COUNT(*) FROM produto_miniaturas')).toBe(0);
   expect((await pedir('estoque.produtos.listar', { limite: 0 })).ok).toBe(false);
+  expect((await pedir('estoque.produtos.listar', { ordem: 'custo' })).ok).toBe(false);
+  expect((await pedir('estoque.produtos.listar', { ordem: 'marca', sentido: 'decrescente' })).ok).toBe(true);
 });
 
 it('foto que não dá para reduzir, ou que ficou grande, não impede de gravar nem é tentada de novo', () => {
@@ -162,4 +194,33 @@ it('atualização com fotos antigas: os dados ficam, a página sai com as que de
   listarComMiniaturas(op(), { limite: 50 });
   expect(banco.valor('SELECT COUNT(*) FROM produto_miniaturas')).toBe(3);
   vi.runAllTimers();
+});
+
+it('a peça da busca, do leitor e da venda traz cor e miniatura; a que falta vem nula e é feita depois, a pedida primeiro', async () => {
+  const registro = montarRegistro(modulos);
+  const o = op();
+  const pedir = async <T>(nome: string, entrada: unknown) => {
+    const r = await executarOperacao(registro, o, nome, entrada, () => undefined);
+    if (!r.ok) throw new Error(r.erro.mensagem);
+    return r.valor as T;
+  };
+  const ids = [21, 22, 23].map((n) => salvarProduto(ctx, novo({ nome: `Peça ${n}`, foto: foto(n, 0), variacoes: [{ corId: AZUL, tamanhoId: M }] })));
+  const semFoto = criarPeca(ctx, { nome: 'Lisa' });
+  const ultima = ctx.banco.um<{ id: number; codigo: string }>('SELECT id, codigo_barras AS codigo FROM variacoes WHERE produto_id = ?', [ids[2] ?? 0]);
+  if (!ultima) throw new Error('Sem peça');
+  const ler = () => pedir<Peca>('comum.pecas.porCodigo', { codigo: ultima.codigo });
+
+  vi.useFakeTimers();
+  expect(await ler()).toMatchObject({ corNome: 'Azul', corHex: '#2458a6', tamanhoNome: 'M', miniatura: null });
+  expect(reduzirImagem).not.toHaveBeenCalled();
+  vi.advanceTimersToNextTimer();
+  expect(await ler()).toMatchObject({ miniatura: foto(23) });
+  expect(reduzirImagem).toHaveBeenCalledTimes(1);
+  vi.runAllTimers();
+  expect(reduzirImagem).toHaveBeenCalledTimes(3);
+
+  expect((await pedir<Peca[]>('comum.pecas.buscar', { texto: 'peca' })).map((p) => p.miniatura)).toEqual([foto(21), foto(22), foto(23)]);
+  expect(await pedir('vendas.pecas.conferir', { variacaoIds: [ultima.id, semFoto] })).toMatchObject([{ miniatura: foto(23) }, { corHex: '#2458a6', miniatura: null }]);
+  expect(await pedir('vendas.pecas.grade', { produtoId: ids[2] })).toMatchObject({ pecas: [{ corHex: '#2458a6', miniatura: foto(23) }] });
+  expect(vi.getTimerCount()).toBe(0); // peça sem foto não chama trabalho nenhum
 });

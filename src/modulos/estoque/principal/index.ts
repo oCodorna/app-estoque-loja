@@ -11,17 +11,17 @@ import {
   textoOpcional,
   z,
 } from '../../../principal/nucleo/validacao';
+import { fazerMiniatura } from '../../../principal/nucleo/miniaturas';
 import { consulta, definirModulo, gravacao, tarefa } from '../../../principal/registro';
-import { COLUNAS_PLANILHA, SITUACOES_ESTOQUE, type ColunaPlanilha, type ContratoEstoque, type SituacaoEstoque } from '../contrato';
+import { COLUNAS_PLANILHA, ORDENS_PRODUTOS, SITUACOES_ESTOQUE, type ColunaPlanilha, type ContratoEstoque, type SituacaoEstoque } from '../contrato';
 import { desfazerAjuste, listarAjustes, registrarAjuste } from './ajustes';
 import { apagarRascunho, cancelarEntrada, concluirEntrada, guardarRascunho, lerEntrada, listarEntradas } from './entradas';
 import { apagarModelo, gerarEtiquetas, listarModelos, salvarModelo, sugerirEtiquetas } from './etiquetas';
 import { definirFornecedorAtivo, listarFornecedores, salvarFornecedor } from './fornecedores';
 import { aplicarImportacao, previaImportacao } from './importacao';
 import { migracoesEstoque } from './migracoes';
-import { fazerMiniatura, listarComMiniaturas } from './miniaturas';
 import { gerarModeloPlanilha, lerPlanilha, MAXIMO_LINHAS } from './planilha';
-import { definirProdutoAtivo, lerHistorico, lerProduto, listarOpcoes, salvarProduto, totaisDosProdutos } from './produtos';
+import { definirProdutoAtivo, listarComMiniaturas, lerHistorico, lerProduto, listarOpcoes, salvarProduto, totaisDosProdutos } from './produtos';
 import { aplicarRemarcacao, previaRemarcacao } from './remarcacao';
 
 const chaves = <T extends string>(objeto: Record<T, unknown>) => Object.keys(objeto) as [T, ...T[]];
@@ -45,6 +45,8 @@ const filtroProdutos = z.object({
   corId: idOpcional,
   situacao: z.enum(chaves<SituacaoEstoque>(SITUACOES_ESTOQUE)).optional(),
   incluirInativos: z.boolean().optional(),
+  ordem: z.enum(ORDENS_PRODUTOS).optional(),
+  sentido: z.enum(['crescente', 'decrescente']).optional(),
   inicio: z.number().int().min(0).optional(),
   limite: z.number().int().min(1).max(500).optional(),
 });

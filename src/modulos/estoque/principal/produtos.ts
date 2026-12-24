@@ -3,11 +3,13 @@ import { MOTIVOS_AJUSTE } from '../../../compartilhado/dominio';
 import { normalizar } from '../../../compartilhado/texto';
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
+import { fazerDepois, fazerMiniatura, lerMiniaturas, semMiniatura, type Imagens } from '../../../principal/nucleo/miniaturas';
 import type {
   FiltroProdutos,
   LinhaHistorico,
   Opcoes,
   OpcaoLista,
+  OrdemProdutos,
   ProdutoCompleto,
   ProdutoLinha,
   ProdutoParaSalvar,
@@ -17,6 +19,8 @@ import type {
   VariacaoParaSalvar,
 } from '../contrato';
 
+/** Quanto a lista pode esperar pelas miniaturas que faltam. O resto é feito aos poucos, depois da resposta. */
+const ESPERA_DA_LISTA_MS = 150;
 const TAMANHO_MAXIMO_FOTO = 300 * 1024;
 const comAtivo = <T extends { ativo: number }>(linha: T) => ({ ...linha, ativo: linha.ativo === 1 });
 
@@ -91,6 +95,23 @@ function condicoes(ctx: Contexto, filtro: FiltroProdutos): { onde: string; valor
   return { onde: onde.join(' AND '), valores, situacao: SITUACAO_SQL[filtro.situacao ?? 'todas'] };
 }
 
+const ORDEM_SQL: Record<OrdemProdutos, string> = {
+  nome: 'normalizar(p.nome)',
+  referencia: 'normalizar(p.referencia)',
+  categoria: 'normalizar(ca.nome)',
+  marca: 'normalizar(ma.nome)',
+  preco: 'MIN(v.preco_centavos)',
+  disponivel: 'SUM(v.disponivel)',
+  condicional: 'SUM(v.condicional)',
+  abaixoMinimo: 'SUM(v.disponivel < v.estoque_minimo)',
+};
+
+/** Quem não tem o dado (sem marca, sem referência) fica no fim nos dois sentidos. Empate: por nome e, por último, pelo id. */
+function ordenacao({ ordem = 'nome', sentido = 'crescente' }: FiltroProdutos): string {
+  const coluna = ORDEM_SQL[ordem];
+  return `${coluna} IS NULL, ${coluna} ${sentido === 'decrescente' ? 'DESC' : 'ASC'}, normalizar(p.nome), p.id`;
+}
+
 type LinhaGravada = Omit<ProdutoLinha, 'emPromocao' | 'ativo' | 'miniatura' | 'cores' | 'tamanhos'> & { emPromocao: number; ativo: number; pecas: string };
 
 /** Miniatura que falta vem nula: quem a faz é listarComMiniaturas(). */
@@ -108,7 +129,7 @@ export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLi
      LEFT JOIN fornecedores fo ON fo.id = p.fornecedor_id
      WHERE ${onde}
      GROUP BY p.id HAVING ${situacao}
-     ORDER BY normalizar(p.nome), p.id LIMIT ? OFFSET ?`,
+     ORDER BY ${ordenacao(filtro)} LIMIT ? OFFSET ?`,
     [...valores, filtro.limite ?? -1, filtro.inicio ?? 0],
   );
   const ids = linhas.map((l) => l.id);
@@ -122,6 +143,30 @@ export function listarProdutos(ctx: Contexto, filtro: FiltroProdutos): ProdutoLi
     miniatura: miniaturas.get(p.id) ?? null,
     ...(grades.get(p.id) ?? { cores: [], tamanhos: [] }),
   }));
+}
+
+/**
+ * A lista com as miniaturas. As fotos gravadas antes de existir miniatura (atualização do programa, cópia antiga
+ * restaurada) são reduzidas aqui: primeiro as desta página, até o limite de espera; as outras em segundo plano. O que não
+ * deu tempo vem nulo e aparece na próxima leitura.
+ */
+export function listarComMiniaturas(ctx: Imagens, filtro: FiltroProdutos): ProdutoLinha[] {
+  const linhas = listarProdutos(ctx, filtro);
+  if (filtro.limite === undefined) return linhas;
+  const faltam = semMiniatura(ctx, linhas.filter((l) => l.miniatura === null).map((l) => l.id));
+  if (faltam.length === 0) return linhas;
+  const limite = performance.now() + ESPERA_DA_LISTA_MS;
+  const feitas: number[] = [];
+  ctx.banco.transacao(() => {
+    for (const id of faltam) {
+      if (performance.now() > limite) break;
+      fazerMiniatura(ctx, id);
+      feitas.push(id);
+    }
+  });
+  fazerDepois(ctx, faltam);
+  const novas = lerMiniaturas(ctx, feitas);
+  return linhas.map((l) => ({ ...l, miniatura: l.miniatura ?? novas.get(l.id) ?? null }));
 }
 
 /** Cores e tamanhos de cada produto, só com as variações que a lista contou. */
@@ -165,15 +210,6 @@ export function totaisDosProdutos(ctx: Contexto, filtro: FiltroProdutos): Totais
       valores,
     ) ?? { produtos: 0, disponivel: 0, condicional: 0 }
   );
-}
-
-export function lerMiniaturas(ctx: Contexto, ids: readonly number[]): Map<number, string> {
-  const linhas = ctx.banco.todos<{ id: number; dados: Uint8Array }>(
-    `SELECT produto_id AS id, dados FROM produto_miniaturas
-     WHERE dados IS NOT NULL AND produto_id IN (SELECT value FROM json_each(?))`,
-    [JSON.stringify(ids)],
-  );
-  return new Map(linhas.map((l) => [l.id, `data:image/jpeg;base64,${Buffer.from(l.dados).toString('base64')}`]));
 }
 
 function lerFoto(ctx: Contexto, produtoId: number): string | null {

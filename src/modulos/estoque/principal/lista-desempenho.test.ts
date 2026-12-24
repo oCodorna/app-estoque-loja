@@ -7,8 +7,9 @@ import { expect, it } from 'vitest';
 import { abrirBanco } from '../../../principal/banco/driver';
 import { migracoesDoPrograma } from '../../../principal/banco/migracoes';
 import { migrar } from '../../../principal/banco/migrador';
+import { buscarPecas, pecaPorCodigo } from '../../comum/principal/servico';
 import { modulos } from '../../principal';
-import type { FiltroProdutos } from '../contrato';
+import { ORDENS_PRODUTOS, type FiltroProdutos } from '../contrato';
 import { lerProduto, listarProdutos, totaisDosProdutos } from './produtos';
 
 it.runIf(process.env.MEDIR)('2.000 produtos com foto e 20.000 variações', { timeout: 120_000 }, () => {
@@ -56,6 +57,11 @@ it.runIf(process.env.MEDIR)('2.000 produtos com foto e 20.000 variações', { ti
     const depois = medir('página de 50', () => listarProdutos(ctx, pagina));
     medir('última página', () => listarProdutos(ctx, { ...pagina, inicio: 1950 }));
     medir('página de 50 com busca', () => listarProdutos(ctx, { ...pagina, texto: 'produto 12' }));
+    for (const ordem of ORDENS_PRODUTOS) medir(`página de 50 por ${ordem}, decrescente`, () => listarProdutos(ctx, { ...pagina, ordem, sentido: 'decrescente' }));
+    const codigos = Array.from({ length: 1000 }, (_, i) => `${1 + ((i * 37) % 2000)}-${i % 10}`);
+    medir('mil leituras por código', () => codigos.map((c) => pecaPorCodigo(ctx, c)));
+    medir('busca de peças, 20', () => buscarPecas(ctx, 'produto 12', 20));
+    medir('busca de peças, 200', () => buscarPecas(ctx, 'produto 12', 200));
     medir('totais', () => totaisDosProdutos(ctx, {}));
     expect(ids).toHaveLength(50);
     expect(depois).toBeLessThan(1000);

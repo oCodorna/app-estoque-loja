@@ -81,6 +81,12 @@ export const SITUACOES_ESTOQUE = {
 } as const;
 export type SituacaoEstoque = keyof typeof SITUACOES_ESTOQUE;
 
+export const ORDENS_PRODUTOS = [
+  'nome', 'referencia', 'categoria', 'marca', 'preco', 'disponivel', 'condicional', 'abaixoMinimo',
+] as const;
+/** preco: o menor preço que vale agora. */
+export type OrdemProdutos = (typeof ORDENS_PRODUTOS)[number];
+
 export interface FiltroProdutos {
   /** Nome, referência, cor, tamanho ou código de barras. */
   texto?: string;
@@ -92,6 +98,9 @@ export interface FiltroProdutos {
   corId?: number | null;
   situacao?: SituacaoEstoque;
   incluirInativos?: boolean;
+  /** Vale para a lista toda, antes da página. Padrão: nome, crescente. Sem o dado (sem marca, por exemplo), fica no fim. */
+  ordem?: OrdemProdutos;
+  sentido?: 'crescente' | 'decrescente';
   /** Página: pula `inicio` produtos e traz até `limite`. Sem limite, vêm todos, sem miniatura. */
   inicio?: number;
   limite?: number;
@@ -373,6 +382,7 @@ export interface ModeloEtiqueta {
   espacoVerticalMm: number;
 }
 export interface PecaEtiqueta {
+  /** miniatura vem sempre nula aqui. */
   peca: Peca;
   quantidade: number;
 }
