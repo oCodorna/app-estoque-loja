@@ -130,6 +130,7 @@ try {
   });
   const vender = async (quais) => {
     await menu('Vender');
+    await p.waitForFunction(() => document.querySelector('h1')?.textContent === 'Vender' && document.activeElement?.getAttribute('role') === 'combobox');
     for (const c of quais) await leitor(c);
     await p.getByLabel(/^Vendedor/).selectOption({ label: 'Ana' });
   };
