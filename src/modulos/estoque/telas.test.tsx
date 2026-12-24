@@ -102,6 +102,15 @@ it('mostra no campo certo o código de barras repetido, abrindo a parte recolhid
   expect(document.activeElement).toBe(codigo);
 });
 
+it('a grade do cadastro diz que ali só se marca o que existe', async () => {
+  const u = abrir('/estoque/produtos/novo');
+  await u.click(await screen.findByLabelText('P'));
+  expect(screen.queryByText('Peças que existem')).toBeNull();
+  await u.click(screen.getByLabelText('M'));
+  expect(await screen.findByText('Peças que existem')).toBeTruthy();
+  expect(screen.getByText(/Aqui não se diz quantas.*a quantidade vem depois/)).toBeTruthy();
+});
+
 it('entrada pelo leitor soma de uma em uma, cria as parcelas e oferece as etiquetas', async () => {
   const v = criarPeca(ctx, { nome: 'Calça', custo: 6000, preco: 15000 });
   const codigo = ctx.banco.valor<string>('SELECT codigo_barras FROM variacoes WHERE id = ?', [v]);
@@ -234,6 +243,53 @@ it('avisa no tipo de etiqueta quando o código não cabe nele', async () => {
   expect(screen.getByLabelText('Tipo de etiqueta').getAttribute('aria-invalid')).toBe('true');
 });
 
+it('traz para as etiquetas todas as peças com estoque, sem dobrar a que já estava, e filtra por categoria', async () => {
+  const calca = criarPeca(ctx, { nome: 'Calça', saldo: 3 });
+  criarPeca(ctx, { nome: 'Blusa', saldo: 2 });
+  criarPeca(ctx, { nome: 'Vestido' });
+  const categoria = ctx.banco.executar("INSERT INTO categorias (nome, criado_em) VALUES ('Calças', '2026-01-02 10:00:00')").id;
+  ctx.banco.executar("UPDATE produtos SET categoria_id = ? WHERE nome = 'Calça'", [categoria]);
+  const u = abrir('/estoque/etiquetas');
+  await u.type(await screen.findByLabelText('Acrescentar peça'), `${ctx.banco.valor<string>(CODIGO_SQL, [calca])}{Enter}`);
+  await screen.findByLabelText('Etiquetas de Calça Azul M');
+  const campos = () => screen.getAllByLabelText(/^Etiquetas de/).map((c) => (c as HTMLInputElement).value);
+  await u.click(await botao('Trazer peças com estoque'));
+  await u.selectOptions(await screen.findByLabelText('Categoria'), 'Calças');
+  await u.click(await botao('Trazer peças'));
+  await waitFor(() => {
+    expect(campos()).toEqual(['3']);
+  });
+  await u.click(await botao('Trazer peças com estoque'));
+  await u.click(await botao('Trazer peças'));
+  await waitFor(() => {
+    expect(campos()).toEqual(['3', '2']);
+  });
+  expect(screen.getByText('5 etiquetas')).toBeTruthy();
+  expect(screen.queryByLabelText('Parte')).toBeNull();
+});
+
+it('etiquetas acima do limite saem em partes, uma depois da outra', async () => {
+  criarPeca(ctx, { nome: 'Blusa', saldo: 2500 });
+  criarPeca(ctx, { nome: 'Calça', saldo: 1000 });
+  const paginas: number[] = [];
+  plataforma.gerarPdf = async (html) => {
+    paginas.push(html.split('class="etiqueta"').length - 1);
+    return new Uint8Array([1]);
+  };
+  plataforma.salvarArquivo = async () => 'C:/e.pdf';
+  const u = abrir('/estoque/etiquetas?todas=1');
+  await u.selectOptions(await screen.findByLabelText('Tipo de etiqueta'), 'Folha A4, 65 etiquetas (38,2 x 21,2 mm)');
+  expect(screen.getByText(/3\.500 etiquetas são muitas para um arquivo só/)).toBeTruthy();
+  const parte = screen.getByLabelText('Parte');
+  expect(within(parte).getAllByRole('option').map((o) => o.textContent)).toEqual(['Parte 1 de 2: 2.990 etiquetas', 'Parte 2 de 2: 510 etiquetas']);
+  await u.click(await botao('Salvar em PDF…'));
+  expect(await screen.findByText(/Agora faça a parte 2/)).toBeTruthy();
+  expect(parte).toHaveProperty('value', '2');
+  await u.click(await botao('Salvar em PDF…'));
+  expect(await screen.findByText(/Esta foi a última parte/)).toBeTruthy();
+  expect(paginas).toEqual([2990, 510]);
+});
+
 it('remarca os marcados depois da prévia', async () => {
   criarPeca(ctx, { nome: 'Vestido', preco: 10000 });
   criarPeca(ctx, { nome: 'Short', preco: 5000 });
@@ -260,7 +316,8 @@ it('importa a planilha depois da conferência e bloqueia a segunda vez', async (
   await screen.findByText(/Tudo certo/);
   await u.click(await botao('Importar 3 peças'));
   await u.click(await botao('Importar'));
-  expect(await screen.findByRole('heading', { name: 'Consultar estoque' })).toBeTruthy();
+  await u.click(await botao('Fazer etiquetas'));
+  expect(await screen.findByLabelText('Etiquetas de Bolsa')).toHaveProperty('value', '3');
   cleanup();
   const u2 = abrir('/estoque/importar');
   await u2.click(await botao('Escolher a planilha'));

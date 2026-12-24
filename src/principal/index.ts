@@ -1,43 +1,36 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, Menu, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session } from 'electron';
 import type { WebContents } from 'electron';
 import { CANAL_EVENTO, CANAL_OPERACAO, type Eventos, type NomeEvento } from '../compartilhado/ponte';
 import { traduzirErro } from './nucleo/erros';
 import { criarAplicacao, type Aplicacao } from './aplicacao';
 import { relogioReal } from './nucleo/contexto';
+import { criarEncerramento } from './encerramento';
+import { acharPastas, tamanhoMinimo } from './pastas';
 import { criarPlataformaElectron } from './plataforma-electron';
 
 /** Igual ao appId do instalador (empacotamento/electron-builder.config.cjs): junta janela e atalho na barra do Windows. */
 const ID_NO_WINDOWS = 'br.com.estoquedaloja';
 const INTERVALO_BACKUP_MS = 30 * 60 * 1000;
-/** Só compara duas datas: percebe o relógio mudado com o programa aberto. */
-const INTERVALO_RELOGIO_MS = 60 * 1000;
-const LIMITE_BACKUP_AO_FECHAR_MS = 90 * 1000;
+/** Só compara datas e contadores: relógio mudado com o programa aberto, e hora de mais uma cópia. */
+const INTERVALO_CONFERENCIA_MS = 60 * 1000;
 
 let janela: BrowserWindow | null = null;
 let podeFechar = false;
-let fechando = false;
-
-/** Em desenvolvimento os dados ficam em .dados-dev (ou LOJA_DADOS_DIR), nunca na pasta do programa instalado. */
-function pastas(): { dados: string; backup: string } {
-  if (app.isPackaged) {
-    return { dados: join(app.getPath('userData'), 'dados'), backup: join(app.getPath('documents'), 'Backup do Estoque') };
-  }
-  const raiz = process.env['LOJA_DADOS_DIR'] ?? join(app.getAppPath(), '.dados-dev');
-  return { dados: raiz, backup: join(raiz, 'backups') };
-}
 
 function avisarTela<E extends NomeEvento>(evento: E, dados: Eventos[E]): void {
   if (janela && !janela.isDestroyed()) janela.webContents.send(CANAL_EVENTO, evento, dados);
 }
 
 function criarJanela(aplicacao: Aplicacao): void {
+  const [minWidth, minHeight] = tamanhoMinimo(screen.getPrimaryDisplay().workAreaSize);
+  const encerramento = encerrar(aplicacao);
   janela = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 960,
-    minHeight: 640,
+    minWidth,
+    minHeight,
     show: false,
     title: 'Estoque da Loja',
     backgroundColor: '#f4f5f7',
@@ -55,7 +48,10 @@ function criarJanela(aplicacao: Aplicacao): void {
   janela.on('close', (evento) => {
     if (podeFechar) return;
     evento.preventDefault();
-    void fecharComBackup(aplicacao);
+    void encerramento.fechar();
+  });
+  janela.on('query-session-end', (evento) => {
+    if (!podeFechar && encerramento.desligar(evento.reasons)) evento.preventDefault();
   });
   janela.on('closed', () => {
     janela = null;
@@ -71,54 +67,35 @@ function criarJanela(aplicacao: Aplicacao): void {
   else void janela.loadFile(join(__dirname, '../renderer/index.html'));
 }
 
-async function fecharComBackup(aplicacao: Aplicacao): Promise<void> {
-  if (fechando) return;
-  fechando = true;
-  avisarTela('programa:fechando', true);
-  let falha: string | null = null;
-  if (aplicacao.gerente.problema() === null) {
-    try {
-      const situacao = await comLimite(aplicacao.backup.copiar('fechamento'), LIMITE_BACKUP_AO_FECHAR_MS);
-      if (situacao === null) falha = 'A cópia de segurança está demorando demais.';
-      else if (situacao.nivel === 'erro') falha = situacao.mensagem;
-    } catch (erro) {
-      falha = traduzirErro(erro).mensagem;
-    }
-  }
-  if (falha && janela) {
-    const { response } = await dialog.showMessageBox(janela, {
-      type: 'warning',
-      title: 'Cópia de segurança',
-      message: falha,
-      detail: 'Os dados da loja estão salvos neste computador, mas a cópia de segurança não ficou completa.',
-      buttons: ['Voltar ao programa', 'Fechar assim mesmo'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true,
-    });
-    if (response === 0) {
-      fechando = false;
-      avisarTela('programa:fechando', false);
-      return;
-    }
-  }
-  podeFechar = true;
-  aplicacao.relogio.gravar();
-  aplicacao.gerente.fechar();
-  app.quit();
-}
-
-/** null = passou do limite. */
-function comLimite<T>(promessa: Promise<T>, ms: number): Promise<T | null> {
-  return new Promise((ok, falhou) => {
-    const relogio = setTimeout(() => {
-      ok(null);
-    }, ms);
-    promessa.then(ok, falhou).finally(() => {
-      clearTimeout(relogio);
-    });
+const encerrar = (aplicacao: Aplicacao) =>
+  criarEncerramento({
+    dadosAbertos: () => aplicacao.gerente.problema() === null,
+    copiar: () => aplicacao.backup.copiar('fechamento'),
+    temGravacaoNova: () => aplicacao.backup.temGravacaoNova(),
+    avisarTela: (fechando) => {
+      avisarTela('programa:fechando', fechando);
+    },
+    perguntar: async (falha) => {
+      if (!janela) return true;
+      const { response } = await dialog.showMessageBox(janela, {
+        type: 'warning',
+        title: 'Cópia de segurança',
+        message: falha,
+        detail: 'Os dados da loja estão salvos neste computador, mas a cópia de segurança não ficou completa.',
+        buttons: ['Voltar ao programa', 'Fechar assim mesmo'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response !== 0;
+    },
+    sair: () => {
+      podeFechar = true;
+      aplicacao.relogio.gravar();
+      aplicacao.gerente.fechar();
+      app.quit();
+    },
   });
-}
 
 /** Só a nossa própria página pode pedir operações. */
 function ehNossaTela(remetente: WebContents, endereco: string | undefined): boolean {
@@ -135,12 +112,17 @@ function enderecoNosso(endereco: string): boolean {
 }
 
 async function iniciar(): Promise<void> {
-  const { dados, backup } = pastas();
-  const aplicacao = await criarAplicacao({
+  const { dados, backup, falha } = acharPastas(app);
+  const aplicacao: Aplicacao = await criarAplicacao({
     pastaDados: dados,
     pastaBackup: backup,
     versao: app.getVersion(),
-    plataforma: criarPlataformaElectron(() => janela),
+    plataforma: criarPlataformaElectron(
+      () => janela,
+      (onde, erro) => {
+        aplicacao.registrarErro(onde, erro);
+      },
+    ),
     agora: relogioReal,
     aoMudarBackup: (situacao) => {
       avisarTela('backup:situacao', situacao);
@@ -149,6 +131,7 @@ async function iniciar(): Promise<void> {
       avisarTela('relogio:situacao', situacao);
     },
   });
+  if (falha !== null) aplicacao.registrarErro('achar a pasta Documentos', falha);
   process.on('unhandledRejection', (erro) => {
     aplicacao.registrarErro('promessa sem tratamento', erro);
   });
@@ -163,7 +146,14 @@ async function iniciar(): Promise<void> {
   criarJanela(aplicacao);
   void aplicacao.backup.verificarDiaria();
   setInterval(() => void aplicacao.backup.verificarDiaria(), INTERVALO_BACKUP_MS);
-  setInterval(() => aplicacao.relogio.conferir(), INTERVALO_RELOGIO_MS);
+  setInterval(() => {
+    aplicacao.relogio.conferir();
+    void aplicacao.conferirCopia();
+  }, INTERVALO_CONFERENCIA_MS);
+  // Mudou a escala ou o monitor com o programa aberto.
+  screen.on('display-metrics-changed', () => {
+    janela?.setMinimumSize(...tamanhoMinimo(screen.getPrimaryDisplay().workAreaSize));
+  });
 }
 
 // Antes de o Electron ficar pronto: senão campos de data e botões seguem o idioma do Windows (mês/dia/ano em inglês).

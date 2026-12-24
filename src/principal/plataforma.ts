@@ -22,6 +22,8 @@ export interface Plataforma {
   }): Promise<string | null>;
   /** Transforma HTML completo (com o CSS dentro) em PDF. Sem tamanho = A4. Escape os textos com escaparHtml(). */
   gerarPdf(html: string, opcoes?: { larguraMm?: number; alturaMm?: number; paisagem?: boolean }): Promise<Uint8Array>;
+  /** Reduz uma foto JPEG ou PNG para caber num quadrado e devolve JPEG. null = não deu para ler a imagem. */
+  reduzirImagem(dados: Uint8Array, lado: number): Uint8Array | null;
   /** Abre no programa padrão do computador (o PDF abre no leitor, de onde a pessoa imprime). */
   abrirArquivo(caminho: string): Promise<void>;
 }

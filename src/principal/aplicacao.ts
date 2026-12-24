@@ -1,6 +1,7 @@
 /** Junta banco, backup e módulos. Sem Electron aqui: os testes montam o programa inteiro com uma plataforma falsa. */
 import { join } from 'node:path';
 import type { SituacaoBackup } from '../compartilhado/backup';
+import { lerData } from '../compartilhado/datas';
 import type { SituacaoRelogio } from '../compartilhado/relogio';
 import type { Resultado } from '../compartilhado/resultado';
 import { modulos } from '../modulos/principal';
@@ -13,6 +14,11 @@ import type { Plataforma } from './plataforma';
 import { criarServicoRelogio, type ServicoRelogio } from './relogio';
 import { executarOperacao, montarRegistro } from './registro';
 
+/** Fim do dia de trabalho: a cópia sai logo depois, sem segurar a resposta para a tela. */
+const COPIAR_DEPOIS = new Set(['vendas.caixa.fechar']);
+/** Sem pedido da tela por este tempo, a cópia não atrapalha o balcão. */
+const PARADO_MS = 2 * 60 * 1000;
+
 export interface Aplicacao {
   ctx: ContextoOperacao;
   gerente: GerenteBanco;
@@ -20,15 +26,20 @@ export interface Aplicacao {
   relogio: ServicoRelogio;
   registrarErro: (onde: string, erro: unknown) => void;
   executar(nome: string, entrada: unknown): Promise<Resultado<unknown>>;
+  /** Chamada de minuto em minuto: faz mais uma cópia durante o dia, se for hora. */
+  conferirCopia(): Promise<void>;
 }
 
 export async function criarAplicacao(opcoes: {
   pastaDados: string;
-  pastaBackup: string;
+  /** null = o Windows não disse onde fica Documentos: as cópias vão para dentro da pasta de dados. */
+  pastaBackup: string | null;
   versao: string;
   plataforma: Plataforma;
   agora: () => string;
   aoMudarBackup?: (situacao: SituacaoBackup) => void;
+  /** Só para teste: onde procurar o pendrive que mudou de letra. */
+  outrosLugares?: (pasta: string) => string[];
   aoMudarRelogio?: (situacao: SituacaoRelogio) => void;
 }): Promise<Aplicacao> {
   const { pastaDados, agora } = opcoes;
@@ -53,6 +64,7 @@ export async function criarAplicacao(opcoes: {
   const backup: ServicoBackup = criarServicoBackup({
     gerente: () => gerente,
     pastaLocal: opcoes.pastaBackup,
+    pastaReserva: join(pastaDados, 'copias'),
     arquivoEstado: join(pastaDados, 'backup.json'),
     migracoes,
     agora,
@@ -61,6 +73,7 @@ export async function criarAplicacao(opcoes: {
     aoTrocarDados: () => {
       relogio.considerar(gerente.atual());
     },
+    ...(opcoes.outrosLugares ? { outrosLugares: opcoes.outrosLugares } : {}),
     ...(opcoes.aoMudarBackup ? { aoMudar: opcoes.aoMudarBackup } : {}),
   });
   await gerente.abrir();
@@ -76,12 +89,19 @@ export async function criarAplicacao(opcoes: {
     backup,
     sistema: { versao: opcoes.versao, problemaNosDados: () => gerente.problema() },
   };
+  let ultimoPedido = agora();
   return {
     ctx,
     gerente,
     backup,
     relogio,
     registrarErro,
-    executar: (nome, entrada) => executarOperacao(registro, ctx, nome, entrada, registrarErro),
+    executar: async (nome, entrada) => {
+      ultimoPedido = agora();
+      const resultado = await executarOperacao(registro, ctx, nome, entrada, registrarErro);
+      if (resultado.ok && COPIAR_DEPOIS.has(nome)) void backup.copiarSeMudou();
+      return resultado;
+    },
+    conferirCopia: () => backup.verificarDuranteODia(lerData(agora()).getTime() - lerData(ultimoPedido).getTime() >= PARADO_MS),
   };
 }

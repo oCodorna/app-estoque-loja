@@ -8,8 +8,10 @@ import type { ModeloEtiqueta } from '../contrato';
 export interface DadosEtiqueta {
   codigo: string;
   produto: string;
-  /** "Azul · M"; vazio para peça sem tamanho nem cor. */
-  variacao: string;
+  /** Vazio para peça sem cor. */
+  cor: string;
+  /** Vazio para tamanho único. */
+  tamanho: string;
   precoCentavos: number;
   /** Preço normal, quando a peça está em promoção. */
   precoAntesCentavos: number | null;
@@ -28,6 +30,14 @@ const SILENCIO = 11;
 const ALTURA_MINIMA_BARRAS_MM = 5;
 /** Branco entre as barras e o texto de cima e de baixo. */
 const FOLGA_BARRAS_MM = 0.4;
+/** Abaixo disso as barras não cedem lugar para o preço ganhar uma linha só dele. */
+const ALTURA_BOA_BARRAS_MM = 6;
+/** Branco de cada lado do texto. */
+const LADO_MM = 1.5;
+/** Entre a peça e o preço, na mesma linha. */
+const VAO_MM = 2;
+/** Tamanho do preço antigo em relação ao novo. */
+const PRECO_ANTIGO = 0.75;
 const CSS_FONTE = "font-family: Arial, 'Liberation Sans', sans-serif;";
 
 const ean8Valido = (codigo: string) =>
@@ -75,6 +85,51 @@ function desenharBarras(b: Barras, esquerdaMm: number, larguraMm: number, topoMm
   return desenho;
 }
 
+/**
+ * Largura de um texto em negrito, em múltiplos do tamanho da letra. Arredonda as larguras da Arial para cima: na dúvida
+ * o texto vai para outra linha, em vez de sair cortado.
+ */
+function larguraDoTexto(texto: string): number {
+  let soma = 0;
+  for (const c of texto) {
+    if (/[\s.,:;·'|!ijlI]/.test(c)) soma += 0.34;
+    else if (/[mwMW@%]/.test(c)) soma += 0.95;
+    else soma += c === c.toLowerCase() ? 0.62 : 0.78;
+  }
+  return soma;
+}
+
+/**
+ * Cor, tamanho e preço. Se não couber tudo numa linha, o preço ganha a dele; se a etiqueta é baixa demais para duas, sai o
+ * preço antigo. O tamanho e o preço nunca são cortados: em último caso a letra diminui, e só a cor ganha reticências.
+ */
+function linhasDaPeca(d: DadosEtiqueta, mostrarPreco: boolean, corpo: number, larguraMm: number, cabemDuas: boolean) {
+  const tamanho = d.cor && d.tamanho ? ` · ${d.tamanho}` : d.tamanho;
+  const peca = d.cor + tamanho;
+  const htmlPeca = peca
+    ? `<b class="variacao"><span class="cor">${escaparHtml(d.cor)}</span><span class="tamanho">${escaparHtml(tamanho)}</span></b>`
+    : '';
+  const novo = mostrarPreco ? formatarDinheiro(d.precoCentavos) : '';
+  const antigo = mostrarPreco && d.precoAntesCentavos !== null ? formatarDinheiro(d.precoAntesCentavos) : '';
+  const htmlPreco = (antes: string) =>
+    novo && `<span class="preco">${antes && `<s>${escaparHtml(antes)}</s> `}<b>${escaparHtml(novo)}</b></span>`;
+  const larguraPreco = (antes: string) => larguraDoTexto(novo) + (antes ? larguraDoTexto(antes) * PRECO_ANTIGO + larguraDoTexto(' ') : 0);
+  const vao = peca && novo ? VAO_MM : 0;
+  /** `fixo` é a largura do que não pode ser cortado. */
+  const linha = (html: string, fixo: number, folga = 0) => ({
+    html,
+    letra: Math.min(corpo, fixo > 0 ? (larguraMm - folga) / fixo : corpo),
+  });
+
+  if (!peca && !novo) return [];
+  if ((larguraDoTexto(peca) + larguraPreco(antigo)) * corpo + vao <= larguraMm) return [linha(htmlPeca + htmlPreco(antigo), 0)];
+  if (peca && novo && cabemDuas) {
+    return [linha(htmlPeca, larguraDoTexto(tamanho)), linha(htmlPreco(antigo), larguraPreco(antigo))];
+  }
+  const antes = peca ? '' : antigo;
+  return [linha(htmlPeca + htmlPreco(antes), larguraDoTexto(tamanho) + larguraPreco(antes), vao)];
+}
+
 interface Desenho {
   html: string;
   barras: Barras;
@@ -96,15 +151,13 @@ function desenharEtiqueta(d: DadosEtiqueta, m: ModeloEtiqueta, o: OpcoesEtiqueta
   };
   if (o.loja) linha('loja', letra * 0.85, escaparHtml(o.loja));
   linha('nome', letra, escaparHtml(d.produto), linhasNome);
-  if (d.variacao || o.mostrarPreco) {
-    const antes =
-      o.mostrarPreco && d.precoAntesCentavos !== null ? `<s>${escaparHtml(formatarDinheiro(d.precoAntesCentavos))}</s> ` : '';
-    const preco = o.mostrarPreco ? `<span class="preco">${antes}<b>${escaparHtml(formatarDinheiro(d.precoCentavos))}</b></span>` : '';
-    linha('meio', letra * 1.2, `<b class="variacao">${escaparHtml(d.variacao)}</b>${preco}`);
-  }
   const numero = letra * 0.9;
+  const alturaDasBarras = (texto: number) => Math.min(18, m.alturaMm - texto - numero * 1.15 - 0.9);
+  const corpo = letra * 1.2;
+  const cabemDuas = alturaDasBarras(usado + 2 * corpo * 1.15) >= ALTURA_BOA_BARRAS_MM;
+  for (const l of linhasDaPeca(d, o.mostrarPreco, corpo, m.larguraMm - 2 * LADO_MM, cabemDuas)) linha('meio', l.letra, l.html);
   const topoBarrasMm = usado - margem + FOLGA_BARRAS_MM;
-  const alturaBarrasMm = Math.min(18, m.alturaMm - usado - numero * 1.15 - 0.9);
+  const alturaBarrasMm = alturaDasBarras(usado);
   if (alturaBarrasMm < ALTURA_MINIMA_BARRAS_MM) {
     throw new ErroNegocio('Esta etiqueta é baixa demais para o código de barras. Use uma mais alta ou tire o nome da loja.', 'validacao', 'modeloId');
   }
@@ -164,14 +217,16 @@ body { ${CSS_FONTE} color: #000; background: #fff; }
 .pagina:last-child { break-after: auto; }
 .etiqueta { position: absolute; width: ${modelo.larguraMm}mm; height: ${modelo.alturaMm}mm; overflow: hidden; }
 .dentro { height: 100%; }
-.loja, .nome, .meio, .numero { overflow: hidden; padding: 0 1.5mm; }
+.loja, .nome, .meio, .numero { overflow: hidden; padding: 0 ${LADO_MM}mm; }
 .loja, .nome, .numero { text-align: center; }
 .loja, .meio { white-space: nowrap; }
 .nome { overflow-wrap: anywhere; }
-.meio { display: flex; justify-content: center; gap: 2mm; }
-.variacao { overflow: hidden; text-overflow: ellipsis; }
-.preco { flex: none; }
-.preco s { font-size: 0.75em; }
+.meio { display: flex; justify-content: center; gap: ${VAO_MM}mm; }
+.variacao { display: flex; min-width: 0; }
+.cor { overflow: hidden; text-overflow: ellipsis; }
+.tamanho, .preco { flex: none; }
+.tamanho { white-space: pre; }
+.preco s { font-size: ${PRECO_ANTIGO}em; }
 .codigos { position: absolute; left: 0; top: 0; }
 .numero { letter-spacing: 0.1em; }
 </style></head><body>${paginas.map((p) => `<div class="pagina">${p.html}${codigos(p.barras)}</div>`).join('')}</body></html>`;

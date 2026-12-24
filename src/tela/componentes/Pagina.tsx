@@ -8,7 +8,7 @@ export function Pagina({
   children,
 }: {
   titulo: string;
-  descricao?: string;
+  descricao?: ReactNode;
   acoes?: ReactNode;
   children: ReactNode;
 }) {

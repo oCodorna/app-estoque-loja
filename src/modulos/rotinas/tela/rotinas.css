@@ -10,36 +10,97 @@
   text-align: left;
   display: grid;
   gap: 0.1rem;
-  padding: 0.8rem 1rem;
+  padding: 0.85rem 1.1rem;
   background: var(--papel);
-  border: 2px solid var(--linha);
-  border-radius: var(--raio);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-grande);
 }
 .rotinas-cartao strong {
-  font-size: 1.35rem;
-  font-variant-numeric: tabular-nums;
+  font: 700 1.75rem/1.2 var(--letra-titulo);
+  letter-spacing: -0.02em;
+}
+/* Quanto do total já venceu */
+.rotinas-proporcao {
+  grid-column: span 2;
+  align-content: center;
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem 0.5rem 1.2rem;
+}
+.rotinas-proporcao b {
+  font: 700 1.25rem var(--letra-titulo);
+}
+.rotinas-proporcao > span {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--marca-suave);
+  overflow: hidden;
+}
+.rotinas-proporcao i {
+  display: block;
+  height: 100%;
+  background: var(--erro);
+  border-right: 3px solid var(--fundo);
+  transform-origin: left;
+  animation: estica 250ms var(--saida);
+}
+.rotinas-proporcao-legenda {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.rotinas-cliente {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.rotinas-cliente b,
+.rotinas-deve {
+  font-weight: 650;
+}
+.rotinas-cliente .secundario {
+  display: block;
+  font-size: 0.9375rem;
+}
+.rotinas-iniciais {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: var(--raio);
+  background: var(--marca-clara);
+  color: var(--marca-escura);
+  font: 700 0.9375rem var(--letra-titulo);
 }
 button.rotinas-cartao {
   cursor: pointer;
-  border-color: var(--borda);
+  border-color: var(--linha-forte);
+  transition: background-color var(--rapido);
 }
 button.rotinas-cartao:hover {
   background: var(--marca-clara);
 }
 .rotinas-cartao[aria-pressed='true'] {
   border-color: var(--marca);
+  box-shadow: inset 0 0 0 1px var(--marca);
   background: var(--marca-clara);
 }
 .rotinas-alerta strong {
   color: var(--erro);
+}
+.rotinas-atraso {
+  display: inline-grid;
+  justify-items: end;
+  gap: 0.1rem;
 }
 .rotinas-atrasado,
 .rotinas-atencao,
 .rotinas-ok {
   display: inline-block;
   padding: 0.1rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.9rem;
+  border-radius: 5px;
+  font-size: var(--letra-rotulo);
   font-weight: 600;
   white-space: nowrap;
 }

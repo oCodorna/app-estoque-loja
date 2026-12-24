@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,13 +6,13 @@ import { criarPeca, plataformaFalsa } from '../../../testes/apoio';
 import { criarAplicacao, type Aplicacao } from '../aplicacao';
 import { abrirBanco } from '../banco/driver';
 import { obterSaldo } from '../nucleo/estoque';
-import { copiasParaApagar, nomeDaCopia } from './arquivos';
+import { copiasParaApagar, emOutrasLetras, nomeDaCopia } from './arquivos';
 
 let raiz: string;
 let momento: string;
 let app: Aplicacao;
 const avisos = vi.fn();
-const abrir = () =>
+const abrir = (opcoes: Partial<Parameters<typeof criarAplicacao>[0]> = {}) =>
   criarAplicacao({
     pastaDados: join(raiz, 'dados'),
     pastaBackup: join(raiz, 'copias'),
@@ -20,8 +20,14 @@ const abrir = () =>
     plataforma: plataformaFalsa({ escolherPasta: async () => join(raiz, 'pendrive') }),
     agora: () => momento,
     aoMudarBackup: avisos,
+    ...opcoes,
   });
-const copias = (pasta = 'copias') => readdirSync(join(raiz, pasta)).sort();
+const copias = (pasta = 'copias') => readdirSync(join(raiz, pasta)).filter((n) => n !== 'estoque-da-loja.txt').sort();
+/** Nem Documentos nem a pasta de dentro dos dados aceitam gravação. */
+const semLugarParaCopia = () => {
+  writeFileSync(join(raiz, 'copias'), 'arquivo no lugar da pasta');
+  writeFileSync(join(raiz, 'dados', 'copias'), 'arquivo no lugar da pasta');
+};
 
 beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // o log também sai no console
@@ -95,18 +101,18 @@ describe('pastas extras', () => {
     expect(app.backup.situacao()).toMatchObject({ nivel: 'ok', mensagem: null });
     expect(copias('pendrive')).toEqual(copias());
 
-    rmSync(join(raiz, 'pendrive'), { recursive: true });
+    renameSync(join(raiz, 'pendrive'), join(raiz, 'na-gaveta'));
     momento = '2026-12-24 09:00:00';
     await app.backup.verificarDiaria();
     expect(app.backup.situacao()).toMatchObject({ nivel: 'erro', ultimoSucessoEm: momento });
     expect(app.backup.situacao().mensagem).toMatch(/pendrive/);
     expect(existsSync(join(raiz, 'pendrive'))).toBe(false);
 
-    mkdirSync(join(raiz, 'pendrive'));
+    renameSync(join(raiz, 'na-gaveta'), join(raiz, 'pendrive'));
     momento = '2026-12-24 09:30:00';
     await app.backup.verificarDiaria();
     expect(app.backup.situacao().nivel).toBe('ok');
-    expect(copias('pendrive')).toEqual(['estoque-2026-12-24_090000-diario.db']);
+    expect(copias('pendrive')).toEqual(['estoque-2026-12-23_100000-manual.db', 'estoque-2026-12-24_090000-diario.db']);
   });
 
   it('as pastas e o aviso de falha sobrevivem a fechar e abrir o programa', async () => {
@@ -134,7 +140,7 @@ describe('cópia diária', () => {
     momento = '2026-12-28 08:00:00';
     expect(app.backup.situacao()).toMatchObject({ nivel: 'erro' });
     rmSync(join(raiz, 'copias'), { recursive: true });
-    writeFileSync(join(raiz, 'copias'), 'arquivo no lugar da pasta');
+    semLugarParaCopia();
     await expect(app.backup.copiar('manual')).rejects.toThrow(/cópia de segurança falhou/);
     expect(app.backup.situacao()).toMatchObject({ nivel: 'erro' });
   });
@@ -308,7 +314,7 @@ describe('relógio errado e cópias', () => {
 });
 
 it('sem conseguir gravar nem o registro das cópias, o aviso de falha chega à tela', async () => {
-  writeFileSync(join(raiz, 'copias'), 'não é pasta');
+  semLugarParaCopia();
   mkdirSync(join(raiz, 'dados', 'backup.json.tmp'));
   avisos.mockClear();
   await app.backup.verificarDiaria();
@@ -317,4 +323,200 @@ it('sem conseguir gravar nem o registro das cópias, o aviso de falha chega à t
   mkdirSync(join(raiz, 'pendrive'));
   await expect(app.backup.adicionarPasta(join(raiz, 'pendrive'))).rejects.toThrow();
   expect(app.backup.situacao().pastasExtras).toEqual([]);
+});
+
+describe('cópia durante o dia', () => {
+  const vender = () => criarPeca(app.ctx, { saldo: 1 });
+
+  it('a cada 3 horas com gravação nova, quando a tela fica parada', async () => {
+    await app.backup.verificarDiaria();
+    vender();
+    momento = '2026-12-23 12:59:00';
+    await app.conferirCopia();
+    expect(copias()).toHaveLength(1); // ainda cedo
+    momento = '2026-12-23 13:10:00';
+    await app.executar('cadastros.itens.listar', { lista: 'marcas' });
+    await app.conferirCopia();
+    expect(copias()).toHaveLength(1); // estão usando a tela
+    momento = '2026-12-23 13:13:00';
+    await app.conferirCopia();
+    expect(copias()).toHaveLength(2);
+    momento = '2026-12-23 17:00:00';
+    await app.conferirCopia();
+    expect(copias()).toHaveLength(2); // nada novo
+    vender();
+    momento = '2026-12-23 18:20:00';
+    await app.executar('cadastros.itens.listar', { lista: 'marcas' });
+    await app.conferirCopia();
+    expect(copias()).toHaveLength(3); // balcão que não para: depois de 5 horas sai mesmo assim
+  });
+
+  it('ao fechar o caixa, sem segurar a resposta', async () => {
+    await app.backup.verificarDiaria();
+    const caixa = await app.executar('vendas.caixa.abrir', { trocoInicialCentavos: 1000 });
+    expect(caixa).toMatchObject({ ok: true });
+    momento = '2026-12-23 18:00:00';
+    const caixaId = app.ctx.banco.valor<number>('SELECT id FROM caixas');
+    expect(await app.executar('vendas.caixa.fechar', { caixaId, contado: { dinheiro: 1000 } })).toMatchObject({ ok: true });
+    await vi.waitFor(() => { expect(copias()).toContain('estoque-2026-12-23_180000-diario.db'); });
+    await vi.waitFor(() => { expect(app.backup.temGravacaoNova()).toBe(false); });
+    vender();
+    expect(app.backup.temGravacaoNova()).toBe(true);
+  });
+});
+
+describe('Documentos não aceita gravação', () => {
+  const pendrive = () => join(raiz, 'pendrive');
+  const bloquear = async () => {
+    mkdirSync(join(raiz, 'copias'));
+    chmodSync(join(raiz, 'copias'), 0o555);
+    mkdirSync(pendrive());
+  };
+  afterEach(() => { if (existsSync(join(raiz, 'copias'))) chmodSync(join(raiz, 'copias'), 0o755); });
+
+  it('copia para dentro dos dados, segue com o pendrive, avisa sem alarme e anota o erro', async () => {
+    await bloquear();
+    criarPeca(app.ctx, { saldo: 1 });
+    await app.backup.adicionarPasta(pendrive());
+    expect(copias('dados/copias')).toHaveLength(1);
+    expect(copias('pendrive')).toEqual(copias('dados/copias'));
+    expect(app.backup.situacao()).toMatchObject({ nivel: 'atencao', pastaReserva: join(raiz, 'dados', 'copias') });
+    expect(app.backup.situacao().mensagem).toContain(join(raiz, 'dados', 'copias'));
+    expect(readFileSync(join(raiz, 'dados', 'erros.log'), 'utf8')).toContain(`[cópia em ${join(raiz, 'copias')}]`);
+    momento = '2026-12-23 10:30:00';
+    await app.backup.verificarDiaria();
+    expect(copias('dados/copias')).toHaveLength(1); // não repete a cópia a cada meia hora
+
+    chmodSync(join(raiz, 'copias'), 0o755);
+    await app.backup.copiar('manual');
+    expect(app.backup.situacao()).toMatchObject({ nivel: 'ok', mensagem: null });
+    expect(app.backup.situacao().pastaReserva).toBeUndefined();
+  });
+
+  it('restaura, guardando o estado de antes na outra pasta', async () => {
+    const p = criarPeca(app.ctx, { saldo: 5 });
+    await app.backup.copiar('manual');
+    mkdirSync(pendrive());
+    const boa = join(pendrive(), copias()[0] ?? '');
+    renameSync(join(raiz, 'copias', copias()[0] ?? ''), boa);
+    chmodSync(join(raiz, 'copias'), 0o555);
+    criarPeca(app.ctx, { nome: 'Depois' });
+    await app.backup.restaurar(boa);
+    expect(obterSaldo(app.ctx, p).disponivel).toBe(5);
+    expect(app.ctx.banco.valor("SELECT COUNT(*) FROM produtos WHERE nome = 'Depois'")).toBe(0);
+    expect(copias('dados/copias').some((n) => n.includes('antes-restaurar'))).toBe(true);
+  });
+
+  it('Documentos num disco que sumiu: abre, copia para dentro dos dados e avisa', async () => {
+    app.gerente.fechar();
+    app = await abrir({ pastaBackup: null });
+    expect(app.gerente.problema()).toBeNull();
+    await app.backup.verificarDiaria();
+    expect(copias('dados/copias')).toHaveLength(1);
+    expect(app.backup.situacao()).toMatchObject({ nivel: 'atencao', pastaLocal: join(raiz, 'dados', 'copias') });
+    expect(app.backup.situacao().mensagem).toMatch(/não encontrou a pasta Documentos/);
+  });
+});
+
+describe('pendrive que muda de letra', () => {
+  const e = () => join(raiz, 'E');
+  const f = () => join(raiz, 'F');
+  beforeEach(async () => {
+    app.gerente.fechar();
+    app = await abrir({ outrosLugares: (p) => [e(), f(), join(raiz, 'G')].filter((x) => x !== p) });
+    mkdirSync(e());
+    await app.backup.adicionarPasta(e());
+    expect(app.backup.situacao().nivel).toBe('ok');
+    momento = '2026-12-24 09:00:00';
+  });
+
+  it.each([['vaga', false], ['ocupada por outro pendrive', true]])('acha o pendrive com a letra antiga %s', async (_n, ocupada) => {
+    renameSync(e(), f());
+    if (ocupada) mkdirSync(e());
+    await app.backup.verificarDiaria();
+    expect(app.backup.situacao()).toMatchObject({ nivel: 'ok', pastasExtras: [f()] });
+    expect(copias('F')).toHaveLength(2);
+    if (ocupada) expect(copias('E')).toEqual([]);
+  });
+
+  it('não achou: diz o que fazer, não grava no pendrive alheio, e escolher de novo resolve', async () => {
+    renameSync(e(), join(raiz, 'guardado'));
+    mkdirSync(e());
+    await app.backup.verificarDiaria();
+    expect(app.backup.situacao().mensagem).toMatch(/não é o que você escolheu.*Adicionar pendrive ou pasta/);
+    expect(copias('E')).toEqual([]);
+    rmSync(e(), { recursive: true });
+    await app.backup.verificarDiaria();
+    expect(app.backup.situacao().mensagem).toMatch(/confira se está conectado.*Adicionar pendrive ou pasta.*Parar de copiar/);
+    mkdirSync(e());
+    await app.backup.adicionarPasta(e());
+    expect(app.backup.situacao()).toMatchObject({ nivel: 'ok', pastasExtras: [e()] });
+    expect(copias('E')).toHaveLength(1);
+  });
+
+  it('apagaram só o arquivo de identificação: continua copiando e grava outro', async () => {
+    rmSync(join(e(), 'estoque-da-loja.txt'));
+    await app.backup.verificarDiaria();
+    expect(app.backup.situacao().nivel).toBe('ok');
+    expect(existsSync(join(e(), 'estoque-da-loja.txt'))).toBe(true);
+  });
+
+  it('troca a letra e mantém o resto do caminho', () => {
+    expect(emOutrasLetras('E:\\Loja')).toContain('F:\\Loja');
+    expect(emOutrasLetras('E:\\Loja')).not.toContain('E:\\Loja');
+    expect(emOutrasLetras('\\\\servidor\\pasta')).toEqual([]);
+  });
+});
+
+it('sobra de cópia interrompida sai das duas pastas; arquivo alheio fica', async () => {
+  mkdirSync(join(raiz, 'pendrive'));
+  mkdirSync(join(raiz, 'copias'));
+  const sobra = 'estoque-2026-12-20_180000-fechamento.db.parcial';
+  for (const p of ['pendrive', 'copias']) for (const n of [sobra, `${sobra}-journal`, 'video.parcial']) writeFileSync(join(raiz, p, n), 'x');
+  await app.backup.adicionarPasta(join(raiz, 'pendrive'));
+  for (const p of ['pendrive', 'copias']) expect(copias(p)).toEqual(['estoque-2026-12-23_100000-manual.db', 'video.parcial']);
+});
+
+it('um arquivo ilegível não esconde as outras cópias', async () => {
+  await app.backup.copiar('manual');
+  const ruim = join(raiz, 'copias', 'estoque-2026-12-20_180000-diario.db');
+  symlinkSync(join(raiz, 'nao-existe'), ruim);
+  expect(await app.executar('configuracoes.backup.listar', undefined)).toMatchObject({
+    ok: true,
+    valor: { copias: [{ criadaEm: '2026-12-23 10:00:00' }], ilegiveis: [ruim] },
+  });
+});
+
+describe('computador novo', () => {
+  /** O pendrive traz uma cópia com dados e, mais nova, uma vazia. */
+  const pendriveComCopias = async () => {
+    mkdirSync(join(raiz, 'pendrive'));
+    criarPeca(app.ctx, { nome: 'Saia', saldo: 5 });
+    await app.backup.adicionarPasta(join(raiz, 'pendrive'));
+    app.gerente.fechar();
+    for (const p of ['dados', 'copias']) rmSync(join(raiz, p), { recursive: true });
+    app = await abrir();
+    momento = '2026-12-23 11:00:00';
+    await app.backup.copiar('manual');
+    renameSync(join(raiz, 'copias', copias()[0] ?? ''), join(raiz, 'pendrive', copias()[0] ?? ''));
+    momento = '2026-12-23 12:00:00';
+  };
+
+  it('pasta que já tem cópias: oferece a mais nova com dados e não grava a cópia vazia', async () => {
+    await pendriveComCopias();
+    const antes = copias('pendrive');
+    expect(await app.executar('configuracoes.backup.adicionarPasta', undefined)).toMatchObject({
+      ok: true,
+      valor: { pastasExtras: [], restaurar: { criadaEm: '2026-12-23 10:00:00' } },
+    });
+    expect(copias('pendrive')).toEqual(antes);
+  });
+
+  it('quem quer começar do zero usa a pasta assim mesmo', async () => {
+    await pendriveComCopias();
+    const pasta = join(raiz, 'pendrive');
+    const r = await app.executar('configuracoes.backup.adicionarPasta', { pasta, mesmoVazia: true });
+    expect(r).toMatchObject({ ok: true, valor: { nivel: 'ok', pastasExtras: [pasta] } });
+    expect(copias('pendrive')).toHaveLength(3);
+  });
 });

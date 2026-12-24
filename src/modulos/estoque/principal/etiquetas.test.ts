@@ -4,7 +4,7 @@ import { criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } fr
 import type { ContextoOperacao } from '../../../principal/nucleo/contexto';
 import type { ModeloEtiqueta, PedidoEtiquetas } from '../contrato';
 import { apagarModelo, gerarEtiquetas, listarModelos, prepararEtiquetas, salvarModelo, sugerirEtiquetas } from './etiquetas';
-import { larguras } from './etiquetas-html';
+import { larguras, montarHtml, type DadosEtiqueta } from './etiquetas-html';
 
 let ctx: ContextoTeste;
 beforeEach(() => {
@@ -101,6 +101,84 @@ it.each(['40 x 25', '50 x 30', '33 x 22', '65 etiquetas', '33 etiquetas', '21 et
   },
 );
 
+/** Largura de cada letra da Arial em negrito, em milésimos do tamanho da letra. */
+const ARIAL: Record<string, number> = {};
+for (const [largura, letras] of Object.entries({
+  278: ' \u00a0,.·Iijl', 333: '-ft', 389: 'r', 500: 'z', 556: '$0123456789Jacekvxsy', 611: 'FLTZbdghnopqu', 667: 'EPSVXY',
+  722: 'ABCDHKNRU', 778: 'GOQw', 833: 'M', 889: 'm', 944: 'W',
+})) {
+  for (const letra of letras) ARIAL[letra] = Number(largura) / 1000;
+}
+const medir = (texto: string) =>
+  [...texto].reduce((soma, letra) => {
+    const largura = ARIAL[letra];
+    if (largura === undefined) throw new Error(`Sem a largura de "${letra}"`);
+    return soma + largura;
+  }, 0);
+
+/** Linhas de cor, tamanho e preço de cada etiqueta, com a largura de cada parte em mm. */
+function medirTextos(html: string) {
+  return html.split('<div class="etiqueta"').slice(1).map((etiqueta) =>
+    [...etiqueta.matchAll(/<div class="meio" style="font-size:([\d.]+)mm[^>]*>(.*?)<\/div>/g)].map((m) => {
+      const parte = (padrao: RegExp) => padrao.exec(m[2] ?? '')?.[1] ?? '';
+      const [cor, tamanho] = [parte(/class="cor">([^<]*)/), parte(/class="tamanho">([^<]*)/)];
+      const [antes, preco] = [parte(/<s>([^<]*)/), parte(/<b>([^<]*)/)];
+      const letra = Number(m[1]);
+      const larguraPreco = preco === '' ? 0 : letra * (medir(preco) + (antes ? medir(antes) * 0.75 + medir(' ') : 0));
+      const vao = cor + tamanho && preco ? 2 : 0;
+      return { cor, tamanho, antes, preco, letra, larguraCor: letra * medir(cor), fixo: letra * medir(tamanho) + larguraPreco + vao };
+    }),
+  );
+}
+const MODELOS = ['40 x 25', '50 x 30', '33 x 22', '65 etiquetas', '33 etiquetas', '21 etiquetas'];
+const etiqueta = (partes: Partial<DadosEtiqueta>): DadosEtiqueta => ({
+  codigo: '2000000000015', produto: 'Camisa polo', cor: 'Azul', tamanho: 'M', precoCentavos: 12990, precoAntesCentavos: null, ...partes,
+});
+
+it.each(MODELOS)('modelo %s: toda cor e tamanho do programa cabe inteiro, com e sem promoção', (nome) => {
+  const nomes = (tabela: string) => ['', ...ctx.banco.todos<{ nome: string }>(`SELECT nome FROM ${tabela} WHERE id > 1`).map((x) => x.nome)];
+  const etiquetas = nomes('cores').flatMap((cor) =>
+    nomes('tamanhos').flatMap((tamanho) => [
+      etiqueta({ cor, tamanho }),
+      etiqueta({ cor, tamanho, precoCentavos: 9990, precoAntesCentavos: 12990 }),
+      etiqueta({ cor, tamanho, precoCentavos: 119990, precoAntesCentavos: 129990 }),
+    ]),
+  );
+  expect(etiquetas).toHaveLength(14 * 16 * 3);
+  const m = modelo(nome);
+  for (const loja of [null, 'Minha loja']) {
+    const medidas = medirTextos(montarHtml(etiquetas, m, { mostrarPreco: true, loja, posicaoInicial: 1 }).html);
+    expect(medidas).toHaveLength(etiquetas.length);
+    medidas.forEach((linhas, i) => {
+      const e = etiquetas[i];
+      const junto = (parte: 'cor' | 'tamanho' | 'antes' | 'preco') => linhas.map((l) => l[parte]).join('');
+      expect(junto('cor')).toBe(e?.cor);
+      expect(junto('tamanho').replace(' · ', '')).toBe(e?.tamanho);
+      expect(junto('preco')).not.toBe('');
+      expect(junto('antes') !== '').toBe(e?.precoAntesCentavos !== null);
+      for (const l of linhas) expect(l.larguraCor + l.fixo).toBeLessThanOrEqual(m.larguraMm - 3);
+    });
+  }
+});
+
+it('nome comprido: só a cor pode ser cortada, nunca o tamanho nem o preço', () => {
+  const baixa = { ...modelo('33 x 22'), alturaMm: 15 };
+  for (const m of [...MODELOS.map(modelo), baixa]) {
+    for (const tamanho of ['GG', 'Do 46 ao 54 com elastano e cintura alta']) {
+      for (const antes of [null, 12990]) {
+        const e = etiqueta({ cor: 'Azul-marinho estonado com detalhe branco', tamanho, precoCentavos: 9990, precoAntesCentavos: antes });
+        const { html } = montarHtml([e], m, { mostrarPreco: true, loja: null, posicaoInicial: 1 });
+        const linhas = medirTextos(html)[0] ?? [];
+        expect(linhas.map((l) => l.tamanho).join('')).toBe(` · ${tamanho}`);
+        expect(linhas.some((l) => l.preco)).toBe(true);
+        for (const l of linhas) expect(l.fixo).toBeLessThanOrEqual(m.larguraMm - 3);
+        expect(html).toMatch(/\.cor \{[^}]*text-overflow: ellipsis/);
+        expect(html).toMatch(/\.tamanho, \.preco \{ flex: none/);
+      }
+    }
+  }
+});
+
 it('conta folhas a partir da posição escolhida e escapa o texto', () => {
   const v = criarPeca(ctx, { nome: 'Blusa <b>&' });
   const folha = modelo('33 etiquetas');
@@ -121,7 +199,7 @@ it('mostra preço de/por na promoção, e esconde preço e loja se pedido', () =
   const { html } = prepararEtiquetas(ctx, pedido({ itens, mostrarLoja: true }));
   expect(html).toMatch(/<s>R\$\s50,00<\/s> <b>R\$\s39,90/);
   expect(html).toContain('Minha loja');
-  expect(html).toContain('Azul · M');
+  expect(html).toContain('<span class="cor">Azul</span><span class="tamanho"> · M</span>');
   const sem = prepararEtiquetas(ctx, pedido({ itens, mostrarPreco: false })).html;
   expect(sem).not.toMatch(/39,90|Minha loja/);
 });
@@ -176,4 +254,22 @@ it('sugere a quantidade em estoque do produto; abre o PDF ou salva onde a pessoa
   expect([...(await readFile(r?.caminho ?? ''))]).toEqual([1, 2]);
   await rm(r?.caminho ?? '');
   expect(await gerarEtiquetas(op, pedido({ itens, destino: 'salvar' }))).toBeNull();
+});
+
+it('sugere a loja toda na quantidade em estoque, com filtro de categoria e marca', () => {
+  const calca = criarPeca(ctx, { nome: 'Calça', saldo: 3 });
+  const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 2 });
+  criarPeca(ctx, { nome: 'Sem estoque' });
+  const parada = criarPeca(ctx, { nome: 'Desativada', saldo: 1 });
+  ctx.banco.executar('UPDATE produtos SET ativo = 0 WHERE id = (SELECT produto_id FROM variacoes WHERE id = ?)', [parada]);
+  const categoriaId = ctx.banco.executar("INSERT INTO categorias (nome, criado_em) VALUES ('Calças', '2026-01-02 10:00:00')").id;
+  const marcaId = ctx.banco.executar("INSERT INTO marcas (nome, criado_em) VALUES ('Boa', '2026-01-02 10:00:00')").id;
+  ctx.banco.executar("UPDATE produtos SET categoria_id = ? WHERE nome = 'Calça'", [categoriaId]);
+  ctx.banco.executar("UPDATE produtos SET marca_id = ? WHERE nome = 'Blusa'", [marcaId]);
+  const pedir = (todas: { categoriaId?: number | null; marcaId?: number | null }) =>
+    sugerirEtiquetas(ctx, { todas }).map((i) => [i.peca.variacaoId, i.quantidade]);
+  expect(pedir({})).toEqual([[blusa, 2], [calca, 3]]);
+  expect(pedir({ categoriaId, marcaId: null })).toEqual([[calca, 3]]);
+  expect(pedir({ marcaId })).toEqual([[blusa, 2]]);
+  expect(pedir({ categoriaId, marcaId })).toEqual([]);
 });
