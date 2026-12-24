@@ -13,6 +13,7 @@ import {
   useConfirmar,
   type Coluna,
 } from '../../../tela/componentes';
+import { useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, mensagemDoErro, useConsulta } from '../../../tela/ponte';
 import type { PecaContada } from '../contrato';
 import { CampoContagem } from './CampoContagem';
@@ -44,6 +45,7 @@ export function TelaContagem() {
   const avisos = useAvisos();
   const confirmar = useConfirmar();
   const acao = useAcao();
+  const leitor = useLeitorNaTela<HTMLDivElement>();
   const balanco = useConsulta('rotinas.balanco.obter', { id });
   const [ultima, setUltima] = useState<{ peca: PecaContada } | { erro: string } | null>(null);
   const [digitando, setDigitando] = useState<Alvo | null>(null);
@@ -116,7 +118,9 @@ export function TelaContagem() {
     >
       {balanco.erro && <AvisoFixo nivel="erro">{balanco.erro}</AvisoFixo>}
       <div className="cartao">
-        <CampoLeitor rotulo="Passe o leitor em cada peça" ajuda="Cada leitura soma uma peça. Tudo fica guardado na hora." aoLer={ler} autoFocus />
+        <div ref={leitor}>
+          <CampoLeitor rotulo="Passe o leitor em cada peça" ajuda="Cada leitura soma uma peça. Tudo fica guardado na hora." aoLer={ler} autoFocus />
+        </div>
         <div aria-live="assertive">
           {ultima && 'erro' in ultima && <div className="rotinas-leitura rotinas-leitura-erro">{ultima.erro}</div>}
           {ultima && 'peca' in ultima && (

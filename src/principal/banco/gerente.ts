@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { apagarSync, renomearSync } from '../nucleo/disco';
 import { ErroNegocio, traduzirErro } from '../nucleo/erros';
@@ -25,7 +25,7 @@ export interface GerenteBanco {
 const AUSENTES =
   'Os dados da loja não estão mais neste computador: o arquivo sumiu ou ficou vazio. Restaure a cópia mais recente da lista abaixo.';
 
-const PRESO = 'O Windows está segurando o arquivo de dados. Feche o programa e abra de novo.';
+const PRESO = 'O Windows está segurando o arquivo de dados. Feche o programa e abra de novo daqui a um minuto.';
 
 const sufixos = ['', '-wal', '-shm'];
 
@@ -41,6 +41,8 @@ export function criarGerenteBanco(opcoes: {
 }): GerenteBanco {
   const { caminho, migracoes, agora } = opcoes;
   const anterior = `${caminho}.anterior`;
+  /** Existe enquanto uma troca que falhou não foi desfeita por inteiro: vale o ".anterior", não o que está no lugar dele. */
+  const desfazer = `${caminho}.desfazer`;
   let banco: Banco | null = null;
   let problema: string | null = 'Os dados ainda não foram abertos.';
   let ausentes = false;
@@ -68,8 +70,20 @@ export function criarGerenteBanco(opcoes: {
 
   const abrir = async (aceitarVazio: boolean) => {
     mkdirSync(dirname(caminho), { recursive: true });
-    // Faltou luz no meio de uma restauração: volta o que estava em uso.
-    if (!existsSync(caminho) && existsSync(anterior)) renomearSync(anterior, caminho);
+    try {
+      // Faltou luz no meio de uma restauração, ou ela falhou: volta o que estava em uso.
+      const trocaFalhou = existsSync(desfazer);
+      if (existsSync(anterior) && (trocaFalhou || !existsSync(caminho))) {
+        if (trocaFalhou) for (const s of [...sufixos].reverse()) apagarSync(caminho + s);
+        renomearSync(anterior, caminho);
+      }
+      apagarSync(desfazer);
+    } catch (erro) {
+      // Seguir daqui abriria a loja errada, ou uma vazia.
+      opcoes.registrarErro('voltar ao banco anterior', erro);
+      problema = PRESO;
+      return;
+    }
     let novo: Banco | null = null;
     try {
       const jaUsado = !aceitarVazio && (await opcoes.jaFoiUsado());
@@ -124,6 +138,7 @@ export function criarGerenteBanco(opcoes: {
       let trocado = false;
       let novo: Banco | null = null;
       try {
+        apagarSync(desfazer);
         if (haviaBanco) {
           apagarSync(anterior);
           renomearSync(caminho, anterior);
@@ -140,8 +155,12 @@ export function criarGerenteBanco(opcoes: {
         novo?.fechar();
         try {
           // O banco sai por último: um -wal alheio ao lado de outro banco o estragaria.
+          if (guardado) writeFileSync(desfazer, '');
           if (guardado || trocado) for (const s of [...sufixos].reverse()) apagarSync(caminho + s);
-          if (guardado) renomearSync(anterior, caminho);
+          if (guardado) {
+            renomearSync(anterior, caminho);
+            apagarSync(desfazer);
+          }
         } catch (outro) {
           // Os dados estão inteiros em ".anterior", e abrir() os põe no lugar.
           opcoes.registrarErro('voltar ao banco anterior', outro);
@@ -181,6 +200,8 @@ export function conferirDono(banco: Banco): void {
 /** Guarda os arquivos de um banco que não abre, do jeito que estão, antes de uma restauração. */
 export function guardarDanificado(caminho: string, pasta: string, carimbo: string): void {
   mkdirSync(pasta, { recursive: true });
+  // Uma troca ficou pela metade: os dados de verdade estão aqui.
+  if (!existsSync(caminho) && existsSync(`${caminho}.anterior`)) copyFileSync(`${caminho}.anterior`, join(pasta, `danificado-${carimbo}.db`));
   for (const s of sufixos) {
     // O -shm fica de fora: o SQLite refaz, e com o banco aberto o Windows pode não deixar ler.
     if (s !== '-shm' && existsSync(caminho + s)) copyFileSync(caminho + s, join(pasta, `danificado-${carimbo}.db${s}`));

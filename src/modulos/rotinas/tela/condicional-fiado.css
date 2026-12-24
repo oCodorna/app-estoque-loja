@@ -1,0 +1,418 @@
+/* Condicional e Fiado: as cinco telas e os diálogos delas. */
+.rotinas-voltar .icone {
+  transform: rotate(180deg);
+}
+.rotinas-pessoa {
+  display: inline-grid;
+  line-height: 1.3;
+}
+.rotinas-pessoa small,
+.rotinas-prazo small {
+  color: var(--texto-fraco);
+  white-space: nowrap;
+}
+.rotinas-pessoa b {
+  font-weight: 650;
+}
+.direita .rotinas-pessoa {
+  justify-items: end;
+}
+.rotinas-prazo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.6rem;
+}
+
+/* Quem levou e até quando: uma linha só, embaixo do título */
+.rotinas-quem {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem 0;
+}
+.rotinas-quem > div {
+  padding-inline: 1.4rem;
+  border-left: 1px solid var(--linha-forte);
+}
+.rotinas-quem > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.rotinas-quem dt {
+  font-size: var(--letra-rotulo);
+  color: var(--texto-fraco);
+}
+.rotinas-quem dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.6rem;
+  min-height: 1.6rem;
+  font-weight: 650;
+}
+.rotinas-quem small {
+  font-weight: 400;
+  color: var(--texto-fraco);
+}
+/* O botão tem 40 px para clicar, mas não aumenta a linha. */
+.rotinas-quem .botao {
+  margin: -0.5rem -0.6rem -0.5rem -0.2rem;
+}
+
+/* Lista do acerto e da saída */
+.rotinas-leitor input {
+  min-height: 3.25rem;
+  font-size: 1.15rem;
+}
+.rotinas-botoes-do-resto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.rotinas-acerto-pecas input.numero,
+.rotinas-saida-pecas input.numero {
+  width: 4.5rem;
+  min-height: 2.75rem;
+  text-align: center;
+  font: 650 1.15rem var(--letra);
+}
+.rotinas-acerto-pecas .campo-erro,
+.rotinas-saida-pecas .campo-erro {
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+.rotinas-marcou-voltou input.numero {
+  background: var(--sucesso-claro);
+  border-color: var(--sucesso);
+  color: var(--sucesso);
+}
+.rotinas-marcou-comprou input.numero {
+  background: var(--marca-clara);
+  border-color: var(--marca);
+  color: var(--marca-escura);
+}
+.rotinas-acerto-pecas .campo-com-erro input.numero {
+  background: var(--erro-claro);
+  border-color: var(--erro);
+  color: var(--erro);
+}
+.rotinas-continua {
+  display: inline-block;
+  min-width: 2rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 5px;
+  text-align: center;
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.rotinas-resolvida {
+  display: inline-block;
+  color: var(--sucesso);
+}
+.rotinas-saida-pecas td:last-child,
+.rotinas-saida-pecas th:last-child {
+  width: 1px;
+  padding-left: 0;
+}
+.rotinas-saida-pecas th:last-child {
+  font-size: 0;
+}
+.rotinas-tirar {
+  width: 2.5rem;
+  padding: 0;
+  color: var(--texto-fraco);
+}
+.rotinas-tirar:hover {
+  color: var(--erro);
+}
+
+/* Papel do acerto */
+.rotinas-contas-do-acerto {
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.rotinas-contas-do-acerto > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.rotinas-contas-do-acerto dt {
+  color: var(--texto-fraco);
+}
+.rotinas-contas-do-acerto dd {
+  margin: 0;
+  display: flex;
+  gap: 0.8rem;
+}
+.rotinas-restante {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--raio);
+  background: var(--papel-baixo);
+}
+.rotinas-restante p {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.rotinas-restante strong {
+  font: 700 2.25rem/1 var(--letra-titulo);
+  letter-spacing: -0.025em;
+}
+.rotinas-restante-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+p.rotinas-restante-nada {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 650;
+  background: var(--sucesso-claro);
+  color: var(--sucesso);
+}
+.rotinas-novo-prazo {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rotinas-novo-prazo .campo {
+  flex: 1;
+  position: relative;
+}
+/* O número e a frase de cima já dizem de quais peças é o prazo; o nome inteiro fica para o leitor de tela. */
+.rotinas-novo-prazo .campo label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.rotinas-novo-prazo input {
+  color: var(--texto);
+}
+/* Nome de um lado, campo do outro, como numa nota */
+.rotinas-campo-em-linha .campo {
+  grid-template-columns: 1fr 9.5rem;
+  align-items: center;
+  gap: 0.2rem 0.8rem;
+}
+.rotinas-campo-em-linha :is(.campo-ajuda, .campo-erro) {
+  grid-column: 1 / -1;
+  text-align: right;
+}
+.rotinas-campo-em-linha input {
+  text-align: right;
+}
+.rotinas-dois-campos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+.rotinas-escolhido {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.rotinas-escolhido > div {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  line-height: 1.35;
+}
+.rotinas-escolhido strong {
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+.rotinas-escolhido .botao {
+  flex-shrink: 0;
+}
+.rotinas-escolher {
+  display: grid;
+  justify-items: start;
+  gap: 0.2rem;
+}
+.rotinas-escolher > .campo-busca {
+  width: 100%;
+}
+.rotinas-escolher > .botao {
+  margin-left: -0.6rem;
+}
+.rotinas-corte {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 2px dashed var(--linha-forte);
+}
+
+/* Formas de pagamento */
+.rotinas-formas {
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+}
+.rotinas-forma {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem 0.8rem;
+  align-items: start;
+}
+.rotinas-forma + .rotinas-forma {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--linha);
+}
+.rotinas-forma > .botao {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-left: -0.6rem;
+}
+.rotinas-formas > .rotinas-linha > .botao {
+  margin-left: -0.6rem;
+}
+.rotinas-forma-botoes {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.rotinas-forma-botoes .botao {
+  font-size: 0.9375rem;
+  padding-inline: 0.75rem;
+}
+.rotinas-forma-botoes .botao[aria-pressed='true'] {
+  background: var(--marca-clara);
+  border-color: var(--marca);
+  box-shadow: inset 0 0 0 1px var(--marca);
+}
+
+/* Ficha do fiado. O papel tem a altura do que diz, como um vale. */
+.com-papel:has(.rotinas-ficha-parcelas) > .papel {
+  align-self: start;
+  max-height: 100%;
+}
+.rotinas-ficha-parcelas tbody tr:has(input:checked) {
+  background: var(--marca-clara);
+}
+.rotinas-ficha-parcelas :is(th, td):first-child {
+  width: 1px;
+}
+.rotinas-ficha-parcelas td input[type='checkbox'] {
+  display: block;
+}
+.rotinas-ficha-deve {
+  display: grid;
+}
+.rotinas-ficha-deve strong {
+  font: 700 2.5rem/1.1 var(--letra-titulo);
+  letter-spacing: -0.025em;
+}
+.rotinas-ficha-atrasado {
+  color: var(--erro);
+}
+.rotinas-ficha-outras {
+  display: flex;
+  justify-content: space-between;
+  margin-inline: -0.6rem;
+}
+
+/* Diálogos */
+.rotinas-pergunta-forte {
+  font: 700 1.35rem/1.3 var(--letra-titulo);
+}
+.rotinas-pergunta-continua {
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--raio);
+  background: var(--atencao-clara);
+  color: var(--atencao);
+  font-weight: 500;
+}
+.dialogo-texto > p + .aviso-fixo {
+  margin-top: 0.9rem;
+}
+.rotinas-sem-volta .botao-principal {
+  background: var(--erro);
+  border-color: var(--erro);
+  color: var(--sobre-erro);
+}
+.rotinas-sem-volta .botao-principal:hover {
+  background: var(--erro-escuro);
+  border-color: var(--erro-escuro);
+}
+.rotinas-divida {
+  display: grid;
+  gap: 1rem;
+}
+.rotinas-valor-grande input {
+  min-height: 3.5rem;
+  font: 700 1.6rem var(--letra-titulo);
+}
+.rotinas-exemplo {
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--raio);
+  background: var(--papel-baixo);
+  color: var(--texto-fraco);
+}
+.rotinas-exemplo b {
+  color: var(--texto);
+}
+.rotinas-datas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 13rem;
+  overflow-y: auto;
+  border-block: 1px solid var(--linha);
+}
+.rotinas-datas li {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+}
+.rotinas-datas li + li {
+  border-top: 1px solid var(--linha);
+}
+.rotinas-datas small,
+.rotinas-datas .icone {
+  color: var(--texto-fraco);
+}
+.rotinas-receber {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 2rem;
+}
+.rotinas-receber-conta {
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+  padding-right: 2rem;
+  border-right: 2px dashed var(--linha-forte);
+}
+.rotinas-receber-divida {
+  display: flex;
+  justify-content: space-between;
+}
+.rotinas-troco strong {
+  font: 700 2.25rem/1.1 var(--letra-titulo);
+  margin-left: 0.4rem;
+}
+
+@media (max-width: 1180px) {
+  .rotinas-quem > div {
+    padding-inline: 1rem;
+  }
+  .papel .rotinas-campo-em-linha .campo {
+    grid-template-columns: 1fr 8.5rem;
+  }
+}

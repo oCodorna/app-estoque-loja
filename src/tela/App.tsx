@@ -8,6 +8,7 @@ import { telas } from '../modulos/telas';
 import { AvisoRelogio } from './AvisoRelogio';
 import { AvisoFixo, Botao, Dialogo, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao, Simbolo } from './componentes';
 import { Menu } from './componentes/Menu';
+import { Procurar } from './componentes/Procurar';
 import { useConsulta, useEvento } from './ponte';
 
 export function App() {
@@ -26,6 +27,7 @@ function Moldura() {
   const inicial = useConsulta('configuracoes.backup.situacao');
   const [recente, setRecente] = useState<SituacaoBackup | null>(null);
   const [fechando, setFechando] = useState(false);
+  const [procurando, setProcurando] = useState(false);
   const relogioInicial = useConsulta('configuracoes.relogio.situacao');
   const [relogioRecente, setRelogioRecente] = useState<SituacaoRelogio | null>(null);
   const relogio = relogioRecente ?? relogioInicial.dados;
@@ -40,26 +42,30 @@ function Moldura() {
   useEvento('relogio:situacao', setRelogioRecente);
   useEvento('programa:fechando', setFechando);
 
-  if (!inicial.dados) return <Abrindo erro={inicial.erro} />;
+  if (!inicial.dados) return <Abrindo erro={inicial.erro} aoTentarDeNovo={inicial.recarregar} />;
 
   const problema = inicial.dados.problemaNosDados;
   if (problema) {
     return (
       <main className="conteudo conteudo-sozinho">
-        <AvisoFixo nivel="erro">Não foi possível abrir os dados da loja. {problema}</AvisoFixo>
+        <div className="abertura-com-problema">
+          <Simbolo tamanho={56} />
+          <AvisoFixo nivel="erro">Não foi possível abrir os dados da loja. {problema}</AvisoFixo>
+        </div>
         <TelaBackup />
       </main>
     );
   }
   // Por cima, sem tirar as telas: se a pessoa voltar ao programa, o que estava digitado continua lá.
   const porCima = fechando ? (
-    <Dialogo titulo="Fechando o programa" obrigatorio>
+    <Dialogo titulo="Fechando o programa" icone={{ nome: 'copiaOk', nivel: 'info' }} obrigatorio>
       <p role="alert">Guardando a cópia de segurança antes de fechar…</p>
+      <span className="esperando" aria-hidden="true" />
     </Dialogo>
   ) : (
     relogio?.problema && <AvisoRelogio problema={relogio.problema} aoResolver={setRelogioRecente} />
   );
-  if (!aberto) return porCima || <Abrindo erro={relogioInicial.erro} />;
+  if (!aberto) return porCima || <Abrindo erro={relogioInicial.erro} aoTentarDeNovo={relogioInicial.recarregar} />;
   const situacaoBackup = recente ?? inicial.dados.backup;
   const rotas = telas.flatMap((t) => t.rotas);
   return (
@@ -75,7 +81,8 @@ function Moldura() {
       >
         Pular o menu
       </a>
-      <Menu telas={telas} loja={config?.['loja.nome'] ?? CONFIG_PADRAO['loja.nome']} backup={situacaoBackup} />
+      <Menu telas={telas} loja={config?.['loja.nome'] ?? CONFIG_PADRAO['loja.nome']} backup={situacaoBackup} aoProcurar={setProcurando} />
+      <Procurar telas={telas} aberta={procurando} aoMudar={setProcurando} />
       <main id="conteudo" className="conteudo" tabIndex={-1}>
         <FaixaBackup situacao={situacaoBackup} />
         <BarreiraDeErro key={pathname}>
@@ -98,11 +105,23 @@ function Moldura() {
   );
 }
 
-function Abrindo({ erro }: { erro: string | null }) {
+function Abrindo({ erro, aoTentarDeNovo }: { erro: string | null; aoTentarDeNovo: () => void }) {
   return (
     <div className="tela-cheia">
       <Simbolo tamanho={72} />
-      {erro ?? 'Abrindo…'}
+      {erro ? (
+        <>
+          <span role="alert">{erro}</span>
+          <Botao tipo="principal" onClick={aoTentarDeNovo}>
+            Tentar de novo
+          </Botao>
+        </>
+      ) : (
+        <>
+          Abrindo…
+          <span className="esperando" aria-hidden="true" />
+        </>
+      )}
     </div>
   );
 }

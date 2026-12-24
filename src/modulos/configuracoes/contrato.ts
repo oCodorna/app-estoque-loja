@@ -14,10 +14,11 @@ export interface ContratoConfiguracoes {
   'configuracoes.backup.copiarAgora': Operacao<undefined, SituacaoBackup>;
   /**
    * Sem entrada, abre a janela de escolher pasta; null = cancelou. Se a resposta traz `restaurar`, nada foi adicionado: a
-   * loja está vazia e a pasta já tem cópias com dados. Para seguir assim mesmo, repita com a pasta e mesmoVazia.
+   * pasta já tem cópias com dados, e a loja está vazia ou as cópias são de outro computador. Para usar a pasta assim mesmo,
+   * repita com ela e assimMesmo.
    */
   'configuracoes.backup.adicionarPasta': Operacao<
-    { pasta: string; mesmoVazia: boolean } | undefined,
+    { pasta: string; assimMesmo: boolean } | undefined,
     (SituacaoBackup & { restaurar?: CopiaDisponivel }) | null
   >;
   'configuracoes.backup.removerPasta': Operacao<{ pasta: string }, SituacaoBackup>;
