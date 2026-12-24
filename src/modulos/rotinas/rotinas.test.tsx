@@ -224,7 +224,7 @@ describe('sair da tela no meio e voltar', () => {
     const volta = abrir('/rotinas/condicional/nova');
     expect(await screen.findByLabelText('Quantidade: Blusa Azul M')).toHaveProperty('value', '1');
     expect(screen.getByLabelText('Observação')).toHaveProperty('value', 'Festa');
-    expect(await screen.findByText(/1 peça, R\$\s60,00/)).toBeTruthy();
+    expect((await screen.findByRole('complementary', { name: 'Condicional' })).textContent).toMatch(/1 peçaR\$\s60,00/);
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     volta.unmount();
     abrir('/rotinas/condicional/nova');
@@ -285,6 +285,34 @@ describe('leitor com o cursor fora do campo', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     await userEvent.keyboard(`${codigo(p)}{Enter}`);
     await waitFor(() => { expect([valor('Voltaram: Vestido Azul M'), valor('Comprou: Vestido Azul M')]).toEqual(['1', '1']); });
+  });
+
+  it('acerto: leitura com a pergunta final aberta não a responde, nem marca a peça', async () => {
+    const { m } = comDuas();
+    await userEvent.click(await screen.findByRole('button', { name: 'Comprou o resto' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+    const pergunta = within(await screen.findByRole('dialog'));
+    pergunta.getByRole('button', { name: 'Voltar' }).focus();
+    await userEvent.keyboard(`${codigo(m)}{Enter}`);
+    expect(pergunta.getByText(/não foi marcada/)).toBeTruthy();
+    pergunta.getByRole('button', { name: 'Gravar acerto' }).focus();
+    await userEvent.keyboard(`${codigo(m)}{Enter}`);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(pedidos).not.toContain('rotinas.condicional.acertar');
+    expect(valor('Comprou: Blusa Azul M')).toBe('1');
+    // Enter da pessoa continua valendo.
+    pergunta.getByRole('button', { name: 'Voltar' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('nova condicional: Enter a mais do leitor na busca, ou na quantidade, não grava a saída', async () => {
+    const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 3 });
+    abrir('/rotinas/condicional/nova');
+    await userEvent.type(await screen.findByLabelText('Peças que o cliente vai levar'), `${codigo(blusa)}{Enter}{Enter}`);
+    await userEvent.type(await screen.findByLabelText('Quantidade: Blusa Azul M'), '{Enter}');
+    expect(pedidos).not.toContain('rotinas.condicional.criar');
+    esquecer('rotinas.condicional.nova');
   });
 
   it('acerto: "Limpar" desfaz o botão errado', async () => {

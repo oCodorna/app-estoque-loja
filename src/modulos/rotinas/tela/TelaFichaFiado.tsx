@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatarDia, formatarMomento, somarMeses } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -10,10 +10,17 @@ import {
   CampoData,
   CampoDinheiro,
   CampoTexto,
+  ComPapel,
+  Dados,
   Dialogo,
+  EstadoErro,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
+  Papel,
+  Recolhido,
+  Situacao,
   Tabela,
   useAvisos,
   useConfirmar,
@@ -22,7 +29,8 @@ import {
 import { chamar, useConsulta } from '../../../tela/ponte';
 import { distribuirRecebimento } from '../calculos';
 import type { FichaFiado, ParcelaFiado, RecebimentoFiado } from '../contrato';
-import { AvisoCaixaFechado, Cartao, hojeNaTela, novoPedido, plural, Prazo, useAcao } from './comuns';
+import { AvisoCaixaFechado, hojeNaTela, novoPedido, plural, useAcao } from './comuns';
+import { VoltarALista } from './condicional-fiado';
 import { linhaInicial, paraEnviar } from './pagamentos';
 import { Pagamentos } from './Pagamentos';
 
@@ -45,12 +53,12 @@ export function TelaFichaFiado() {
   const [marcadas, setMarcadas] = useState<number[] | null>(null);
   const [mostrarQuitadas, setMostrarQuitadas] = useState(false);
   const [janela, setJanela] = useState<Janela | null>(null);
-  const voltar = <Botao onClick={() => void navegar('/rotinas/fiado')}>Voltar à lista</Botao>;
+  const voltar = <VoltarALista aoVoltar={() => void navegar('/rotinas/fiado')} />;
   const f = ficha.dados;
   if (!f) {
     return (
       <Pagina titulo="Fiado do cliente" acoes={voltar}>
-        {ficha.erro && <AvisoFixo nivel="erro">{ficha.erro}</AvisoFixo>}
+        {ficha.erro && <EstadoErro aoTentarDeNovo={ficha.recarregar}>{ficha.erro}</EstadoErro>}
       </Pagina>
     );
   }
@@ -94,28 +102,46 @@ export function TelaFichaFiado() {
       titulo: 'Vencimento',
       ordenarPor: (p) => p.vencimento,
       conteudo: (p) => (
-        <>
-          <Prazo diasAtraso={p.diasAtraso}>{formatarDia(p.vencimento)}</Prazo>
-          {p.vencimentoOriginal && <div className="secundario">Antes era {formatarDia(p.vencimentoOriginal)}</div>}
-        </>
+        <span className="rotinas-prazo">
+          {formatarDia(p.vencimento)}
+          {p.diasAtraso > 0 && <Situacao nivel="erro">Atrasada {plural(p.diasAtraso, 'dia', 'dias')}</Situacao>}
+          {p.vencimentoOriginal && <small>Antes era {formatarDia(p.vencimentoOriginal)}</small>}
+        </span>
       ),
     },
-    { titulo: 'Compra', conteudo: (p) => (p.vendaId === null ? nomeDaCompra(p) : <Link to={`/vendas/feitas/${p.vendaId}`}>{nomeDaCompra(p)}</Link>) },
-    { titulo: 'Parcela', conteudo: (p) => `${p.numero} de ${p.totalParcelas}` },
-    { titulo: 'Valor', alinhar: 'direita', conteudo: (p) => formatarDinheiro(p.valorCentavos) },
-    { titulo: 'Já pagou', alinhar: 'direita', conteudo: (p) => (p.recebidoCentavos > 0 ? formatarDinheiro(p.recebidoCentavos) : '—') },
+    {
+      titulo: 'Compra',
+      conteudo: (p) => (
+        <span className="rotinas-pessoa">
+          {p.vendaId === null ? nomeDaCompra(p) : <Link to={`/vendas/feitas/${p.vendaId}`}>{nomeDaCompra(p)}</Link>}
+          <small>{p.totalParcelas === 1 ? 'parcela única' : `parcela ${p.numero} de ${p.totalParcelas}`}</small>
+        </span>
+      ),
+    },
     {
       titulo: 'Falta pagar',
       alinhar: 'direita',
       ordenarPor: (p) => p.abertoCentavos,
+      // O valor da parcela só é escrito quando é outro: quase sempre falta ela inteira.
       conteudo: (p) =>
         p.abertoCentavos > 0 ? (
-          <>
-            <strong>{formatarDinheiro(p.abertoCentavos)}</strong>
-            {p.encargosCentavos > 0 && <div className="secundario">+ {formatarDinheiro(p.encargosCentavos)} de multa e juros</div>}
-          </>
+          <span className="rotinas-pessoa">
+            <b>{formatarDinheiro(p.abertoCentavos)}</b>
+            {p.abertoCentavos !== p.valorCentavos && (
+              <small>
+                de {formatarDinheiro(p.valorCentavos)}
+                {p.recebidoCentavos > 0 && `, já pagou ${formatarDinheiro(p.recebidoCentavos)}`}
+              </small>
+            )}
+            {p.encargosCentavos > 0 && <small>+ {formatarDinheiro(p.encargosCentavos)} de multa e juros</small>}
+          </span>
         ) : (
-          <span className="rotinas-ok">Quitada</span>
+          <span className="rotinas-pessoa">
+            <span>
+              <Situacao nivel="certo">Quitada</Situacao>
+            </span>
+            <small>{formatarDinheiro(p.valorCentavos)}</small>
+          </span>
         ),
     },
   ];
@@ -124,34 +150,11 @@ export function TelaFichaFiado() {
     return { crediarioId, parcelas, nome: parcelas[0] ? nomeDaCompra(parcelas[0]) : '' };
   });
 
-  return (
-    <Pagina
-      titulo={f.nome}
-      descricao={f.telefone ?? 'Sem telefone cadastrado'}
-      acoes={
-        <>
-          {voltar}
-          <Botao onClick={() => void navegar(`/vendas/clientes/${clienteId}`)}>Cadastro e compras</Botao>
-        </>
-      }
-    >
-      {ficha.erro && <AvisoFixo nivel="erro">{ficha.erro}</AvisoFixo>}
-      <div className="rotinas-cartoes">
-        <Cartao
-          rotulo="Deve no total"
-          valor={formatarDinheiro(f.abertoCentavos)}
-          detalhe={f.limiteCentavos === null ? 'Sem limite de fiado' : `Limite de ${formatarDinheiro(f.limiteCentavos)}`}
-        />
-        <Cartao rotulo="Atrasado" alerta={f.atrasadoCentavos > 0} valor={formatarDinheiro(f.atrasadoCentavos)} />
-        {f.creditoCentavos > 0 && <Cartao rotulo="Crédito na loja" valor={formatarDinheiro(f.creditoCentavos)} />}
-      </div>
-      <Tabela
-        rotulo="Parcelas"
-        linhas={mostrarQuitadas ? f.parcelas : abertas}
-        carregando={ficha.carregando}
-        colunas={colunas}
-        chave={(p) => p.parcelaId}
-        extra={
+  const papel = (
+    <Papel
+      rotulo="Dívida do cliente"
+      pe={
+        abertas.length > 0 && (
           <>
             <Botao
               tipo="principal"
@@ -160,121 +163,181 @@ export function TelaFichaFiado() {
                 setJanela({ tipo: 'receber' });
               }}
             >
-              Receber {escolhidas.length > 0 && `${plural(escolhidas.length, 'parcela', 'parcelas')}: ${formatarDinheiro(somar(escolhidas))}`}
+              {escolhidas.length > 0 ? `Receber ${plural(escolhidas.length, 'parcela', 'parcelas')}: ${formatarDinheiro(somar(escolhidas))}` : 'Receber'}
             </Botao>
-            <Botao
-              disabled={escolhidas.length === 0}
-              onClick={() => {
-                setJanela({ tipo: 'renegociar' });
-              }}
-            >
-              Mudar vencimento
-            </Botao>
-            <Botao
-              disabled={escolhidas.length === 0}
-              onClick={() => {
-                setJanela({ tipo: 'perdoar' });
-              }}
-            >
-              Perdoar dívida
-            </Botao>
-            <CampoCaixa
-              rotulo="Escolher todas"
-              marcado={abertas.length > 0 && escolhidas.length === abertas.length}
-              aoMudar={(sim) => {
-                setMarcadas(sim ? abertas.map((p) => p.parcelaId) : []);
-              }}
-            />
-            <CampoCaixa rotulo="Mostrar quitadas" marcado={mostrarQuitadas} aoMudar={setMostrarQuitadas} />
-          </>
-        }
-        vazio={<EstadoVazio titulo="Este cliente não deve nada." />}
-      />
-      {compras.length > 0 && (
-        <section className="rotinas-secao">
-          <h2>Carnê para o cliente</h2>
-          <div className="rotinas-linha">
-            {compras.map((c) => (
+            <div className="rotinas-ficha-outras">
               <Botao
-                key={c.crediarioId}
-                disabled={acao.ocupado}
-                onClick={() => void pdf(() => chamar('rotinas.fiado.carne', { crediarioId: c.crediarioId }), 'Carnê')}
+                tipo="discreto"
+                disabled={escolhidas.length === 0}
+                onClick={() => {
+                  setJanela({ tipo: 'renegociar' });
+                }}
               >
-                Carnê: {c.nome} ({plural(c.parcelas.length, 'parcela', 'parcelas')})
+                Mudar vencimento
               </Botao>
-            ))}
-          </div>
-        </section>
-      )}
-      {f.recebimentos.length > 0 && (
-        <section className="rotinas-secao">
-          <h2>Pagamentos que o cliente fez</h2>
+              <Botao
+                tipo="discreto"
+                disabled={escolhidas.length === 0}
+                onClick={() => {
+                  setJanela({ tipo: 'perdoar' });
+                }}
+              >
+                Perdoar dívida
+              </Botao>
+            </div>
+            {escolhidas.length === 0 && <p className="secundario">Marque na lista as parcelas que o cliente vai pagar.</p>}
+          </>
+        )
+      }
+    >
+      <p className="rotinas-ficha-deve">
+        <span>Deve no total</span>
+        <strong>{formatarDinheiro(f.abertoCentavos)}</strong>
+      </p>
+      <Dados
+        itens={[
+          ...(f.atrasadoCentavos > 0
+            ? [['Atrasado', <b key="a" className="rotinas-ficha-atrasado">{formatarDinheiro(f.atrasadoCentavos)}</b>] as [string, ReactNode]]
+            : []),
+          ...(f.creditoCentavos > 0 ? [['Crédito na loja', formatarDinheiro(f.creditoCentavos)] as [string, ReactNode]] : []),
+          ['Limite de fiado', f.limiteCentavos === null ? 'Sem limite' : formatarDinheiro(f.limiteCentavos)],
+        ]}
+      />
+    </Papel>
+  );
+
+  return (
+    <Pagina
+      titulo={f.nome}
+      descricao={f.telefone ?? 'Sem telefone cadastrado'}
+      acoes={
+        <>
+          {voltar}
+          <Botao onClick={() => void navegar(`/vendas/clientes/${clienteId}`)}>
+            <Icone nome="pessoas" /> Cadastro e compras
+          </Botao>
+        </>
+      }
+    >
+      {ficha.erro && <AvisoFixo nivel="erro">{ficha.erro}</AvisoFixo>}
+      <ComPapel papel={papel}>
+        <div className="rotinas-ficha-parcelas">
           <Tabela
-            rotulo="Pagamentos do cliente"
-            linhas={f.recebimentos}
-            chave={(r) => r.id}
-            colunas={[
-              { titulo: 'Data', conteudo: (r) => formatarMomento(r.criadoEm) },
-              { titulo: 'Forma', conteudo: (r) => r.formas.map((x) => FORMAS_PAGAMENTO[x].rotulo).join(' e ') },
-              {
-                titulo: 'Valor',
-                alinhar: 'direita',
-                conteudo: (r) => (
-                  <>
-                    {formatarDinheiro(r.totalCentavos)}
-                    {r.descontoCentavos > 0 && <div className="secundario">e {formatarDinheiro(r.descontoCentavos)} de desconto</div>}
-                    {r.jurosCentavos > 0 && <div className="secundario">sendo {formatarDinheiro(r.jurosCentavos)} de juros</div>}
-                  </>
-                ),
-              },
-              {
-                titulo: 'Ações',
-                alinhar: 'direita',
-                conteudo: (r) =>
-                  r.cancelado ? (
-                    <>
-                      <span className="etiqueta">Desfeito</span> <span className="secundario">{r.motivoCancelamento}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Botao
-                        tipo="discreto"
-                        disabled={acao.ocupado}
-                        onClick={() => void pdf(() => chamar('rotinas.fiado.recibo', { recebimentoId: r.id }), 'Recibo')}
-                      >
-                        Recibo
-                      </Botao>
-                      <Botao
-                        tipo="discreto"
-                        onClick={() => {
-                          setJanela({ tipo: 'estornar', recebimento: r });
-                        }}
-                      >
-                        Desfazer
-                      </Botao>
-                    </>
-                  ),
-              },
-            ]}
+            rotulo="Parcelas"
+            titulo="Parcelas"
+            linhas={mostrarQuitadas ? f.parcelas : abertas}
+            carregando={ficha.carregando}
+            colunas={colunas}
+            chave={(p) => p.parcelaId}
+            aoAbrir={(p) => {
+              if (p.abertoCentavos > 0) marcar(p.parcelaId, !selecao.includes(p.parcelaId));
+            }}
+            extra={
+              <>
+                {abertas.length > 0 && (
+                  <CampoCaixa
+                    rotulo="Escolher todas"
+                    marcado={escolhidas.length === abertas.length}
+                    aoMudar={(sim) => {
+                      setMarcadas(sim ? abertas.map((p) => p.parcelaId) : []);
+                    }}
+                  />
+                )}
+                <CampoCaixa rotulo="Mostrar quitadas" marcado={mostrarQuitadas} aoMudar={setMostrarQuitadas} />
+              </>
+            }
+            vazio={
+              <EstadoVazio icone="feito" titulo="Este cliente não deve nada.">
+                As próximas vendas no fiado aparecem aqui sozinhas.
+              </EstadoVazio>
+            }
           />
-        </section>
-      )}
-      {f.renegociacoes.length > 0 && (
-        <section className="rotinas-secao">
-          <h2>Vencimentos mudados</h2>
-          <Tabela
-            rotulo="Vencimentos mudados"
-            linhas={f.renegociacoes}
-            chave={(r) => r.id}
-            colunas={[
-              { titulo: 'Quando', conteudo: (r) => formatarMomento(r.criadoEm) },
-              { titulo: 'Parcela', conteudo: (r) => r.parcela },
-              { titulo: 'Mudança', conteudo: (r) => `de ${formatarDia(r.de)} para ${formatarDia(r.para)}` },
-              { titulo: 'Motivo', conteudo: (r) => r.motivo ?? '—' },
-            ]}
-          />
-        </section>
-      )}
+        </div>
+        <div>
+          {compras.length > 0 && (
+            <Recolhido titulo="Carnê para o cliente" resumo={plural(compras.length, 'compra em aberto', 'compras em aberto')}>
+              <div className="rotinas-linha">
+                {compras.map((c) => (
+                  <Botao
+                    key={c.crediarioId}
+                    disabled={acao.ocupado}
+                    onClick={() => void pdf(() => chamar('rotinas.fiado.carne', { crediarioId: c.crediarioId }), 'Carnê')}
+                  >
+                    <Icone nome="impressora" /> Carnê: {c.nome} ({plural(c.parcelas.length, 'parcela', 'parcelas')})
+                  </Botao>
+                ))}
+              </div>
+            </Recolhido>
+          )}
+          {f.recebimentos.length > 0 && (
+            <Recolhido titulo="Pagamentos que o cliente fez" resumo={`${plural(f.recebimentos.length, 'pagamento', 'pagamentos')}, com recibo`}>
+              <Tabela
+                rotulo="Pagamentos do cliente"
+                linhas={f.recebimentos}
+                chave={(r) => r.id}
+                colunas={[
+                  { titulo: 'Data', conteudo: (r) => formatarMomento(r.criadoEm) },
+                  { titulo: 'Forma', conteudo: (r) => r.formas.map((x) => FORMAS_PAGAMENTO[x].rotulo).join(' e ') },
+                  {
+                    titulo: 'Valor',
+                    alinhar: 'direita',
+                    conteudo: (r) => (
+                      <>
+                        {formatarDinheiro(r.totalCentavos)}
+                        {r.descontoCentavos > 0 && <div className="secundario">e {formatarDinheiro(r.descontoCentavos)} de desconto</div>}
+                        {r.jurosCentavos > 0 && <div className="secundario">sendo {formatarDinheiro(r.jurosCentavos)} de juros</div>}
+                      </>
+                    ),
+                  },
+                  {
+                    titulo: 'Ações',
+                    alinhar: 'direita',
+                    conteudo: (r) =>
+                      r.cancelado ? (
+                        <>
+                          <Situacao>Desfeito</Situacao> <span className="secundario">{r.motivoCancelamento}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Botao
+                            tipo="discreto"
+                            disabled={acao.ocupado}
+                            onClick={() => void pdf(() => chamar('rotinas.fiado.recibo', { recebimentoId: r.id }), 'Recibo')}
+                          >
+                            Recibo
+                          </Botao>
+                          <Botao
+                            tipo="discreto"
+                            onClick={() => {
+                              setJanela({ tipo: 'estornar', recebimento: r });
+                            }}
+                          >
+                            Desfazer
+                          </Botao>
+                        </>
+                      ),
+                  },
+                ]}
+              />
+            </Recolhido>
+          )}
+          {f.renegociacoes.length > 0 && (
+            <Recolhido titulo="Vencimentos mudados" resumo={plural(f.renegociacoes.length, 'mudança', 'mudanças')}>
+              <Tabela
+                rotulo="Vencimentos mudados"
+                linhas={f.renegociacoes}
+                chave={(r) => r.id}
+                colunas={[
+                  { titulo: 'Quando', conteudo: (r) => formatarMomento(r.criadoEm) },
+                  { titulo: 'Parcela', conteudo: (r) => r.parcela },
+                  { titulo: 'Mudança', conteudo: (r) => `de ${formatarDia(r.de)} para ${formatarDia(r.para)}` },
+                  { titulo: 'Motivo', conteudo: (r) => r.motivo ?? '—' },
+                ]}
+              />
+            </Recolhido>
+          )}
+        </div>
+      </ComPapel>
       {janela?.tipo === 'receber' && <DialogoReceber ficha={f} parcelas={escolhidas} aoFechar={fechar} aoGravar={aoGravar} />}
       {janela?.tipo === 'renegociar' && (
         <DialogoRenegociar clienteId={clienteId} parcelas={escolhidas} aoFechar={fechar} aoGravar={aoGravar} />
@@ -282,6 +345,7 @@ export function TelaFichaFiado() {
       {(janela?.tipo === 'perdoar' || janela?.tipo === 'estornar') && (
         <DialogoMotivo
           titulo={janela.tipo === 'perdoar' ? 'Perdoar dívida' : 'Desfazer pagamento'}
+          valorCentavos={janela.tipo === 'perdoar' ? somar(escolhidas) : janela.recebimento.totalCentavos}
           explicacao={
             janela.tipo === 'perdoar'
               ? `O cliente deixa de dever ${formatarDinheiro(somar(escolhidas))} (${plural(escolhidas.length, 'parcela', 'parcelas')}) sem pagar. Nada entra no caixa e não dá para desfazer.`
@@ -353,7 +417,7 @@ function DialogoReceber({
           aoGravar();
           const querRecibo = await confirmar({
             titulo: 'Pagamento recebido',
-            mensagem: r.trocoCentavos > 0 ? <p className="rotinas-total">Troco: {formatarDinheiro(r.trocoCentavos)}</p> : 'O valor já está no caixa de hoje.',
+            mensagem: r.trocoCentavos > 0 ? <p className="rotinas-troco">Troco: <strong>{formatarDinheiro(r.trocoCentavos)}</strong></p> : 'O valor já está no caixa de hoje.',
             confirmar: 'Gerar recibo em PDF',
             cancelar: 'Fechar sem recibo',
           });
@@ -361,36 +425,44 @@ function DialogoReceber({
         }}
       >
         <AvisoCaixaFechado />
-        <div className="campos-lado-a-lado">
-          <div className="campo">
-            <span>{plural(parcelas.length, 'parcela escolhida', 'parcelas escolhidas')}</span>
-            <span className="rotinas-total">{formatarDinheiro(divida)}</span>
+        <div className="rotinas-receber">
+          <div className="rotinas-receber-conta">
+            <p className="rotinas-receber-divida">
+              <span>{plural(parcelas.length, 'parcela escolhida', 'parcelas escolhidas')}</span>
+              <b>{formatarDinheiro(divida)}</b>
+            </p>
+            <div className="rotinas-campo-em-linha">
+              <CampoDinheiro
+                rotulo="Multa e juros"
+                nome="jurosCentavos"
+                ajuda={sugestao > 0 ? `Sugerido: ${formatarDinheiro(sugestao)}` : undefined}
+                valor={juros}
+                aoMudar={setJuros}
+              />
+            </div>
+            <div className="rotinas-campo-em-linha">
+              <CampoDinheiro rotulo="Desconto" nome="descontoCentavos" valor={desconto} aoMudar={setDesconto} />
+            </div>
+            <div className="rotinas-valor-grande">
+              <CampoDinheiro
+                rotulo="Quanto o cliente vai pagar agora"
+                ajuda={
+                  cabe
+                    ? depois < divida
+                      ? `Ficam faltando ${formatarDinheiro(divida - depois)} destas parcelas.`
+                      : 'Quita todas as parcelas escolhidas.'
+                    : undefined
+                }
+                erro={valor > total ? `O máximo é ${formatarDinheiro(total)}.` : principal <= 0 ? 'Precisa ser maior que a multa e os juros.' : null}
+                valor={valor}
+                aoMudar={(v) => {
+                  setPagando(v ?? 0);
+                }}
+              />
+            </div>
           </div>
-          <CampoDinheiro
-            rotulo="Multa e juros"
-            nome="jurosCentavos"
-            ajuda={sugestao > 0 ? `Sugerido: ${formatarDinheiro(sugestao)}` : 'Opcional'}
-            valor={juros}
-            aoMudar={setJuros}
-          />
-          <CampoDinheiro rotulo="Desconto" nome="descontoCentavos" ajuda="Opcional" valor={desconto} aoMudar={setDesconto} />
+          <Pagamentos emBotoes totalCentavos={valor} formas={formas} linhas={linhas} aoMudar={setLinhas} />
         </div>
-        <CampoDinheiro
-          rotulo="Quanto o cliente vai pagar agora"
-          ajuda={
-            cabe
-              ? depois < divida
-                ? `Ficam faltando ${formatarDinheiro(divida - depois)} destas parcelas.`
-                : 'Quita todas as parcelas escolhidas.'
-              : undefined
-          }
-          erro={valor > total ? `O máximo é ${formatarDinheiro(total)}.` : principal <= 0 ? 'Precisa ser maior que a multa e os juros.' : null}
-          valor={valor}
-          aoMudar={(v) => {
-            setPagando(v ?? 0);
-          }}
-        />
-        <Pagamentos totalCentavos={valor} formas={formas} linhas={linhas} aoMudar={setLinhas} />
       </Formulario>
     </Dialogo>
   );
@@ -433,11 +505,20 @@ function DialogoRenegociar({
           valor={primeiro}
           aoMudar={setPrimeiro}
         />
-        {parcelas.length > 1 && primeiro && (
-          <p>
-            As {parcelas.length} parcelas ficam para:{' '}
-            {parcelas.map((_, i) => formatarDia(somarMeses(primeiro, i))).join(', ')}.
-          </p>
+        {primeiro && (
+          <ul className="rotinas-datas">
+            {parcelas.map((p, i) => (
+              <li key={p.parcelaId}>
+                <span>
+                  {nomeDaCompra(p)}
+                  {p.totalParcelas > 1 && <small> {p.numero} de {p.totalParcelas}</small>}
+                </span>
+                <span className="secundario">{formatarDia(p.vencimento)}</span>
+                <Icone nome="igual" tamanho={18} />
+                <b>{formatarDia(somarMeses(primeiro, i))}</b>
+              </li>
+            ))}
+          </ul>
         )}
         <CampoTexto rotulo="Motivo" nome="motivo" ajuda="Opcional" valor={motivo} aoMudar={setMotivo} />
       </Formulario>
@@ -445,8 +526,9 @@ function DialogoRenegociar({
   );
 }
 
-export function DialogoMotivo({
+function DialogoMotivo({
   titulo,
+  valorCentavos,
   explicacao,
   exemplo,
   botao,
@@ -454,6 +536,7 @@ export function DialogoMotivo({
   aoConfirmar,
 }: {
   titulo: string;
+  valorCentavos: number;
   explicacao: string;
   exemplo: string;
   botao: string;
@@ -462,11 +545,14 @@ export function DialogoMotivo({
 }) {
   const [motivo, setMotivo] = useState('');
   return (
-    <Dialogo titulo={titulo} aoFechar={aoFechar}>
-      <Formulario aoCancelar={aoFechar} textoSalvar={botao} aoSalvar={() => aoConfirmar(motivo)}>
-        <p>{explicacao}</p>
-        <CampoTexto rotulo="Motivo" nome="motivo" ajuda={exemplo} valor={motivo} aoMudar={setMotivo} autoFocus />
-      </Formulario>
+    <Dialogo titulo={titulo} aoFechar={aoFechar} icone={{ nome: 'alerta', nivel: 'erro' }}>
+      <div className="rotinas-sem-volta">
+        <Formulario aoCancelar={aoFechar} textoSalvar={botao} aoSalvar={() => aoConfirmar(motivo)}>
+          <p className="rotinas-pergunta-forte">{formatarDinheiro(valorCentavos)}</p>
+          <p>{explicacao}</p>
+          <CampoTexto rotulo="Motivo" nome="motivo" ajuda={exemplo} valor={motivo} aoMudar={setMotivo} autoFocus />
+        </Formulario>
+      </div>
     </Dialogo>
   );
 }

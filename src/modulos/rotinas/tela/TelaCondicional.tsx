@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { ConfigLoja } from '../../../compartilhado/config-loja';
 import { formatarDia, formatarMomento, somarMeses } from '../../../compartilhado/datas';
@@ -6,15 +6,22 @@ import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { avisoReativados } from '../../../compartilhado/texto';
 import type { FormaPagamento } from '../../../compartilhado/dominio';
 import {
+  AcoesDoFormulario,
   AvisoFixo,
   Botao,
   CampoData,
   CampoDinheiro,
   CampoNumero,
+  ComPapel,
   Dialogo,
+  EstadoErro,
   Formulario,
+  Icone,
   Pagina,
+  Papel,
+  Situacao,
   Tabela,
+  TotalDoPapel,
   useAvisos,
   useConfirmar,
   type Coluna,
@@ -23,10 +30,10 @@ import { esquecer, useGuardado } from '../../../tela/guardado';
 import { useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import type { Condicional, CondicionalItem } from '../contrato';
-import { AvisoCaixaFechado, CampoLeitor, hojeNaTela, novoPedido, plural, Prazo, useAcao } from './comuns';
+import { AvisoCaixaFechado, CampoLeitor, hojeNaTela, novoPedido, plural, useAcao } from './comuns';
+import { LeituraNaPergunta, PecaDaLista, semGravarComEnter, usePecasPorCodigo, VoltarALista } from './condicional-fiado';
 import { linhaInicial, paraEnviar } from './pagamentos';
 import { Pagamentos } from './Pagamentos';
-import { SituacaoCondicional } from './TelaCondicionais';
 
 const FORMAS: FormaPagamento[] = ['dinheiro', 'pix', 'debito', 'credito', 'crediario', 'transferencia', 'credito_loja'];
 
@@ -40,11 +47,21 @@ export function TelaCondicional() {
   const consulta = useConsulta('rotinas.condicional.obter', { id });
   const config = useConsulta('configuracoes.loja.ler');
   const c = consulta.dados;
-  const voltar = <Botao onClick={() => void navegar('/rotinas/condicional')}>Voltar à lista</Botao>;
+  const pecas = usePecasPorCodigo(c?.itens.map((i) => i.codigoBarras) ?? []);
+  const voltar = <VoltarALista aoVoltar={() => void navegar('/rotinas/condicional')} />;
   if (!c || !config.dados) {
     return (
       <Pagina titulo="Condicional" acoes={voltar}>
-        {(consulta.erro ?? config.erro) && <AvisoFixo nivel="erro">{consulta.erro ?? config.erro}</AvisoFixo>}
+        {(consulta.erro ?? config.erro) && (
+          <EstadoErro
+            aoTentarDeNovo={() => {
+              consulta.recarregar();
+              config.recarregar();
+            }}
+          >
+            {consulta.erro ?? config.erro}
+          </EstadoErro>
+        )}
       </Pagina>
     );
   }
@@ -53,7 +70,13 @@ export function TelaCondicional() {
     acao.executar(async () => {
       const sim = await confirmar({
         titulo: `Cancelar a condicional nº ${id}?`,
-        mensagem: `${plural(c.pecasPendentes, 'peça volta', 'peças voltam')} para o estoque da loja. Use só se o cliente devolveu tudo ou se foi lançada por engano. Não dá para desfazer.`,
+        mensagem: (
+          <>
+            <p className="rotinas-pergunta-forte">{plural(c.pecasPendentes, 'peça volta', 'peças voltam')} para o estoque da loja.</p>
+            <p>Use só se o cliente devolveu tudo ou se foi lançada por engano. Não dá para desfazer.</p>
+            <LeituraNaPergunta />
+          </>
+        ),
         confirmar: 'Cancelar condicional',
         perigo: true,
       });
@@ -75,74 +98,89 @@ export function TelaCondicional() {
         <>
           {voltar}
           {aberta && c.itens.every((i) => i.vendida === 0) && (
-            <Botao disabled={acao.ocupado} onClick={() => void cancelar()}>
+            <Botao tipo="discreto" disabled={acao.ocupado} onClick={() => void cancelar()}>
               Cancelar condicional
-            </Botao>
-          )}
-          {aberta && (
-            <Botao
-              onClick={() => {
-                setMudandoPrazo(true);
-              }}
-            >
-              Mudar prazo
             </Botao>
           )}
           {c.status !== 'cancelada' && (
             <Botao disabled={acao.ocupado} onClick={() => void comprovante()}>
-              Comprovante em PDF
+              <Icone nome="impressora" /> Comprovante em PDF
             </Botao>
           )}
         </>
       }
     >
       {consulta.erro && <AvisoFixo nivel="erro">{consulta.erro}</AvisoFixo>}
-      <div className="cartao">
-        <dl className="rotinas-dados">
+      <dl className="rotinas-quem">
+        <div>
           <dt>Cliente</dt>
           <dd>
-            <Link to={`/vendas/clientes/${c.clienteId}`}>{c.clienteNome}</Link> {c.telefone && `· ${c.telefone}`}
+            <Link to={`/vendas/clientes/${c.clienteId}`}>{c.clienteNome}</Link>
+            {c.telefone && <small>{c.telefone}</small>}
           </dd>
+        </div>
+        <div>
           <dt>Levou em</dt>
           <dd>
-            {formatarMomento(c.criadoEm)} {c.vendedorNome && `com ${c.vendedorNome}`}
+            {formatarMomento(c.criadoEm)}
+            {c.vendedorNome && <small>com {c.vendedorNome}</small>}
           </dd>
+        </div>
+        <div>
           <dt>Devolver até</dt>
           <dd>
-            <Prazo diasAtraso={c.diasAtraso}>{formatarDia(c.retornoPrevisto)}</Prazo>
+            {formatarDia(c.retornoPrevisto)}
+            {c.diasAtraso > 0 && <Situacao nivel="erro">Atrasada {plural(c.diasAtraso, 'dia', 'dias')}</Situacao>}
+            {aberta && (
+              <Botao
+                tipo="discreto"
+                onClick={() => {
+                  setMudandoPrazo(true);
+                }}
+              >
+                Mudar prazo
+              </Botao>
+            )}
           </dd>
-          <dt>Situação</dt>
-          <dd>
-            <SituacaoCondicional status={c.status} />
-          </dd>
-          {c.observacao && (
-            <>
-              <dt>Observação</dt>
-              <dd>{c.observacao}</dd>
-            </>
-          )}
-          {c.vendas.length > 0 && (
-            <>
-              <dt>Vendas</dt>
-              <dd>
-                {c.vendas.map((v, i) => (
-                  <Fragment key={v.id}>
-                    {i > 0 && ' · '}
-                    <Link to={`/vendas/feitas/${v.id}`}>Venda nº {v.id}</Link>, {formatarDinheiro(v.totalCentavos)}
+        </div>
+        {!aberta && (
+          <div>
+            <dt>Situação</dt>
+            <dd>
+              <Situacao nivel={c.status === 'encerrada' ? 'certo' : 'neutro'}>{c.status === 'encerrada' ? 'Encerrada' : 'Cancelada'}</Situacao>
+            </dd>
+          </div>
+        )}
+        {c.vendas.length > 0 && (
+          <div>
+            <dt>Vendas</dt>
+            <dd>
+              {c.vendas.map((v) => (
+                <Fragment key={v.id}>
+                  <Link to={`/vendas/feitas/${v.id}`}>Venda nº {v.id}</Link>
+                  <small>
+                    {formatarDinheiro(v.totalCentavos)}
                     {v.cancelada && ' (cancelada)'}
-                  </Fragment>
-                ))}
-              </dd>
-            </>
-          )}
-        </dl>
-      </div>
+                  </small>
+                </Fragment>
+              ))}
+            </dd>
+          </div>
+        )}
+        {c.observacao && (
+          <div>
+            <dt>Observação</dt>
+            <dd>{c.observacao}</dd>
+          </div>
+        )}
+      </dl>
       {aberta ? (
         // Depois de um acerto parcial as quantidades mudam e o formulário começa limpo.
         <Acerto
           key={c.itens.map((i) => i.pendente).join()}
           condicional={c}
           config={config.dados}
+          pecas={pecas}
           aoGravar={consulta.recarregar}
         />
       ) : (
@@ -151,11 +189,13 @@ export function TelaCondicional() {
           linhas={c.itens}
           chave={(i) => i.id}
           colunas={[
-            { titulo: 'Peça', conteudo: (i) => i.descricao },
-            { titulo: 'Preço', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.precoCentavos) },
+            {
+              titulo: 'Peça',
+              conteudo: (i) => <PecaDaLista peca={pecas.get(i.codigoBarras)} descricao={i.descricao} detalhe={formatarDinheiro(i.precoCentavos)} />,
+            },
             { titulo: 'Levou', alinhar: 'direita', conteudo: (i) => i.quantidade },
-            { titulo: 'Voltou', alinhar: 'direita', conteudo: (i) => i.devolvida },
-            { titulo: 'Comprou', alinhar: 'direita', conteudo: (i) => i.vendida },
+            { titulo: 'Voltou', alinhar: 'direita', conteudo: (i) => <Quantas n={i.devolvida} /> },
+            { titulo: 'Comprou', alinhar: 'direita', conteudo: (i) => <Quantas n={i.vendida} /> },
           ]}
         />
       )}
@@ -175,6 +215,9 @@ export function TelaCondicional() {
   );
 }
 
+/** Zero apagado: o que aconteceu salta aos olhos. */
+const Quantas = ({ n }: { n: number }) => (n > 0 ? <b>{n}</b> : <span className="secundario">—</span>);
+
 function MudarPrazo({ condicional, aoFechar, aoGravar }: { condicional: Condicional; aoFechar: () => void; aoGravar: () => void }) {
   const hoje = hojeNaTela();
   const [dia, setDia] = useState(condicional.retornoPrevisto > hoje ? condicional.retornoPrevisto : hoje);
@@ -189,6 +232,10 @@ function MudarPrazo({ condicional, aoFechar, aoGravar }: { condicional: Condicio
           aoGravar();
         }}
       >
+        <p>
+          {plural(condicional.pecasPendentes, 'peça', 'peças')} com {condicional.clienteNome}. O prazo de agora é{' '}
+          <b>{formatarDia(condicional.retornoPrevisto)}</b>.
+        </p>
         <CampoData rotulo="Devolver até" nome="retornoPrevisto" valor={dia} aoMudar={setDia} />
       </Formulario>
     </Dialogo>
@@ -197,7 +244,17 @@ function MudarPrazo({ condicional, aoFechar, aoGravar }: { condicional: Condicio
 
 type Quantidades = Record<number, { voltou: number | null; comprou: number | null }>;
 
-function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; config: ConfigLoja; aoGravar: () => void }) {
+function Acerto({
+  condicional,
+  config,
+  pecas,
+  aoGravar,
+}: {
+  condicional: Condicional;
+  config: ConfigLoja;
+  pecas: ReturnType<typeof usePecasPorCodigo>;
+  aoGravar: () => void;
+}) {
   const avisos = useAvisos();
   const confirmar = useConfirmar();
   const hoje = hojeNaTela();
@@ -266,7 +323,8 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
 
   const pecasVoltaram = pendentes.reduce((s, i) => s + de(i).voltou, 0);
   const pecasCompradas = pendentes.reduce((s, i) => s + de(i).comprou, 0);
-  const continuam = condicional.pecasPendentes - pecasVoltaram - pecasCompradas;
+  const marcadas = pecasVoltaram + pecasCompradas;
+  const continuam = condicional.pecasPendentes - marcadas;
   const subtotal = pendentes.reduce((s, i) => s + de(i).comprou * i.precoCentavos, 0);
   const total = Math.max(0, subtotal - (desconto ?? 0));
   const temFiado = pecasCompradas > 0 && linhas.some((l) => l.forma === 'crediario');
@@ -275,41 +333,53 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
     {
       titulo: 'Peça',
       conteudo: (i) => (
-        <>
-          {i.descricao} <span className="secundario">{formatarDinheiro(i.precoCentavos)}</span>
-        </>
+        <PecaDaLista
+          peca={pecas.get(i.codigoBarras)}
+          descricao={i.descricao}
+          detalhe={
+            <>
+              {formatarDinheiro(i.precoCentavos)} · está com <b>{i.pendente}</b>
+            </>
+          }
+        />
       ),
     },
-    { titulo: 'Com o cliente', alinhar: 'direita', conteudo: (i) => i.pendente },
     {
       titulo: 'Voltaram',
       conteudo: (i) => (
-        <CampoNumero
-          rotulo={`Voltaram: ${i.descricao}`}
-          valor={quantidades[i.id]?.voltou ?? null}
-          erro={de(i).voltou + de(i).comprou > i.pendente ? `Só levou ${i.pendente}` : null}
-          aoMudar={(voltou) => {
-            mudar(i, { voltou });
-          }}
-        />
+        <div className={de(i).voltou > 0 ? 'rotinas-marcou-voltou' : undefined}>
+          <CampoNumero
+            rotulo={`Voltaram: ${i.descricao}`}
+            valor={quantidades[i.id]?.voltou ?? null}
+            erro={de(i).voltou + de(i).comprou > i.pendente ? `Só levou ${i.pendente}` : null}
+            aoMudar={(voltou) => {
+              mudar(i, { voltou });
+            }}
+          />
+        </div>
       ),
     },
     {
       titulo: 'Comprou',
       conteudo: (i) => (
-        <CampoNumero
-          rotulo={`Comprou: ${i.descricao}`}
-          valor={quantidades[i.id]?.comprou ?? null}
-          aoMudar={(comprou) => {
-            mudar(i, { comprou });
-          }}
-        />
+        <div className={de(i).comprou > 0 ? 'rotinas-marcou-comprou' : undefined}>
+          <CampoNumero
+            rotulo={`Comprou: ${i.descricao}`}
+            valor={quantidades[i.id]?.comprou ?? null}
+            aoMudar={(comprou) => {
+              mudar(i, { comprou });
+            }}
+          />
+        </div>
       ),
     },
     {
-      titulo: 'Vai continuar',
+      titulo: 'Continua',
       alinhar: 'direita',
-      conteudo: (i) => Math.max(0, i.pendente - de(i).voltou - de(i).comprou),
+      conteudo: (i) => {
+        const n = Math.max(0, i.pendente - de(i).voltou - de(i).comprou);
+        return n > 0 ? <b className={marcadas > 0 ? 'rotinas-continua' : undefined}>{n}</b> : <Icone nome="certo" className="rotinas-resolvida" />;
+      },
     },
   ];
 
@@ -327,7 +397,16 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
     if (pecasVoltaram + pecasCompradas > 0) {
       const sim = await confirmar({
         titulo: 'Gravar o acerto?',
-        mensagem: partes.map((p) => <p key={p}>{p}</p>),
+        mensagem: (
+          <>
+            {partes.map((p, i) => (
+              <p key={p} className={i === 0 ? 'rotinas-pergunta-forte' : p.includes('continua') ? 'rotinas-pergunta-continua' : undefined}>
+                {p}
+              </p>
+            ))}
+            <LeituraNaPergunta />
+          </>
+        ),
         confirmar: 'Gravar acerto',
       });
       if (!sim) return;
@@ -347,7 +426,12 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
       if (!passouDoLimite) throw erro;
       const sim = await confirmar({
         titulo: 'Passar do limite de fiado?',
-        mensagem: 'Com esta venda, o cliente fica devendo mais que o limite combinado para ele.',
+        mensagem: (
+          <>
+            <p>Com esta venda, o cliente fica devendo mais que o limite combinado para ele.</p>
+            <LeituraNaPergunta />
+          </>
+        ),
         confirmar: 'Vender mesmo assim',
       });
       return sim ? enviar(true) : null;
@@ -367,94 +451,151 @@ function Acerto({ condicional, config, aoGravar }: { condicional: Condicional; c
     aoGravar();
   };
 
-  return (
-    <section className="rotinas-secao" aria-label="Acerto">
-      <h2>Acerto: o que voltou e o que o cliente comprou</h2>
-      <div ref={leitor}>
-        <CampoLeitor
-          rotulo="Passe o leitor nas peças que voltaram"
-          ajuda="Ou digite as quantidades na lista abaixo."
-          aoLer={lerDevolvida}
-          autoFocus
-        />
-      </div>
-      <div className="rotinas-linha">
-        <Botao
-          onClick={() => {
-            oResto('voltou');
-          }}
-        >
-          O resto voltou
-        </Botao>
-        <Botao
-          onClick={() => {
-            oResto('comprou');
-          }}
-        >
-          Comprou o resto
-        </Botao>
-        <Botao
-          tipo="discreto"
-          onClick={() => {
-            setQuantidades(() => ({}));
-          }}
-        >
-          Limpar
-        </Botao>
-      </div>
-      <div className="rotinas-tabela-campos">
-        <Tabela rotulo="Peças com o cliente" linhas={pendentes} colunas={colunas} chave={(i) => i.id} />
-      </div>
-      <div className="cartao">
-        <Formulario textoSalvar="Gravar acerto" aoSalvar={gravar}>
-          {pecasCompradas > 0 && (
-            <>
-              <AvisoCaixaFechado />
-              <div className="campos-lado-a-lado">
-                <div className="campo">
-                  <span>Peças compradas</span>
-                  <span className="rotinas-total">{formatarDinheiro(subtotal)}</span>
-                </div>
-                <CampoDinheiro
-                  rotulo="Desconto"
-                  nome="descontoCentavos"
-                  valor={desconto}
-                  erro={(desconto ?? 0) > subtotal ? 'É maior que a venda.' : null}
-                  aoMudar={guardar('desconto')}
-                />
-                <div className="campo">
-                  <span>Total a pagar</span>
-                  <span className="rotinas-total">{formatarDinheiro(total)}</span>
-                </div>
-              </div>
-              <Pagamentos totalCentavos={total} formas={FORMAS} linhas={linhas} aoMudar={guardar('linhas')} />
-              {temFiado && (
-                <div className="campos-lado-a-lado">
-                  <CampoNumero
-                    rotulo="Parcelas do fiado"
-                    nome="fiado"
-                    ajuda={config['crediario.max_parcelas'] > 0 ? `Até ${config['crediario.max_parcelas']}` : undefined}
-                    valor={parcelas}
-                    aoMudar={guardar('parcelas')}
-                  />
-                  <CampoData rotulo="Primeiro vencimento" nome="fiado.primeiroVencimento" valor={vencimento} aoMudar={guardar('vencimento')} />
-                </div>
-              )}
-            </>
-          )}
-          {continuam > 0 && pecasVoltaram + pecasCompradas > 0 && (
+  const papel = (
+    <Papel
+      rotulo="Acerto"
+      pe={
+        <>
+          <Restante quantas={continuam} marcou={marcadas > 0}>
             <CampoData
               rotulo={`Novo prazo para ${plural(continuam, 'peça que continua', 'peças que continuam')} com o cliente`}
               nome="novoRetorno"
               valor={novoRetorno}
               aoMudar={guardar('novoRetorno')}
             />
+          </Restante>
+          {pecasCompradas > 0 && <TotalDoPapel rotulo="Total a pagar">{formatarDinheiro(total)}</TotalDoPapel>}
+          <AcoesDoFormulario />
+        </>
+      }
+    >
+      <h2>Acerto</h2>
+      {marcadas === 0 ? (
+        <p className="secundario">Diga quantas peças voltaram e quantas o cliente comprou.</p>
+      ) : (
+        <dl className="rotinas-contas-do-acerto">
+          <div>
+            <dt>Voltaram</dt>
+            <dd>{plural(pecasVoltaram, 'peça', 'peças')}</dd>
+          </div>
+          <div>
+            <dt>Comprou</dt>
+            <dd>
+              {plural(pecasCompradas, 'peça', 'peças')}
+              {pecasCompradas > 0 && <b>{formatarDinheiro(subtotal)}</b>}
+            </dd>
+          </div>
+        </dl>
+      )}
+      {pecasCompradas > 0 && (
+        <>
+          <AvisoCaixaFechado />
+          <div className="rotinas-campo-em-linha">
+            <CampoDinheiro
+              rotulo="Desconto"
+              nome="descontoCentavos"
+              valor={desconto}
+              erro={(desconto ?? 0) > subtotal ? 'É maior que a venda.' : null}
+              aoMudar={guardar('desconto')}
+            />
+          </div>
+          <Pagamentos totalCentavos={total} formas={FORMAS} linhas={linhas} aoMudar={guardar('linhas')} />
+          {temFiado && (
+            <div className="rotinas-dois-campos">
+              <CampoNumero
+                rotulo="Parcelas do fiado"
+                nome="fiado"
+                ajuda={config['crediario.max_parcelas'] > 0 ? `Até ${config['crediario.max_parcelas']}` : undefined}
+                valor={parcelas}
+                aoMudar={guardar('parcelas')}
+              />
+              <CampoData rotulo="Primeiro vencimento" nome="fiado.primeiroVencimento" valor={vencimento} aoMudar={guardar('vencimento')} />
+            </div>
           )}
-          {pecasVoltaram + pecasCompradas === 0 && (
-            <p className="secundario">Diga quantas peças voltaram e quantas o cliente comprou.</p>
-          )}
-        </Formulario>
-      </div>
-    </section>
+        </>
+      )}
+    </Papel>
+  );
+
+  return (
+    <Formulario textoSalvar="Gravar acerto" aoSalvar={gravar} acoesNoPapel>
+      <ComPapel
+        papel={papel}
+        topo={
+          <div ref={leitor} className="rotinas-leitor">
+            <CampoLeitor
+              rotulo="Passe o leitor nas peças que voltaram"
+              ajuda="Ou digite as quantidades na lista abaixo."
+              aoLer={lerDevolvida}
+              autoFocus
+            />
+          </div>
+        }
+      >
+        <div className="rotinas-tabela-campos rotinas-acerto-pecas" onKeyDown={semGravarComEnter}>
+          <Tabela
+            rotulo="Peças com o cliente"
+            titulo="Peças com o cliente"
+            linhas={pendentes}
+            colunas={colunas}
+            chave={(i) => i.id}
+            extra={
+              <div className="rotinas-botoes-do-resto">
+                <Botao
+                  tipo="discreto"
+                  disabled={marcadas === 0}
+                  onClick={() => {
+                    setQuantidades(() => ({}));
+                  }}
+                >
+                  Limpar
+                </Botao>
+                <Botao
+                  onClick={() => {
+                    oResto('voltou');
+                  }}
+                >
+                  O resto voltou
+                </Botao>
+                <Botao
+                  onClick={() => {
+                    oResto('comprou');
+                  }}
+                >
+                  Comprou o resto
+                </Botao>
+              </div>
+            }
+          />
+        </div>
+      </ComPapel>
+    </Formulario>
+  );
+}
+
+/** O que ainda fica com o cliente, logo acima do botão de gravar: é onde mais se erra. */
+function Restante({ quantas, marcou, children }: { quantas: number; marcou: boolean; children: ReactNode }) {
+  if (quantas <= 0) {
+    return (
+      <p className="rotinas-restante rotinas-restante-nada" role="status">
+        <Icone nome="feito" tamanho={24} /> <span>Nenhuma peça continua com o cliente</span>
+      </p>
+    );
+  }
+  return (
+    <div className={marcou ? 'rotinas-restante rotinas-restante-atencao' : 'rotinas-restante'}>
+      <p role="status">
+        <strong key={quantas} className="numero-vivo">
+          {quantas}
+        </strong>{' '}
+        <span>{quantas === 1 ? 'peça continua com o cliente' : 'peças continuam com o cliente'}</span>
+      </p>
+      {marcou && (
+        <div className="rotinas-novo-prazo">
+          <span aria-hidden="true">Novo prazo</span>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
