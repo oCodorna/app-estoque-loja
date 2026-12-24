@@ -1,6 +1,7 @@
 // Identidade do programa. NÃO MUDAR depois da primeira entrega: appId liga a versão nova à instalada, "name"
 // (package.json da raiz) é a pasta do programa e "productName" é a pasta dos dados em %APPDATA%.
 const { join } = require('node:path');
+const { gravarLista } = require('./arquivos-do-programa.js');
 const pkg = require(join(process.env.ESTOQUE_COPIA, 'package.json'));
 
 module.exports = {
@@ -29,7 +30,11 @@ module.exports = {
   npmRebuild: false, // o better-sqlite3 já traz o binário de Windows pronto
   compression: process.env.ESTOQUE_COMPRESSAO || 'normal',
   win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: join(__dirname, 'recursos/icone.png') },
+  // A pasta do programa já está pronta aqui e o instalador ainda não foi montado.
+  artifactBuildStarted: () => gravarLista(join(process.env.ESTOQUE_SAIDA, 'win-unpacked'), join(__dirname, '.tmp/arquivos-do-programa.nsh')),
   nsis: {
+    include: join(__dirname, 'instalador.nsh'), // espaço em disco e troca segura do programa
+    packElevateHelper: false, // só serviria para instalar como administrador
     oneClick: true,
     perMachine: false, // instala para o usuário atual, sem pedir senha de administrador
     createDesktopShortcut: 'always',
