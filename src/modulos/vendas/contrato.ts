@@ -345,6 +345,8 @@ export interface CaixaResumo {
   movimentoCentavos: number;
   /** Contado menos esperado. null enquanto está aberto. */
   diferencaCentavos: number | null;
+  /** Só as formas que não bateram. A soma pode dar zero mesmo assim: falta em uma, sobra em outra. */
+  diferencas: { forma: FormaPagamento; centavos: number }[];
 }
 export interface CaixaDetalhe extends CaixaResumo {
   observacao: string | null;

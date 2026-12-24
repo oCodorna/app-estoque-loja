@@ -375,12 +375,15 @@ export function BuscaBalcao({
   autoFocus,
   rotulo = 'Peça (F2)',
   ajuda,
+  aoLerCodigo,
 }: {
   aoEscolherPeca: (peca: Peca) => void;
   aoEscolherModelo: (produtoId: number) => void;
   autoFocus?: boolean;
   rotulo?: string;
   ajuda?: string;
+  /** Sem isto, o código lido escolhe a peça. */
+  aoLerCodigo?: (codigo: string) => void;
 }) {
   const lerCodigo = useLeitor(aoEscolherPeca, aoEscolherModelo);
   return (
@@ -412,7 +415,7 @@ export function BuscaBalcao({
         if ('peca' in o) aoEscolherPeca(o.peca);
         else aoEscolherModelo(o.modelo.produtoId);
       }}
-      aoLerCodigo={lerCodigo}
+      aoLerCodigo={aoLerCodigo ?? lerCodigo}
     />
   );
 }
@@ -538,6 +541,24 @@ export function DialogoGrade({
   );
 }
 
+/** Numa janela com valor em dinheiro: o código lido por engano não vira valor nem grava, e a janela diz por quê. */
+export function useCodigoNoValor(): { aviso: ReactNode; limpar: () => void } {
+  const [leu, setLeu] = useState(false);
+  useLeitorNaQuantidade(() => {
+    setLeu(true);
+  }, 'janela');
+  return {
+    aviso: leu && (
+      <p role="alert" className="campo-erro">
+        O código lido não entrou no valor. Digite o valor em dinheiro.
+      </p>
+    ),
+    limpar: () => {
+      setLeu(false);
+    },
+  };
+}
+
 /** Abre o caixa do dia. Também aparece na venda, para não perder o que está na tela. */
 export function DialogoAbrirCaixa({
   sugestaoCentavos,
@@ -549,6 +570,7 @@ export function DialogoAbrirCaixa({
   aoAbrir: () => void;
 }) {
   const [troco, setTroco] = useState<number | null>(sugestaoCentavos);
+  const leitura = useCodigoNoValor();
   const avisos = useAvisos();
   return (
     <Dialogo titulo="Abrir o caixa" aoFechar={aoFechar}>
@@ -566,13 +588,17 @@ export function DialogoAbrirCaixa({
             rotulo="Dinheiro na gaveta agora (troco)"
             nome="trocoInicialCentavos"
             valor={troco}
-            aoMudar={setTroco}
+            aoMudar={(v) => {
+              leitura.limpar();
+              setTroco(v);
+            }}
             ajuda={
               sugestaoCentavos !== null && troco === sugestaoCentavos
                 ? 'É o que foi contado no último fechamento. Confira.'
                 : 'Conte o dinheiro que já está na gaveta.'
             }
           />
+          {leitura.aviso}
         </div>
         {sugestaoCentavos !== null && troco !== sugestaoCentavos && (
           <Botao

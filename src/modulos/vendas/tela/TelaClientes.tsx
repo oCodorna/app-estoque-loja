@@ -201,9 +201,9 @@ export function TelaCliente() {
           deve ? numeroComprou : numeroDeve,
         ]}
       />
-      <Recolhido titulo="Cadastro" resumo="CPF, nascimento, endereço, e-mail e observação">
-        {cadastro.length > 0 ? <Dados itens={cadastro} /> : !c.observacao && <p className="secundario">Nada preenchido ainda. Use “Editar cadastro”.</p>}
-        {c.observacao && <p className="vendas-observacao">Observação: {c.observacao}</p>}
+      {c.observacao && <p className="vendas-observacao">Observação: {c.observacao}</p>}
+      <Recolhido titulo="Cadastro" resumo={c.ativo ? 'CPF, nascimento, endereço, e-mail e desativar' : 'CPF, nascimento, endereço e e-mail'}>
+        {cadastro.length > 0 ? <Dados itens={cadastro} /> : <p className="secundario">Nada preenchido ainda. Use “Editar cadastro”.</p>}
         {c.ativo && (
           <Botao tipo="discreto" className="vendas-cancelar" onClick={() => void mudarAtivo()}>
             Desativar

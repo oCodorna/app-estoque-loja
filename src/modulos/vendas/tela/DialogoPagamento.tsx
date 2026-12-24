@@ -13,9 +13,16 @@ import { hojeNaTela, type LinhaPagamento } from './guardado';
 const UMA_VEZ: readonly FormaVenda[] = ['dinheiro', 'crediario', 'credito_loja'];
 /**
  * Um leitor de código de barras digita 8 ou mais números seguidos, muito mais rápido que uma pessoa.
- * Fora dos campos de número, só a velocidade diz que é o leitor: numa data, oito números seguidos são normais.
+ * Num campo de data ou de texto, só a velocidade diz que é o leitor: oito números seguidos são normais.
+ * Com o cursor num botão ninguém digita número: ali vale também o leitor lento.
  */
-const LEITOR = { digitos: 8, intervaloMs: 50 };
+const LEITOR = { digitos: 8, intervaloMs: 50, intervaloNoBotaoMs: 500 };
+const pausaDoLeitor = (alvo: EventTarget | null) =>
+  campoDeNumero(alvo)
+    ? PAUSA_MS
+    : alvo instanceof Element && alvo.closest('input, select, textarea')
+      ? LEITOR.intervaloMs
+      : LEITOR.intervaloNoBotaoMs;
 
 const ICONES: Record<FormaVenda, NomeIcone> = {
   dinheiro: 'dinheiro',
@@ -168,8 +175,7 @@ export function DialogoPagamento({
       void concluir();
     } else if (/^\d$/.test(e.key)) {
       const agora = e.timeStamp;
-      const pausa = campoDeNumero(e.target) ? PAUSA_MS : LEITOR.intervaloMs;
-      if (e.target !== leitura.current.alvo || agora - leitura.current.ultimo > pausa) {
+      if (e.target !== leitura.current.alvo || agora - leitura.current.ultimo > pausaDoLeitor(e.target)) {
         leitura.current = { digitos: 0, ultimo: agora, antes: linhas, alvo: e.target };
       }
       leitura.current.digitos += 1;

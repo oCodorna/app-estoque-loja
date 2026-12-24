@@ -1,4 +1,4 @@
-import { useDeferredValue, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -28,7 +28,7 @@ import {
 } from '../../../tela/componentes';
 import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
-import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
+import { PAUSA_MS, useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import { acertoDaSobra, precificarTroca, valorDaDevolucao } from '../calculo';
 import { FORMAS_REEMBOLSO, type DevolucaoDetalhe, type FormaReembolso, type VendaDetalhe } from '../contrato';
@@ -210,8 +210,39 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
   const abrirGrade = (produtoId: number) => {
     setJanela({ produtoId });
   };
-  const lerCodigo = useLeitor(somarNova, abrirGrade);
+  const voltaAgora = useRef(t.volta);
+  const contada = useRef<number | null>(null);
+  useEffect(() => {
+    voltaAgora.current = t.volta;
+    if (contada.current === null) return;
+    // Só depois de o número mudar na tela, que desfaz a seleção.
+    const campo = document.querySelector<HTMLInputElement>(`[data-volta="${contada.current}"]`);
+    contada.current = null;
+    campo?.focus();
+    campo?.select();
+  });
+  /** Lida fora do campo "Peça nova": peça desta venda é a que está voltando; as outras, o cliente vai levar. */
+  const somarLida = (peca: Peca) => {
+    const daVenda = venda.itens.filter((i) => i.variacaoId === peca.variacaoId);
+    if (daVenda.length === 0) {
+      somarNova(peca);
+      return;
+    }
+    const volta = (i: VendaDetalhe['itens'][number]) => Math.min(voltaAgora.current[i.id] ?? 0, i.quantidade - i.devolvida);
+    const item = daVenda.find((i) => volta(i) < i.quantidade - i.devolvida);
+    if (!item) {
+      avisos.erro(`Todas as peças "${peca.descricao}" desta venda já estão contadas. Para o cliente levar outra, clique em "Peça nova" e leia.`);
+      return;
+    }
+    voltaAgora.current = { ...voltaAgora.current, [item.id]: volta(item) + 1 };
+    mudar({ volta: voltaAgora.current });
+    // Com o cursor na quantidade, a próxima peça lida também conta como volta, e não como peça nova.
+    contada.current = item.id;
+  };
+  const lerNova = useLeitor(somarNova, abrirGrade);
+  const lerCodigo = useLeitor(somarLida, abrirGrade);
   const leitor = useLeitorNaTela<HTMLDivElement>();
+  const leituraDeFora = useLeituraDeFora(leitor);
   useLeitorNaQuantidade((codigo) => {
     focarLeitor(leitor);
     lerCodigo(codigo);
@@ -397,6 +428,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
                         />
                       )}
                       <QuantasVoltaram
+                        id={i.id}
                         nome={i.descricao}
                         valor={volta}
                         maximo={pode}
@@ -431,7 +463,12 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
             <BuscaBalcao
               rotulo="Peça nova"
               ajuda="Se for só devolução, pule esta parte."
-              aoEscolherPeca={somarNova}
+              aoLerCodigo={(codigo) => {
+                (leituraDeFora.current ? lerCodigo : lerNova)(codigo);
+              }}
+              aoEscolherPeca={(peca) => {
+                (leituraDeFora.current ? somarLida : somarNova)(peca);
+              }}
               aoEscolherModelo={abrirGrade}
             />
           </div>
@@ -535,7 +572,30 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
   );
 }
 
-function QuantasVoltaram({ nome, valor, maximo, aoMudar }: { nome: string; valor: number; maximo: number; aoMudar: (n: number) => void }) {
+/**
+ * Se o código que está no campo "Peça nova" começou a ser lido com o cursor fora dele: useLeitorNaTela põe o cursor lá na
+ * primeira tecla. Chame depois dele, para ouvir a tecla já com o cursor no lugar.
+ */
+function useLeituraDeFora(leitor: RefObject<HTMLElement | null>): RefObject<boolean> {
+  const deFora = useRef(false);
+  useEffect(() => {
+    let ultimo = -Infinity;
+    const ouvir = (e: KeyboardEvent) => {
+      const campo = leitor.current?.querySelector('input');
+      const pausa = e.timeStamp - ultimo > PAUSA_MS;
+      ultimo = e.timeStamp;
+      if (e.target !== campo) deFora.current = /^\d$/.test(e.key) && document.activeElement === campo;
+      else if (pausa || (e.key.length > 1 && e.key !== 'Shift')) deFora.current = false;
+    };
+    window.addEventListener('keydown', ouvir);
+    return () => {
+      window.removeEventListener('keydown', ouvir);
+    };
+  }, [leitor]);
+  return deFora;
+}
+
+function QuantasVoltaram({ id, nome, valor, maximo, aoMudar }: { id: number; nome: string; valor: number; maximo: number; aoMudar: (n: number) => void }) {
   const campo = useRef<HTMLInputElement>(null);
   const mudar = (n: number) => {
     aoMudar(n);
@@ -561,9 +621,14 @@ function QuantasVoltaram({ nome, valor, maximo, aoMudar }: { nome: string; valor
           autoComplete="off"
           className="numero"
           aria-label={`Quantas "${nome}" voltaram`}
+          data-volta={id}
           value={valor}
           onFocus={(e) => {
             e.target.select();
+          }}
+          // O clique põe o cursor no meio do número e desfaz a seleção: "1" antes do "0" viraria 10.
+          onClick={(e) => {
+            e.currentTarget.select();
           }}
           onChange={(e) => {
             aoMudar(Math.min(Number(e.target.value.replace(/\D/g, '').slice(0, 9)), maximo));
@@ -627,6 +692,10 @@ function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCance
     [`Devolvido em ${rotuloForma(d.reembolsoForma ?? 'dinheiro').toLowerCase()}`, d.reembolsadoCentavos],
   ].flatMap(([rotulo, valor]) => (Number(valor) > 0 ? [[String(rotulo), formatarDinheiro(Number(valor))] as [string, string]] : []));
   const diferenca = (d.vendaNova?.totalCentavos ?? 0) - d.totalCentavos;
+  // O que voltou aparece na venda nova como forma "troca"; o resto é como a diferença foi acertada.
+  const acertos = d.vendaNova?.pagamentos.filter((p) => p.forma !== 'troca') ?? [];
+  const noFiado = acertos.filter((p) => p.forma === 'crediario').length;
+  const rotuloDiferenca = noFiado === 0 ? 'Cliente pagou' : noFiado === acertos.length ? 'Ficou no fiado' : 'Diferença da troca';
   const semVolta = d.abatidoFiadoCentavos + d.naoPagoCentavos > 0;
   return (
     <Pagina
@@ -659,7 +728,7 @@ function TrocaFeita({ troca: d, aoCancelar }: { troca: DevolucaoDetalhe; aoCance
           <Papel
             rotulo="Acerto"
             pe={
-              <TotalDoPapel rotulo={diferenca > 0 ? 'Cliente pagou' : semVolta ? 'Sobra da troca ou devolução' : 'Voltou para o cliente'}>
+              <TotalDoPapel rotulo={diferenca > 0 ? rotuloDiferenca : semVolta ? 'Sobra da troca ou devolução' : 'Voltou para o cliente'}>
                 {formatarDinheiro(Math.abs(diferenca))}
               </TotalDoPapel>
             }
