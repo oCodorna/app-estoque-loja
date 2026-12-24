@@ -25,13 +25,16 @@ import {
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import { dividirEmPartes } from '../calculos';
-import { MAXIMO_ETIQUETAS, type ModeloEtiqueta, type PecaEtiqueta } from '../contrato';
+import { MAXIMO_ETIQUETAS, MAXIMO_FILEIRAS_ROLO, type ModeloEtiqueta, type PecaEtiqueta } from '../contrato';
 import { Contador, Grupo, paraEscolher, plural } from './comum';
+import { useLeitorNaQuantidade, useLerPeca } from './leitor-na-quantidade';
 
 /** Só do computador da loja: a última etiqueta usada já vem escolhida. */
 const CHAVE_MODELO = 'estoque.etiqueta';
 /** A loja inteira passa de 2.000 linhas: a tela desenha aos poucos. A conta e o PDF usam sempre a lista toda. */
 const LINHAS_POR_VEZ = 60;
+/** Daqui para cima, pergunta antes: pode ser um número digitado a mais. */
+const PERGUNTAR_ACIMA_DE = 1000;
 const emMm = (m: Pick<ModeloEtiqueta, 'larguraMm' | 'alturaMm'>) =>
   `${m.larguraMm.toLocaleString('pt-BR')} × ${m.alturaMm.toLocaleString('pt-BR')} mm`;
 
@@ -49,7 +52,8 @@ export function TelaEtiquetas() {
   const modelos = useConsulta('estoque.etiquetas.modelos');
   const sugestao = useConsulta('estoque.etiquetas.sugerir', todas ? { todas: {} } : { entradaId, produtoId });
   const erro = modelos.erro ?? sugestao.erro;
-  if (!modelos.dados || !sugestao.dados) {
+  // Trocou de endereço: espera as peças novas, em vez de montar a lista com as antigas.
+  if (!modelos.dados || !sugestao.dados || sugestao.carregando || sugestao.erro) {
     return <Pagina titulo="Etiquetas">{erro ? <p role="alert">{erro}</p> : <p className="carregando">Carregando…</p>}</Pagina>;
   }
   return (
@@ -88,7 +92,19 @@ function Etiquetas({
   /** A última passada no leitor: numa lista comprida, a linha dela pode estar longe. */
   const [ultima, setUltima] = useState<number | null>(null);
   const mais = useRef<HTMLButtonElement>(null);
+  /** Um arquivo por vez: o segundo clique abriria outra janela de salvar com a mesma parte. */
+  const ocupado = useRef(false);
+  const [preparando, setPreparando] = useState(false);
   const modelo = modelos.find((m) => m.id === modeloId) ?? modelos[0];
+  const acrescentar = (peca: Peca) => {
+    setUltima(peca.variacaoId);
+    setItens((lista) =>
+      lista.some((i) => i.peca.variacaoId === peca.variacaoId)
+        ? lista.map((i) => (i.peca.variacaoId === peca.variacaoId ? { ...i, quantidade: (i.quantidade ?? 0) + 1 } : i))
+        : [...lista, { peca, quantidade: 1 }],
+    );
+  };
+  useLeitorNaQuantidade(useLerPeca(acrescentar));
   useEffect(() => {
     if (modeloId !== null) localStorage.setItem(CHAVE_MODELO, String(modeloId));
   }, [modeloId]);
@@ -109,19 +125,51 @@ function Etiquetas({
   }, [limite, faltam]);
 
   const total = itens.reduce((s, i) => s + (i.quantidade ?? 0), 0);
+  const porFileira = modelo?.colunas ?? 1;
   const porFolha = modelo?.tipo === 'folha' ? modelo.colunas * modelo.linhas : 0;
   const inicio = Math.min(Math.max(1, posicao ?? 1), porFolha || 1);
   const folhas = porFolha ? Math.ceil((total + inicio - 1) / porFolha) : 0;
 
   const partes = dividirEmPartes(
     itens.map((i) => ({ variacaoId: i.peca.variacaoId, quantidade: i.quantidade ?? 0 })),
-    { maximo: MAXIMO_ETIQUETAS, porPagina: porFolha || (modelo?.colunas ?? 1), inicio },
+    { maximo: porFolha ? MAXIMO_ETIQUETAS : Math.min(MAXIMO_ETIQUETAS, MAXIMO_FILEIRAS_ROLO * porFileira), porPagina: porFolha || porFileira, inicio },
   );
   const parte = Math.min(parteEscolhida, partes.length);
 
   const lida = itens.find((i) => i.peca.variacaoId === ultima);
 
   const gerar = async (destino: 'abrir' | 'salvar') => {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    try {
+      if (total > PERGUNTAR_ACIMA_DE && parte === 1) {
+        const maior = itens.reduce((a, b) => ((b.quantidade ?? 0) > (a.quantidade ?? 0) ? b : a));
+        const sim = await confirmar({
+          titulo: `Fazer ${plural(total, 'etiqueta', 'etiquetas')}?`,
+          mensagem: `É bastante etiqueta. A peça com mais é ${maior.peca.descricao}, com ${(maior.quantidade ?? 0).toLocaleString('pt-BR')}.`,
+          confirmar: 'Fazer as etiquetas',
+        });
+        if (!sim) return;
+      }
+      setPreparando(true);
+      await gerarParte(destino);
+    } finally {
+      ocupado.current = false;
+      setPreparando(false);
+    }
+  };
+  const limpar = async () => {
+    const sim = await confirmar({
+      titulo: 'Limpar a lista?',
+      mensagem: `${plural(itens.length, 'peça sai', 'peças saem')} da lista de etiquetas. O estoque não muda.`,
+      confirmar: 'Limpar a lista',
+    });
+    if (!sim) return;
+    setItens([]);
+    setUltima(null);
+    setParte(1);
+  };
+  const gerarParte = async (destino: 'abrir' | 'salvar') => {
     const feito = await chamar('estoque.etiquetas.gerar', {
       modeloId: modelo?.id ?? 0,
       itens: partes[parte - 1] ?? [],
@@ -129,6 +177,7 @@ function Etiquetas({
       mostrarPreco,
       mostrarLoja,
       destino,
+      ...(partes.length > 1 ? { parte } : {}),
     });
     if (feito) {
       const ultima = parte === partes.length;
@@ -161,14 +210,7 @@ function Etiquetas({
                 <BuscaPeca
                   rotulo="Acrescentar peça"
                   autoFocus={iniciais.length === 0}
-                  aoEscolher={(peca) => {
-                    setUltima(peca.variacaoId);
-                    setItens((lista) =>
-                      lista.some((i) => i.peca.variacaoId === peca.variacaoId)
-                        ? lista.map((i) => (i.peca.variacaoId === peca.variacaoId ? { ...i, quantidade: (i.quantidade ?? 0) + 1 } : i))
-                        : [...lista, { peca, quantidade: 1 }],
-                    );
-                  }}
+                  aoEscolher={acrescentar}
                 />
                 <Botao
                   onClick={() => {
@@ -178,9 +220,16 @@ function Etiquetas({
                   <Icone nome="caixas" tamanho={18} /> Trazer peças com estoque
                 </Botao>
               </div>
-              <p className="estoque-ultima secundario" role="status">
-                {lida && `Última: ${lida.peca.descricao}, ${plural(lida.quantidade ?? 0, 'etiqueta', 'etiquetas')}`}
-              </p>
+              <div className="estoque-ultima">
+                <p className="secundario" role="status">
+                  {lida && `Última: ${lida.peca.descricao}, ${plural(lida.quantidade ?? 0, 'etiqueta', 'etiquetas')}`}
+                </p>
+                {itens.length > 0 && (
+                  <Botao tipo="discreto" onClick={() => void limpar()}>
+                    Limpar a lista
+                  </Botao>
+                )}
+              </div>
             </>
           }
           papel={
@@ -206,7 +255,7 @@ function Etiquetas({
                       valor: i + 1,
                       rotulo: `Parte ${i + 1} de ${partes.length}: ${plural(p.reduce((s, x) => s + x.quantidade, 0), 'etiqueta', 'etiquetas')}`,
                     }))}
-                    ajuda={`${plural(total, 'etiqueta', 'etiquetas')} são muitas para um arquivo só. Imprima esta parte; depois o programa passa para a próxima.`}
+                    ajuda={`${plural(total, 'etiqueta', 'etiquetas')} são muitas para um arquivo só. Imprima esta parte; depois o programa passa para a próxima. Faça todas antes de sair desta tela: se vender no meio, a divisão muda.`}
                   />
                 )}
                 <div>
@@ -277,8 +326,13 @@ function Etiquetas({
                   <TotalDoPapel rotulo="Total">{plural(total, 'etiqueta', 'etiquetas')}</TotalDoPapel>
                   {folhas > 0 && total > 0 && <p className="secundario estoque-folhas">em {plural(folhas, 'folha', 'folhas')}</p>}
                 </div>
+                {preparando && (
+                  <p className="secundario" role="status">
+                    Preparando as etiquetas. {total > 500 ? 'Pode levar alguns minutos.' : ''}
+                  </p>
+                )}
                 <AcoesDoFormulario>
-                  <Botao disabled={total === 0} onClick={() => void gerar('salvar').catch(avisos.erro)}>
+                  <Botao disabled={total === 0 || preparando} onClick={() => void gerar('salvar').catch(avisos.erro)}>
                     Salvar em PDF…
                   </Botao>
                 </AcoesDoFormulario>
@@ -332,12 +386,18 @@ function Etiquetas({
       </Formulario>
       {trazendo && (
         <TrazerPecas
+          naLista={itens.length}
           aoFechar={() => {
             setTrazendo(false);
           }}
-          aoTrazer={(novas) => {
+          aoTrazer={(novas, trocar) => {
             setTrazendo(false);
             setParte(1);
+            if (trocar) {
+              setUltima(null);
+              setItens(novas);
+              return;
+            }
             setItens((lista) => {
               const quantas = new Map(novas.map((n) => [n.peca.variacaoId, n]));
               const antigas = lista.map((i) => quantas.get(i.peca.variacaoId) ?? i);
@@ -453,7 +513,16 @@ function Exemplo({
   );
 }
 
-function TrazerPecas({ aoFechar, aoTrazer }: { aoFechar: () => void; aoTrazer: (pecas: PecaEtiqueta[]) => void }) {
+function TrazerPecas({
+  naLista,
+  aoFechar,
+  aoTrazer,
+}: {
+  naLista: number;
+  aoFechar: () => void;
+  aoTrazer: (pecas: PecaEtiqueta[], trocar: boolean) => void;
+}) {
+  const [trocar, setTrocar] = useState(false);
   const opcoes = useConsulta('estoque.opcoes.listar');
   const [categoriaId, setCategoria] = useState<number | null>(null);
   const [marcaId, setMarca] = useState<number | null>(null);
@@ -466,7 +535,7 @@ function TrazerPecas({ aoFechar, aoTrazer }: { aoFechar: () => void; aoTrazer: (
         aoSalvar={async () => {
           const pecas = await chamar('estoque.etiquetas.sugerir', { todas: { categoriaId, marcaId } });
           setNenhuma(pecas.length === 0);
-          if (pecas.length > 0) aoTrazer(pecas);
+          if (pecas.length > 0) aoTrazer(pecas, trocar);
         }}
       >
         <p>Vem uma etiqueta para cada peça que está na loja. Depois você pode mudar as quantidades.</p>
@@ -474,6 +543,7 @@ function TrazerPecas({ aoFechar, aoTrazer }: { aoFechar: () => void; aoTrazer: (
           <CampoSelecao rotulo="Categoria" vazio="Todas" valor={categoriaId} aoMudar={setCategoria} opcoes={paraEscolher(opcoes.dados?.categorias)} />
           <CampoSelecao rotulo="Marca" vazio="Todas" valor={marcaId} aoMudar={setMarca} opcoes={paraEscolher(opcoes.dados?.marcas)} />
         </div>
+        {naLista > 0 && <CampoCaixa rotulo={`Tirar antes o que já está na lista (${plural(naLista, 'peça', 'peças')})`} marcado={trocar} aoMudar={setTrocar} />}
         {(nenhuma || opcoes.erro) && <p role="alert">{opcoes.erro ?? 'Nenhuma peça com estoque nessa escolha.'}</p>}
       </Formulario>
     </Dialogo>

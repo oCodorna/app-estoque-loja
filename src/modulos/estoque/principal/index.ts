@@ -242,6 +242,7 @@ export const estoque = definirModulo<ContratoEstoque>({
         mostrarPreco: z.boolean(),
         mostrarLoja: z.boolean(),
         destino: z.enum(['abrir', 'salvar']),
+        parte: contagem(100_000).optional(),
       }),
       gerarEtiquetas,
     ),
