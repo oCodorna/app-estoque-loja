@@ -22,16 +22,31 @@
 .relatorios-topo-da-folha {
   justify-content: space-between;
 }
-.relatorios-nota {
-  display: flex;
-  gap: 0.55rem;
+.relatorios-notas {
+  display: grid;
+  gap: 0.35rem;
   max-width: 62rem;
   font-size: 0.9375rem;
   color: var(--texto-fraco);
 }
-.relatorios-nota .icone {
+.relatorios-notas p {
+  display: flex;
+  gap: 0.55rem;
+}
+.relatorios-notas .icone {
   margin-top: 0.12rem;
   color: var(--marca);
+}
+.relatorios-corpo .numeros > div {
+  padding-inline: 1.05rem;
+}
+.relatorios-corpo .numeros > div:first-child {
+  padding-left: 0;
+}
+/* A tabela logo abaixo já traz a linha dela. */
+.relatorios-corpo > .recolhido {
+  border: 0;
+  margin-block: -0.6rem;
 }
 .relatorios-negativo {
   color: var(--erro);
@@ -159,6 +174,13 @@
   grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
   gap: 1.1rem;
 }
+/* Com os avisos todos abertos, o gráfico fica do tamanho dele em vez de esticar junto. */
+.relatorios-meio:has(details[open]) {
+  align-items: start;
+}
+.relatorios-mes a {
+  white-space: nowrap;
+}
 .relatorios-detalhe header {
   display: flex;
   flex-wrap: wrap;
@@ -181,37 +203,51 @@
   gap: 0.8rem 1rem;
 }
 .relatorios-filtros .campo {
-  flex: 0 1 12.5rem;
+  flex: 1 1 9.5rem;
+  max-width: 12.5rem;
 }
 .relatorios-filtros .campo label {
   font-size: var(--letra-rotulo);
   color: var(--texto-fraco);
+  white-space: nowrap;
+}
+/* Número de dias: campo curto; quem manda na largura é o rótulo. */
+.relatorios-filtros .campo:has(.numero) {
+  position: relative;
+  flex: 0 0 auto;
+  max-width: none;
+}
+.relatorios-filtros .campo .numero {
+  width: 7rem;
+}
+/* A ajuda fica embaixo do campo sem empurrar a linha dele para cima dos outros. */
+.relatorios-filtros .campo-ajuda {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  white-space: nowrap;
+}
+.relatorios-filtros:has(.campo-ajuda) {
+  row-gap: 1.9rem;
+  padding-bottom: 1.5rem;
 }
 .relatorios-filtros .relatorios-filtro-busca {
-  flex: 0 1 17rem;
+  flex: 1 1 12rem;
+  max-width: 17rem;
 }
-.relatorios-mais-filtros summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
+.relatorios-filtro-busca .campo {
+  max-width: none;
+}
+.relatorios-filtros > .botao {
   min-height: 2.625rem;
-  padding: 0 0.6rem;
-  border-radius: var(--raio);
-  color: var(--marca);
-  font-weight: 600;
-  list-style: none;
 }
-.relatorios-mais-filtros summary:hover {
-  background: var(--marca-clara);
-}
-.relatorios-mais-filtros[open] {
+.relatorios-mais-filtros {
   flex-basis: 100%;
-}
-.relatorios-mais-filtros > div {
   display: flex;
   flex-wrap: wrap;
   gap: 0.8rem 1rem;
-  padding-top: 0.4rem;
+}
+.relatorios-mais-filtros[hidden] {
+  display: none;
 }
 .relatorios-periodo {
   display: flex;
@@ -276,7 +312,7 @@
   gap: 0.8rem;
 }
 .relatorios-filtros .relatorios-datas .campo {
-  flex: 0 0 10rem;
+  flex: 0 0 auto;
 }
 
 /* Lista de relatórios: três cadernos lado a lado */
@@ -534,7 +570,15 @@
 }
 /* Três ou quatro colunas esticadas na folha inteira fazem o olho perder a linha. */
 .relatorios-tabela-curta {
-  max-width: 52rem;
+  max-width: 48rem;
+  margin-inline: 0;
+}
+.relatorios-tabela-curta .tabela-rolagem {
+  border-width: 1px;
+  border-radius: var(--raio-grande);
+}
+.relatorios-tabela-curta .estado-vazio {
+  margin-inline: 0;
 }
 .relatorios-nome,
 .relatorios-comprar {
@@ -555,9 +599,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
-}
-.relatorios-tabela .regua {
-  border-top-color: transparent;
 }
 .relatorios-classe {
   display: inline-grid;
@@ -672,6 +713,18 @@
   margin: 0.5rem 0 1.5rem;
   border-radius: 4px;
 }
+/* O foco contorna o quadro inteiro: em volta só das colunas, cortaria os valores e as datas. */
+.relatorios-colunas:focus-visible {
+  outline: 0;
+}
+.relatorios-grafico:has(.relatorios-colunas:focus-visible) {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.relatorios-corpo .relatorios-grafico:has(.relatorios-colunas:focus-visible) {
+  outline-offset: 8px;
+  border-radius: 1px;
+}
 .relatorios-corpo .relatorios-colunas {
   height: 250px;
 }
@@ -749,7 +802,7 @@
   white-space: nowrap;
 }
 @container (max-width: 44rem) {
-  .relatorios-faixa-alterna:not(.relatorios-faixa-lida) .relatorios-data {
+  .relatorios-faixa-alterna .relatorios-data {
     display: none;
   }
 }
@@ -789,6 +842,20 @@
   }
   .relatorios-segunda-linha {
     display: block;
+  }
+  /* A última que sobrou à vista guarda a mesma margem da folha. */
+  .relatorios-tabela .tabela :is(th, td):not(.so-na-larga):not(:has(~ :not(.so-na-larga))) {
+    padding-right: 1.4rem;
+  }
+  .relatorios-corpo .numeros > div {
+    padding-inline: 0.95rem;
+  }
+  .relatorios-corpo .numeros > div:first-child .numero-grande {
+    font-size: 2.2rem;
+  }
+  .relatorios-corpo .numeros > div:nth-child(5) {
+    padding-left: 0;
+    border-left: 0;
   }
   /* A descrição quebra antes de os botões descerem para outra linha. */
   .pagina:has(> .relatorios-filtros) > .pagina-cabecalho {

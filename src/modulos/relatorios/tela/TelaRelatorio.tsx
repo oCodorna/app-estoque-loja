@@ -64,11 +64,15 @@ function Conteudo({ id, filtros }: { id: IdRelatorio; filtros: Filtros }) {
         <Exportar id={id} filtros={filtros} vazio={!comLinhas || carregando} />
       </header>
       {comLinhas && <Numeros itens={numerosDaTela(r)} />}
-      {r.avisos.map((a) => (
-        <p key={a} className="relatorios-nota">
-          <Icone nome="info" tamanho={18} /> {a}
-        </p>
-      ))}
+      {r.avisos.length > 0 && (
+        <div className="relatorios-notas">
+          {r.avisos.map((a) => (
+            <p key={a}>
+              <Icone nome="info" tamanho={18} /> {a}
+            </p>
+          ))}
+        </div>
+      )}
       {r.grafico && <Grafico dados={r.grafico} comHoje={r.periodo !== null && r.periodo.fim >= r.geradoEm.slice(0, 10)} />}
       {comLinhas && <Significados r={r} />}
       <TabelaRelatorio key={r.colunas.map((c) => c.chave).join()} r={r} />

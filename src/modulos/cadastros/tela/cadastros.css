@@ -18,11 +18,14 @@
 .cadastros-lista .tabela-filtros > .campo-caixa {
   margin-left: auto;
 }
+.cadastros-lista .tabela .botao {
+  vertical-align: middle;
+}
 .cadastros-lista .botao-discreto {
   font-size: 0.9375rem;
 }
 .cadastros-nome {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 0.85rem;
   font-weight: 650;

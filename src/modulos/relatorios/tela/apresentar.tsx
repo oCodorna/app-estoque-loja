@@ -61,6 +61,7 @@ const NENHUMA: NaEstreita = {};
 export const somemNaEstreita = (r: Pick<Relatorio, 'id' | 'colunas'>): NaEstreita =>
   r.colunas.length >= MUITAS_COLUNAS ? (SOMEM[r.id] ?? NENHUMA) : NENHUMA;
 
+const NOME_DA_LINHA = new Set(['nome', 'cliente', 'descricao', 'mes']);
 const semValor = (v: Valor | undefined) => v === null || v === undefined || v === '' || v === 0;
 
 export function Celula({ r, coluna, linha }: { r: Relatorio; coluna: Coluna; linha: Linha }) {
@@ -93,8 +94,8 @@ function conteudo(r: Relatorio, coluna: Coluna, linha: Linha): ReactNode {
   }
   if (typeof valor === 'number' && valor < 0) return <span className="relatorios-negativo">{texto}</span>;
   if (semValor(valor)) return <span className="relatorios-zero">{texto}</span>;
-  // A primeira coluna de texto é o nome da linha.
-  if (coluna.tipo === 'texto' && r.colunas.find((c) => c.tipo === 'texto') === coluna) return <span className="relatorios-nome">{texto}</span>;
+  // No resultado, forte é só o subtotal.
+  if (r.id !== 'resultado' && NOME_DA_LINHA.has(coluna.chave)) return <span className="relatorios-nome">{texto}</span>;
   return texto;
 }
 

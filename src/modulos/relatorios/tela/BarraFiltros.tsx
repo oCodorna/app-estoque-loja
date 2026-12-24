@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CampoData, CampoNumero, CampoSelecao, CampoTexto, Icone } from '../../../tela/componentes';
+import { Botao, CampoData, CampoNumero, CampoSelecao, CampoTexto, Icone } from '../../../tela/componentes';
 import { useConsulta } from '../../../tela/ponte';
 import { PERIODOS, ROTULO_FILTRO, definicao, usaPeriodo, type Filtros, type IdRelatorio, type TipoPeriodo } from '../contrato';
 
@@ -46,6 +46,7 @@ export function BarraFiltros({
   const porLista = def.listas ?? [];
   const usados = porLista.filter((campo) => filtros[campo] !== undefined).length;
   // Chegou já filtrado (pelo Início ou por "voltar"): o filtro que está valendo tem de estar à vista.
+  const idMais = useId();
   const [aberto, setAberto] = useState(usados > 0);
   const camposDeLista = porLista.map((campo) => (
     <CampoSelecao
@@ -76,12 +77,14 @@ export function BarraFiltros({
         </div>
       )}
       {recolhe ? (
-        <details className="relatorios-mais-filtros" open={aberto} onToggle={(e) => { setAberto(e.currentTarget.open); }}>
-          <summary>
+        <>
+          <Botao tipo="discreto" aria-expanded={aberto} aria-controls={idMais} onClick={() => { setAberto(!aberto); }}>
             <Icone nome="filtros" tamanho={18} /> Mais filtros{usados > 0 && ` (${usados})`}
-          </summary>
-          <div>{camposDeLista}</div>
-        </details>
+          </Botao>
+          <div className="relatorios-mais-filtros" id={idMais} hidden={!aberto}>
+            {camposDeLista}
+          </div>
+        </>
       ) : (
         camposDeLista
       )}

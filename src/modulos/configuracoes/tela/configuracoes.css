@@ -19,7 +19,7 @@
   border-radius: var(--raio-grande);
 }
 .configuracoes-regras > * {
-  padding-block: 0.4rem;
+  padding-block: 0.25rem;
 }
 .configuracoes-regras > * + * {
   border-top: 1px solid var(--linha);
@@ -34,6 +34,9 @@
   font-weight: 500;
 }
 .configuracoes-regras .campo > input {
+  grid-area: 1 / 2;
+}
+.configuracoes-regras .campo:has(.campo-ajuda) > input {
   grid-area: 1 / 2 / span 2;
 }
 .configuracoes-regras .campo-erro {
@@ -50,7 +53,7 @@
   overflow-wrap: anywhere;
 }
 .configuracoes-comprovante .secundario {
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.2rem;
   text-align: left;
   font-size: 0.9375rem;
 }
@@ -59,9 +62,9 @@
 }
 .configuracoes-pecas {
   display: grid;
-  gap: 0.7rem;
-  margin-block: 0.7rem;
-  padding-block: 1rem;
+  gap: 0.6rem;
+  margin-block: 0.5rem;
+  padding-block: 0.8rem;
   border-block: 1.5px dashed var(--linha-forte);
 }
 .configuracoes-pecas i {
@@ -71,11 +74,6 @@
 }
 .configuracoes-pecas i:nth-child(2) {
   background: linear-gradient(to right, var(--linha) 40%, transparent 0 82%, var(--linha) 0);
-}
-@media (max-width: 1180px) {
-  .configuracoes-par {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 /* Cópias de segurança: primeiro como está, depois onde fica, por fim como voltar atrás */
