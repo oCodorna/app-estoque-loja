@@ -560,6 +560,11 @@
 .relatorios-tabela .tabela :is(th, td):last-child {
   padding-right: 1.4rem;
 }
+/* Caixas: uma linha para cada forma que não bateu. */
+.relatorios-diferenca-da-forma {
+  display: block;
+  white-space: nowrap;
+}
 /* Com muitas colunas, mais junta. */
 .relatorios-tabela .tabela:has(th:nth-child(9)) :is(th, td):not(:first-child, :last-child) {
   padding-inline: 0.4rem;

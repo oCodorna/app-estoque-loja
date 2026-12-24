@@ -21,8 +21,7 @@ import {
 import { useErroDoCampo } from '../../../tela/componentes/contexto-formulario';
 import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
-import { formatarDinheiro, lerDinheiro } from '../../../compartilhado/dinheiro';
-import { ErroOperacao } from '../../../tela/ponte';
+import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { formatarPontos, lerPontos } from '../calculos';
 import { SITUACOES_ESTOQUE, type FiltroProdutos, type Opcoes, type ProdutoLinha, type SituacaoEstoque } from '../contrato';
 import { MAXIMO_POR_PECA } from './ler-peca';
@@ -163,23 +162,6 @@ export function SelecaoComNovo({
   );
 }
 
-/**
- * O primeiro campo de dinheiro com um texto que não é valor. O CampoDinheiro entrega null tanto para ele quanto para o
- * vazio, e o vazio é gravado como zero: confira antes de gravar. O lucro é porcentagem e não é gravado.
- */
-export function dinheiroInvalido(dentro: Element | null): HTMLInputElement | null {
-  const campos = dentro?.querySelectorAll<HTMLInputElement>('.campo-dinheiro input:not([name="lucro"])') ?? [];
-  return (
-    [...campos].find((c) => {
-      const centavos = lerDinheiro(c.value);
-      return c.value.trim() !== '' && (centavos === null || centavos < 0);
-    }) ?? null
-  );
-}
-/** O erro que o Formulario mostra no próprio campo. */
-export const erroDeValor = (campo: HTMLInputElement) =>
-  new ErroOperacao({ codigo: 'validacao', mensagem: 'Digite um valor como 19,90.', campo: campo.name });
-
 /** Porcentagem em centésimos (3350 = 33,5%). */
 export function CampoPorcentagem({
   valor,
@@ -195,8 +177,9 @@ export function CampoPorcentagem({
   desativado?: boolean;
 }) {
   const [texto, setTexto] = useState<string | null>(null);
+  const invalido = texto !== null && texto.trim() !== '' && lerPontos(texto) === null ? 'Digite um número como 100 ou 33,5.' : null;
   return (
-    <Campo {...campo} erro={texto !== null && texto.trim() !== '' && lerPontos(texto) === null ? 'Digite um número como 100 ou 33,5.' : null}>
+    <Campo {...campo} invalido={invalido} erro={invalido}>
       {(p) => (
         <div className="campo-dinheiro">
           <input
@@ -215,7 +198,7 @@ export function CampoPorcentagem({
               aoMudar(lerPontos(e.target.value));
             }}
             onBlur={() => {
-              if (texto !== null && (texto.trim() === '' || lerPontos(texto) !== null)) setTexto(null);
+              if (!invalido) setTexto(null);
             }}
           />
           <span aria-hidden="true">%</span>

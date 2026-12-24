@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatarDia, somarMeses } from '../../../compartilhado/datas';
 import { dividirEmParcelas, formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { AvisoFixo, Botao, BuscaCliente, CampoData, CampoDinheiro, CampoNumero, Dialogo, Icone, type NomeIcone } from '../../../tela/componentes';
+import { AvisoFixo, Botao, BuscaCliente, CampoData, CampoDinheiro, CampoNumero, Dialogo, Icone, irAoValorInvalido, type NomeIcone } from '../../../tela/componentes';
 import { mensagemDoErro } from '../../../tela/ponte';
 import { campoDeNumero, minimoDoCodigo, PAUSA_MS } from '../../../tela/leitor-na-quantidade';
 import type { ClienteResumo } from '../../comum/contrato';
@@ -135,6 +135,11 @@ export function DialogoPagamento({
   const concluir = async () => {
     // Trava na hora: Enter ou clique duplo não envia duas vezes.
     if (travado.current) return;
+    const invalido = irAoValorInvalido(formulario.current);
+    if (invalido) {
+      setErro(`Em "${invalido.labels?.[0]?.textContent ?? ''}", digite um valor como 19,90.`);
+      return;
+    }
     const falha = problema();
     if (falha) {
       setErro(falha);

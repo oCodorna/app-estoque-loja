@@ -512,6 +512,8 @@ it('leitor nos valores de abrir, sangria, suprimento e fechar o caixa: não vira
   abrir('/vendas/caixa');
   await teclado.click(await screen.findByRole('button', { name: 'Abrir o caixa' }));
   await recusou(screen.getByLabelText(/Dinheiro na gaveta/));
+  // O teclado de mentira não vê que o programa limpou o campo.
+  await teclado.clear(screen.getByLabelText(/Dinheiro na gaveta/));
   await teclado.type(screen.getByLabelText(/Dinheiro na gaveta/), '100');
   expect(screen.queryByRole('alert')).toBeNull();
   await teclado.keyboard('{Enter}');
@@ -561,4 +563,57 @@ it('leitor com o cursor em "Motivo" de Trocar ou devolver: a peça nova entra e 
   expect(motivo.value).toBe(outro);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(contar('devolucoes')).toBe(0);
+});
+
+it('valor que não é valor não é gravado como zero: abrir caixa e sangria', async () => {
+  abrir('/vendas/caixa');
+  await teclado.click(await screen.findByRole('button', { name: 'Abrir o caixa' }));
+  const troco = await screen.findByLabelText('Dinheiro na gaveta agora (troco)');
+  await teclado.type(troco, '10,,5{Enter}');
+  expect((await screen.findByRole('alert')).textContent).toBe('Digite um valor como 19,90.');
+  expect(chamadas).not.toHaveBeenCalledWith('vendas.caixa.abrir');
+  await teclado.clear(troco);
+  await teclado.type(troco, '10{Enter}');
+  await teclado.click(await screen.findByRole('button', { name: /Sangria/ }));
+  const janela = within(await screen.findByRole('dialog'));
+  await teclado.type(janela.getByLabelText('Motivo'), 'Banco');
+  await teclado.type(janela.getByLabelText('Valor'), '5,,0');
+  await teclado.click(janela.getByRole('button', { name: 'Tirar dinheiro' }));
+  expect(janela.getByRole('alert').textContent).toBe('Digite um valor como 19,90.');
+  expect(document.activeElement).toBe(janela.getByLabelText('Valor'));
+  expect(chamadas).not.toHaveBeenCalledWith('vendas.caixa.lancar');
+});
+
+it('desconto em % fora do que vale não some nem vira zero', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  abrir('/vendas/nova');
+  await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+  await screen.findByLabelText('Quantidade de Saia Azul M');
+  await teclado.keyboard('{F8}');
+  const campo = await screen.findByLabelText('Desconto em %');
+  await teclado.type(campo, '150');
+  await teclado.click(screen.getByRole('button', { name: 'Aplicar' }));
+  expect(screen.getByRole('alert').textContent).toBe('Digite um número de 0 a 100, como 7,5.');
+  expect(campo).toHaveProperty('value', '150');
+  expect(document.activeElement).toBe(campo);
+});
+
+it('receber: "Cliente entregou" que não é valor não vira "valor certo"', async () => {
+  comCaixaAberto(ctx);
+  const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+  abrir('/vendas/nova');
+  await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+  await screen.findByLabelText('Quantidade de Saia Azul M');
+  await teclado.keyboard('{F9}');
+  await screen.findByRole('dialog', { name: 'Receber' });
+  await teclado.keyboard('{F1}');
+  const entregue = await screen.findByLabelText('Cliente entregou');
+  await teclado.type(entregue, '10,,0{F9}');
+  expect(await screen.findByText('Em "Cliente entregou", digite um valor como 19,90.')).toBeTruthy();
+  expect(document.activeElement).toBe(entregue);
+  expect(contar('vendas')).toBe(0);
+  await teclado.clear(entregue);
+  await teclado.type(entregue, '100{F9}');
+  await waitFor(() => { expect(contar('vendas')).toBe(1); });
 });

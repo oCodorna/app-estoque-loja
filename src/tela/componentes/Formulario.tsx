@@ -2,11 +2,12 @@ import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode
 import { ErroOperacao, mensagemDoErro } from '../ponte';
 import { AvisoFixo } from './Avisos';
 import { Botao } from './Botao';
-import { ContextoAcoes, ContextoErros } from './contexto-formulario';
+import { ContextoAcoes, ContextoErros, ContextoInvalidos, irAoValorInvalido } from './contexto-formulario';
 
 /**
  * Formulário que grava por aoSalvar. Se chamar() lançar erro com campo, a mensagem aparece no Campo de mesmo
  * nome, que recebe o foco; sem campo, aparece no alto. Enter salva e o botão trava enquanto grava.
+ * Com um valor em dinheiro ou em % que não dá para entender, não chama aoSalvar: o campo diz por quê e recebe o foco.
  *
  * Com `acoesNoPapel`, os botões não saem no fim: ponha <AcoesDoFormulario /> no `pe` do Papel. O resto continua igual.
  *   <Formulario aoSalvar={…} textoSalvar="Concluir entrada" acoesNoPapel>
@@ -31,6 +32,7 @@ export function Formulario({
 }) {
   const [erro, setErro] = useState<{ campo: string; mensagem: string } | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [invalidos, setInvalidos] = useState(false);
   const formulario = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -47,6 +49,12 @@ export function Formulario({
   const enviar = async (evento: FormEvent) => {
     evento.preventDefault();
     if (salvando) return;
+    const invalido = irAoValorInvalido(formulario.current) !== null;
+    setInvalidos(invalido);
+    if (invalido) {
+      setErro(null);
+      return;
+    }
     setSalvando(true);
     setErro(null);
     try {
@@ -73,7 +81,9 @@ export function Formulario({
     >
       {erro?.campo === '' && <AvisoFixo nivel="erro">{erro.mensagem}</AvisoFixo>}
       <ContextoAcoes value={{ salvando, textoSalvar, textoCancelar, aoCancelar }}>
-        <ContextoErros value={erro}>{children}</ContextoErros>
+        <ContextoErros value={erro}>
+          <ContextoInvalidos value={invalidos}>{children}</ContextoInvalidos>
+        </ContextoErros>
         {!acoesNoPapel && <AcoesDoFormulario />}
       </ContextoAcoes>
     </form>

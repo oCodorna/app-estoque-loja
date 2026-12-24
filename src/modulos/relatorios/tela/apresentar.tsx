@@ -11,7 +11,7 @@ const EM_DESTAQUE: Partial<Record<IdRelatorio, string>> = {
   lucro: 'Lucro bruto',
 };
 /** Acima de zero já é problema. */
-const PEDEM_ATENCAO = new Set(['Atrasado', 'Atrasadas', 'Vencido']);
+const PEDEM_ATENCAO = new Set(['Atrasado', 'Atrasadas', 'Vencido', 'Faltou na contagem']);
 
 export function numerosDaTela(r: Pick<Relatorio, 'id' | 'resumo'>): NumeroEmDestaque[] {
   const naFrente = (n: NumeroResumo) => (n.rotulo === EM_DESTAQUE[r.id] ? 0 : 1);
@@ -88,6 +88,14 @@ function conteudo(r: Relatorio, coluna: Coluna, linha: Linha): ReactNode {
   if (coluna.chave === 'dias' && r.id !== 'pecas-paradas' && Number(valor) > 0) return <b className="relatorios-negativo">{texto}</b>;
   if (coluna.chave === 'comprar') return <b className="relatorios-comprar">{texto}</b>;
   if (coluna.chave === 'classe') return <b className={`relatorios-classe relatorios-classe-${texto.toLowerCase()}`}>{texto}</b>;
+  if (r.id === 'caixas' && coluna.chave === 'diferenca' && !semValor(valor)) {
+    if (texto === 'Bateu') return <span className="relatorios-zero">{texto}</span>;
+    return texto.split('\n').map((t) => (
+      <span key={t} className={t.includes(': faltam') ? 'relatorios-diferenca-da-forma relatorios-negativo' : 'relatorios-diferenca-da-forma'}>
+        {t}
+      </span>
+    ));
+  }
   if (r.id === 'grade-furada') {
     const especial = daGrade(coluna.chave, texto);
     if (especial) return especial;

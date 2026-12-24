@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Telas de verdade ligadas ao serviço de verdade, com banco em memória: o caminho que o lojista faz. */
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,6 +204,24 @@ describe('condicional', () => {
     esquecer('rotinas.condicional.nova');
   });
 
+  it('acerto: desconto e pagamento que não são valor não gravam a venda', async () => {
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 8000, saldo: 1 });
+    const id = criarCondicional(ctx, {
+      pedido: 'pedido-1', clienteId: criarCliente(ctx, 'Ana'), retornoPrevisto: '2030-01-13', itens: [{ variacaoId: saia, quantidade: 1 }],
+    });
+    abrir(`/rotinas/condicional/${id}`);
+    await userEvent.type(await screen.findByLabelText('Comprou: Saia Azul M'), '1');
+    for (const rotulo of ['Desconto', 'Cliente entregou']) {
+      const campo = screen.getByLabelText(rotulo);
+      await userEvent.type(campo, '10,,5');
+      await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+      expect(document.activeElement).toBe(campo);
+      expect(screen.getByText('Digite um valor como 19,90.')).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await userEvent.clear(campo);
+    }
+  });
+
   it('gravar sem cliente mostra o que falta', async () => {
     abrir('/rotinas/condicional/nova');
     await userEvent.click(await screen.findByRole('button', { name: 'Gravar saída' }));
@@ -365,6 +383,28 @@ describe('leitor com o cursor fora do campo', () => {
 });
 
 describe('fiado', () => {
+  it('desconto e multa que não são valor: o recebimento e as taxas não são gravados', async () => {
+    const ana = criarCliente(ctx, 'Ana');
+    lancarDividaAntiga(ctx, { pedido: 'p-1', clienteId: ana, valorCentavos: 10000, parcelas: 1, primeiroVencimento: '2029-12-31' });
+    abrir(`/rotinas/fiado/${ana}`);
+    await userEvent.click(await screen.findByRole('button', { name: /Receber 1 parcela/ }));
+    const janela = within(await screen.findByRole('dialog'));
+    await userEvent.type(janela.getByLabelText('Desconto'), '10,,5');
+    await userEvent.click(janela.getByRole('button', { name: /^Receber R/ }));
+    expect(janela.getByText('Digite um valor como 19,90.')).toBeTruthy();
+    expect(document.activeElement).toBe(janela.getByLabelText('Desconto'));
+    expect(pedidos).not.toContain('rotinas.fiado.receber');
+    cleanup();
+    abrir('/rotinas/fiado');
+    await userEvent.click(await screen.findByRole('button', { name: 'Multa e juros' }));
+    const multa = await screen.findByLabelText('Multa (%)');
+    await userEvent.clear(multa);
+    await userEvent.type(multa, '2,,5');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(document.activeElement).toBe(multa);
+    expect(pedidos).not.toContain('configuracoes.loja.gravar');
+  });
+
   it('recebe parte em duas formas; clique duplo não recebe duas vezes', async () => {
     const cliente = criarCliente(ctx, 'Bia');
     lancarDividaAntiga(ctx, { pedido: 'pedido-1', clienteId: cliente, valorCentavos: 10000, parcelas: 2, primeiroVencimento: '2029-12-31' });

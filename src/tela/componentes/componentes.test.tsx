@@ -12,6 +12,7 @@ import {
   CampoTexto,
   Formulario,
   ProvedorConfirmacao,
+  Recolhido,
   SeletorGrade,
   Tabela,
   useConfirmar,
@@ -116,6 +117,39 @@ describe('Formulario', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Já existe.');
     await waitFor(() => { expect(document.activeElement).toBe(screen.getByLabelText('Nome')); });
+  });
+
+  it('valor em dinheiro que não é valor não é gravado: o campo diz por quê e recebe o cursor, mesmo numa parte fechada', async () => {
+    const aoSalvar = vi.fn(async () => undefined);
+    function Teste() {
+      const [valor, setValor] = useState<number | null>(null);
+      return (
+        <Formulario aoSalvar={aoSalvar}>
+          <CampoTexto rotulo="Motivo" valor="" aoMudar={() => undefined} />
+          <Recolhido titulo="Mais">
+            <CampoDinheiro rotulo="Juros" valor={valor} aoMudar={setValor} />
+          </Recolhido>
+        </Formulario>
+      );
+    }
+    render(<Teste />);
+    const campo = screen.getByLabelText<HTMLInputElement>('Juros');
+    const parte = campo.closest('details');
+    if (parte) parte.open = true;
+    await userEvent.type(campo, '10,,5{Enter}');
+    expect(screen.getByRole('alert').textContent).toBe('Digite um valor como 19,90.');
+    if (parte) parte.open = false;
+    screen.getByLabelText('Motivo').focus();
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(aoSalvar).not.toHaveBeenCalled();
+    expect(parte?.open).toBe(true);
+    expect(document.activeElement).toBe(campo);
+    expect(campo.value).toBe('10,,5');
+    // Vazio continua valendo.
+    await userEvent.clear(campo);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.type(campo, '{Enter}');
+    expect(aoSalvar).toHaveBeenCalledOnce();
   });
 
   it('erro sem campo aparece no alto e rola até ele', async () => {
