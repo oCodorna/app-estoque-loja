@@ -307,6 +307,7 @@
   padding-block: 0.5rem;
 }
 .rotinas-contagem-lista .linha-peca b {
+  display: block;
   text-wrap: balance;
 }
 .rotinas-contagem-quantas {
@@ -396,6 +397,19 @@
   }
 }
 
+/* Monitor grande: o quadro cresce junto. */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .rotinas-ultima-numero strong {
+    font-size: 18rem;
+  }
+  .rotinas-ultima-numero .peca-mini {
+    --lado: 260px !important;
+  }
+  .rotinas-ultima-nome {
+    font-size: 4rem;
+  }
+}
+
 /* Digitar quantidade: um número grande e mais nada. */
 .rotinas-quantas {
   display: grid;
@@ -448,4 +462,18 @@
 }
 :root:has(.barra-presa .rotinas-destino) .avisos {
   bottom: 10.5rem;
+}
+@media (min-width: 1181px) {
+  .pagina:has(> .rotinas-resultado) .tabela th {
+    white-space: nowrap;
+  }
+}
+/* Tela estreita: custo numa linha, venda na outra, para os três números caberem lado a lado. */
+.rotinas-em-reais > span {
+  white-space: nowrap;
+}
+@media (max-width: 1180px) {
+  .rotinas-em-reais > span:not(.so-na-larga) {
+    display: block;
+  }
 }

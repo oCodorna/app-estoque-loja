@@ -38,6 +38,16 @@ const DIFERENCAS: Coluna<LinhaRevisao>[] = [
 const NAO_CONTADAS: Coluna<LinhaRevisao>[] = [NO_PROGRAMA, { ...VALOR, titulo: 'Valor a custo do estoque' }];
 const RECONTAR: Coluna<LinhaRevisao>[] = [{ titulo: 'Contada', alinhar: 'direita', conteudo: (l) => (l.contada > 0 ? l.contada : '—') }];
 
+function EmReais({ custoCentavos, vendaCentavos }: { custoCentavos: number; vendaCentavos: number }) {
+  return (
+    <span className="rotinas-em-reais">
+      <span>{formatarDinheiro(custoCentavos)} a custo</span>
+      <span className="so-na-larga"> · </span>
+      <span>{formatarDinheiro(vendaCentavos)} na venda</span>
+    </span>
+  );
+}
+
 export function TelaRevisao() {
   const id = Number(useParams().id);
   const navegar = useNavigate();
@@ -148,12 +158,12 @@ export function TelaRevisao() {
                 rotulo: 'Faltando',
                 alerta: r.falta.pecas > 0,
                 valor: plural(r.falta.pecas, 'peça', 'peças'),
-                detalhe: `${formatarDinheiro(r.falta.custoCentavos)} a custo · ${formatarDinheiro(r.falta.vendaCentavos)} na venda`,
+                detalhe: <EmReais {...r.falta} />,
               },
               {
                 rotulo: 'Sobrando',
                 valor: plural(r.sobra.pecas, 'peça', 'peças'),
-                detalhe: `${formatarDinheiro(r.sobra.custoCentavos)} a custo · ${formatarDinheiro(r.sobra.vendaCentavos)} na venda`,
+                detalhe: <EmReais {...r.sobra} />,
               },
               { rotulo: 'Bateram certinho', valor: r.certas, detalhe: r.certas === 1 ? 'tamanho e cor' : 'tamanhos e cores' },
             ]}
