@@ -346,7 +346,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
                 <CampoCaixa rotulo="Criar as contas a pagar desta compra" marcado={comContas} aoMudar={setComContas} />
                 {comContas && (
                   <>
-                    <div className="estoque-dois">
+                    <div className="estoque-vezes">
                       <CampoNumero
                         rotulo="Em quantas vezes"
                         valor={quantasParcelas}
@@ -452,7 +452,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
             <div className="estoque-procura">
               <CampoBusca<Achado>
                 rotulo="Procurar produto"
-                dica="Digite o nome ou passe o leitor: cada passada soma 1 peça"
+                dica="Digite ou passe o leitor"
                 buscar={async (texto) => {
                   const peca = await chamar('comum.pecas.porCodigo', { codigo: texto });
                   if (peca) return [{ tipo: 'peca', peca }];
@@ -500,7 +500,7 @@ function Editar({ rascunho, blocosIniciais }: { rascunho: EntradaCompleta | null
               />
             ))}
             {blocos.length === 0 && (
-              <EstadoVazio titulo="Nenhum produto ainda.">Procure acima pelo nome, passe o leitor ou cadastre um novo.</EstadoVazio>
+              <EstadoVazio titulo="Nenhum produto ainda.">Procure acima pelo nome ou passe o leitor: cada passada soma 1 peça.</EstadoVazio>
             )}
           </Grupo>
         </ComPapel>
