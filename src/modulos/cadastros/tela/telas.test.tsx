@@ -33,11 +33,11 @@ it('mudar a ordem: a fita acompanha e o foco segue o tamanho até a ponta', asyn
   expect(fita()).toEqual(['P', 'M', 'G']);
   await userEvent.keyboard('{Enter}');
   await waitFor(() => { expect(fita()).toEqual(['M', 'P', 'G']); });
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Descer P');
+  await waitFor(() => { expect(document.activeElement?.getAttribute('aria-label')).toBe('Descer P'); });
   await userEvent.keyboard('{Enter}');
   await waitFor(() => { expect(fita()).toEqual(['M', 'G', 'P']); });
   // Não desce mais: o foco passa para o outro botão, em vez de se perder.
-  expect(document.activeElement?.getAttribute('aria-label')).toBe('Subir P');
+  await waitFor(() => { expect(document.activeElement?.getAttribute('aria-label')).toBe('Subir P'); });
 });
 
 it('Editar abre o cadastro da linha; o item do programa não tem esse botão', async () => {
