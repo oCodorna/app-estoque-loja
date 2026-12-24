@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CampoData, CampoDinheiro, CampoTexto, CampoTextoLongo, Dialogo, Formulario, useAvisos } from '../../../tela/componentes';
+import { CampoData, CampoDinheiro, CampoTexto, CampoTextoLongo, Dialogo, Formulario, Recolhido, useAvisos } from '../../../tela/componentes';
 import { chamar } from '../../../tela/ponte';
 import type { DadosCliente } from '../contrato';
 
@@ -23,7 +23,7 @@ export function DialogoCliente({
     },
   });
   return (
-    <Dialogo titulo={cliente ? 'Editar cliente' : 'Novo cliente'} aoFechar={aoFechar} largo>
+    <Dialogo titulo={cliente ? 'Editar cliente' : 'Novo cliente'} aoFechar={aoFechar}>
       <Formulario
         aoCancelar={aoFechar}
         aoSalvar={async () => {
@@ -42,20 +42,9 @@ export function DialogoCliente({
           aoSalvar(id, dados.nome.trim());
         }}
       >
+        <CampoTexto rotulo="Nome" {...texto('nome')} />
         <div className="campos-lado-a-lado">
-          <CampoTexto rotulo="Nome" {...texto('nome')} />
           <CampoTexto rotulo="Telefone" {...texto('telefone')} />
-          <CampoTexto rotulo="CPF" ajuda="Pode deixar vazio." {...texto('documento')} />
-          <CampoData
-            rotulo="Nascimento"
-            nome="nascimento"
-            valor={dados.nascimento ?? ''}
-            aoMudar={(nascimento) => {
-              setDados((d) => ({ ...d, nascimento }));
-            }}
-          />
-          <CampoTexto rotulo="Endereço" {...texto('endereco')} />
-          <CampoTexto rotulo="E-mail" {...texto('email')} />
           <CampoDinheiro
             rotulo="Limite de fiado"
             nome="limiteFiadoCentavos"
@@ -66,7 +55,22 @@ export function DialogoCliente({
             }}
           />
         </div>
-        <CampoTextoLongo rotulo="Observação" {...texto('observacao')} />
+        <Recolhido titulo="Mais dados" resumo="CPF, nascimento, endereço, e-mail e observação">
+          <div className="campos-lado-a-lado">
+            <CampoTexto rotulo="CPF" {...texto('documento')} />
+            <CampoData
+              rotulo="Nascimento"
+              nome="nascimento"
+              valor={dados.nascimento ?? ''}
+              aoMudar={(nascimento) => {
+                setDados((d) => ({ ...d, nascimento }));
+              }}
+            />
+          </div>
+          <CampoTexto rotulo="Endereço" {...texto('endereco')} />
+          <CampoTexto rotulo="E-mail" {...texto('email')} />
+          <CampoTextoLongo rotulo="Observação" {...texto('observacao')} />
+        </Recolhido>
       </Formulario>
     </Dialogo>
   );

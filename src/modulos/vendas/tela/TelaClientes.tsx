@@ -6,39 +6,36 @@ import {
   AvisoFixo,
   Botao,
   CampoCaixa,
+  Dados,
+  EstadoErro,
   EstadoVazio,
+  Icone,
+  Numeros,
   Pagina,
+  Recolhido,
+  Situacao,
   Tabela,
+  Trocador,
   useAvisos,
   useConfirmar,
   type Coluna,
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteLista } from '../contrato';
-import { Dados, Voltar } from './comum';
+import { ValorComSinal, Voltar } from './comum';
 import { DialogoCliente } from './FormularioCliente';
 import { hojeNaTela } from './guardado';
 import { COLUNAS_VENDA, ListaDevolucoes } from './TelaVendas';
 
+/** Quem não deve fica com a linha em branco: o olho vai direto para quem deve. */
 const COLUNAS: Coluna<ClienteLista>[] = [
   {
     titulo: 'Nome',
     ordenarPor: (c) => c.nome,
     conteudo: (c) => (
       <>
-        {c.nome} {!c.ativo && <span className="etiqueta">Inativo</span>}
-      </>
-    ),
-  },
-  { titulo: 'Telefone', conteudo: (c) => c.telefone ?? '—' },
-  {
-    titulo: 'Deve',
-    alinhar: 'direita',
-    ordenarPor: (c) => c.dividaCentavos,
-    conteudo: (c) => (
-      <>
-        {formatarDinheiro(c.dividaCentavos)}
-        {c.vencidoCentavos > 0 && <div className="campo-erro">{formatarDinheiro(c.vencidoCentavos)} atrasado</div>}
+        <b>{c.nome}</b> {!c.ativo && <Situacao>Inativo</Situacao>}
+        <div className="secundario">{c.telefone ?? 'Sem telefone'}</div>
       </>
     ),
   },
@@ -46,7 +43,21 @@ const COLUNAS: Coluna<ClienteLista>[] = [
     titulo: 'Crédito na loja',
     alinhar: 'direita',
     ordenarPor: (c) => c.creditoCentavos,
-    conteudo: (c) => formatarDinheiro(c.creditoCentavos),
+    conteudo: (c) => (c.creditoCentavos > 0 ? formatarDinheiro(c.creditoCentavos) : <span className="so-leitor">Sem crédito</span>),
+  },
+  {
+    titulo: 'Deve',
+    alinhar: 'direita',
+    ordenarPor: (c) => c.dividaCentavos,
+    conteudo: (c) =>
+      c.dividaCentavos > 0 ? (
+        <>
+          <b className="vendas-deve">{formatarDinheiro(c.dividaCentavos)}</b>
+          {c.vencidoCentavos > 0 && <div className="vendas-atrasado">{formatarDinheiro(c.vencidoCentavos)} atrasado</div>}
+        </>
+      ) : (
+        <span className="so-leitor">Não deve</span>
+      ),
   },
 ];
 
@@ -65,11 +76,11 @@ export function TelaClientes() {
             setNovo(true);
           }}
         >
-          Novo cliente
+          <Icone nome="mais" tamanho={18} /> Novo cliente
         </Botao>
       }
     >
-      {clientes.erro && <p role="alert">{clientes.erro}</p>}
+      {clientes.erro && <EstadoErro aoTentarDeNovo={clientes.recarregar}>{clientes.erro}</EstadoErro>}
       <Tabela
         rotulo="Clientes"
         linhas={clientes.dados}
@@ -98,10 +109,13 @@ export function TelaClientes() {
   );
 }
 
+type Assunto = 'parcelas' | 'compras' | 'trocas' | 'credito';
+
 export function TelaCliente() {
   const id = Number(useParams()['id']);
   const consulta = useConsulta('vendas.clientes.obter', { id });
   const [editando, setEditando] = useState(false);
+  const [assunto, setAssunto] = useState<Assunto | null>(null);
   const avisos = useAvisos();
   const confirmar = useConfirmar();
   const navegar = useNavigate();
@@ -110,7 +124,7 @@ export function TelaCliente() {
   if (!c) {
     return (
       <Pagina titulo="Cliente" acoes={voltar}>
-        <p role={consulta.erro ? 'alert' : undefined}>{consulta.erro ?? 'Carregando…'}</p>
+        {consulta.erro ? <EstadoErro aoTentarDeNovo={consulta.recarregar}>{consulta.erro}</EstadoErro> : <p className="carregando">Carregando…</p>}
       </Pagina>
     );
   }
@@ -133,32 +147,57 @@ export function TelaCliente() {
       avisos.erro(erro);
     }
   };
+  const deve = c.dividaCentavos > 0;
+  const numeroDeve = {
+    rotulo: 'Deve',
+    valor: formatarDinheiro(c.dividaCentavos),
+    ...(c.vencidoCentavos > 0 ? { alerta: true, detalhe: `${formatarDinheiro(c.vencidoCentavos)} atrasado` } : {}),
+  };
+  const numeroComprou = { rotulo: 'Já comprou', valor: formatarDinheiro(c.compradoCentavos) };
+  const assuntos: { valor: Assunto; rotulo: string }[] = [
+    ...(c.parcelas.length > 0 ? [{ valor: 'parcelas' as const, rotulo: 'Parcelas em aberto' }] : []),
+    { valor: 'compras', rotulo: 'Compras' },
+    ...(c.devolucoes.length > 0 ? [{ valor: 'trocas' as const, rotulo: 'Trocas e devoluções' }] : []),
+    ...(c.creditos.length > 0 ? [{ valor: 'credito' as const, rotulo: 'Crédito na loja' }] : []),
+  ];
+  // Quem deve abre nas parcelas. O assunto escolhido pode sumir: a última parcela foi paga, por exemplo.
+  const mostrar = (assuntos.find((a) => a.valor === assunto) ?? assuntos[0])?.valor ?? 'compras';
   return (
-    <Pagina titulo={c.nome} descricao={c.telefone ?? 'Sem telefone'} acoes={voltar}>
-      {!c.ativo && <AvisoFixo nivel="info">Este cliente está inativo.</AvisoFixo>}
-      {c.vencidoCentavos > 0 && (
-        <AvisoFixo nivel="atencao">Tem {formatarDinheiro(c.vencidoCentavos)} de fiado atrasado.</AvisoFixo>
+    <Pagina
+      titulo={c.nome}
+      descricao={c.telefone ?? 'Sem telefone'}
+      acoes={
+        <>
+          {voltar}
+          <Botao
+            onClick={() => {
+              setEditando(true);
+            }}
+          >
+            <Icone nome="lapis" tamanho={18} /> Editar cadastro
+          </Botao>
+          <Botao tipo={deve ? 'principal' : 'comum'} onClick={() => void navegar(`/rotinas/fiado/${id}`)}>
+            <Icone nome="fiado" tamanho={18} /> {deve ? 'Receber fiado' : 'Ver fiado'}
+          </Botao>
+        </>
+      }
+    >
+      {!c.ativo && (
+        <AvisoFixo nivel="info" acao={<Botao onClick={() => void mudarAtivo()}>Reativar</Botao>}>
+          Este cliente está inativo.
+        </AvisoFixo>
       )}
-      <div className="pagina-acoes">
-        <Botao tipo={c.dividaCentavos > 0 ? 'principal' : 'comum'} onClick={() => void navegar(`/rotinas/fiado/${id}`)}>
-          {c.dividaCentavos > 0 ? 'Receber fiado' : 'Ver fiado'}
-        </Botao>
-        <Botao
-          onClick={() => {
-            setEditando(true);
-          }}
-        >
-          Editar cadastro
-        </Botao>
-        <Botao onClick={() => void mudarAtivo()}>{c.ativo ? 'Desativar' : 'Reativar'}</Botao>
-      </div>
-      <div className="cartao">
+      <Numeros
+        itens={[
+          deve ? numeroDeve : numeroComprou,
+          { rotulo: 'Crédito na loja', valor: formatarDinheiro(c.creditoCentavos) },
+          { rotulo: 'Limite de fiado', valor: c.limiteFiadoCentavos === null ? 'Sem limite' : formatarDinheiro(c.limiteFiadoCentavos) },
+          deve ? numeroComprou : numeroDeve,
+        ]}
+      />
+      <Recolhido titulo="Cadastro" resumo="CPF, nascimento, endereço, e-mail e observação">
         <Dados
           itens={[
-            ['Deve', <strong key="d">{formatarDinheiro(c.dividaCentavos)}</strong>],
-            ['Crédito na loja', <strong key="c">{formatarDinheiro(c.creditoCentavos)}</strong>],
-            ['Já comprou', formatarDinheiro(c.compradoCentavos)],
-            ['Limite de fiado', c.limiteFiadoCentavos === null ? 'Sem limite' : formatarDinheiro(c.limiteFiadoCentavos)],
             ['CPF', c.documento ?? '—'],
             ['Nascimento', c.nascimento ? formatarDia(c.nascimento) : '—'],
             ['Endereço', c.endereco ?? '—'],
@@ -166,62 +205,61 @@ export function TelaCliente() {
           ]}
         />
         {c.observacao && <p className="vendas-observacao">Observação: {c.observacao}</p>}
-      </div>
-      {c.parcelas.length > 0 && (
-        <>
-          <h2>Parcelas em aberto</h2>
-          <Tabela
-            rotulo="Parcelas em aberto"
-            linhas={c.parcelas}
-            chave={(p) => p.id}
-            colunas={[
-              {
-                titulo: 'Vencimento',
-                conteudo: (p) => (
-                  <>
-                    {formatarDia(p.vencimento)} {p.vencimento < hojeNaTela() && <span className="etiqueta vendas-etiqueta-cancelada">Atrasada</span>}
-                  </>
-                ),
-              },
-              { titulo: 'De onde veio', conteudo: (p) => (
+        {c.ativo && (
+          <Botao tipo="discreto" className="vendas-cancelar" onClick={() => void mudarAtivo()}>
+            Desativar
+          </Botao>
+        )}
+      </Recolhido>
+      {assuntos.length > 1 ? <Trocador rotulo="O que mostrar" valor={mostrar} aoMudar={setAssunto} opcoes={assuntos} /> : <h2>Compras</h2>}
+      {mostrar === 'parcelas' && (
+        <Tabela
+          rotulo="Parcelas em aberto"
+          linhas={c.parcelas}
+          chave={(p) => p.id}
+          colunas={[
+            {
+              titulo: 'Vencimento',
+              conteudo: (p) => (
+                <>
+                  <b>{formatarDia(p.vencimento)}</b> {p.vencimento < hojeNaTela() && <Situacao nivel="erro">Atrasada</Situacao>}
+                </>
+              ),
+            },
+            {
+              titulo: 'De onde veio',
+              conteudo: (p) => (
                 <>
                   {p.vendaId ? <Link to={`/vendas/feitas/${p.vendaId}`}>Venda nº {p.vendaId}</Link> : 'Dívida do caderno'}, {p.numero}ª parcela
                 </>
-              ) },
-              { titulo: 'Falta pagar', alinhar: 'direita', conteudo: (p) => formatarDinheiro(p.abertoCentavos) },
-            ]}
-          />
-        </>
+              ),
+            },
+            { titulo: 'Falta pagar', alinhar: 'direita', conteudo: (p) => <b>{formatarDinheiro(p.abertoCentavos)}</b> },
+          ]}
+        />
       )}
-      <h2>Compras</h2>
-      <Tabela
-        rotulo="Compras"
-        linhas={c.compras}
-        colunas={COLUNAS_VENDA.filter((coluna) => coluna.titulo !== 'Cliente')}
-        chave={(v) => v.id}
-        aoAbrir={(v) => void navegar(`/vendas/feitas/${v.id}`)}
-        vazio={<EstadoVazio titulo="Ainda não comprou nada." />}
-      />
-      {c.devolucoes.length > 0 && (
-        <>
-          <h2>Trocas e devoluções</h2>
-          <ListaDevolucoes devolucoes={c.devolucoes} />
-        </>
+      {mostrar === 'compras' && (
+        <Tabela
+          rotulo="Compras"
+          linhas={c.compras}
+          colunas={COLUNAS_VENDA.filter((coluna) => coluna.titulo !== 'Cliente')}
+          chave={(v) => v.id}
+          aoAbrir={(v) => void navegar(`/vendas/feitas/${v.id}`)}
+          vazio={<EstadoVazio titulo="Ainda não comprou nada." />}
+        />
       )}
-      {c.creditos.length > 0 && (
-        <>
-          <h2>Crédito na loja: entradas e usos</h2>
-          <Tabela
-            rotulo="Crédito na loja"
-            linhas={c.creditos}
-            chave={(k) => k.id}
-            colunas={[
-              { titulo: 'Data', conteudo: (k) => formatarMomento(k.criadoEm) },
-              { titulo: 'Motivo', conteudo: (k) => k.motivo },
-              { titulo: 'Valor', alinhar: 'direita', conteudo: (k) => formatarDinheiro(k.valorCentavos) },
-            ]}
-          />
-        </>
+      {mostrar === 'trocas' && <ListaDevolucoes devolucoes={c.devolucoes} />}
+      {mostrar === 'credito' && (
+        <Tabela
+          rotulo="Crédito na loja"
+          linhas={c.creditos}
+          chave={(k) => k.id}
+          colunas={[
+            { titulo: 'Data', conteudo: (k) => formatarMomento(k.criadoEm) },
+            { titulo: 'Motivo', conteudo: (k) => k.motivo },
+            { titulo: 'Valor', alinhar: 'direita', conteudo: (k) => <ValorComSinal centavos={k.valorCentavos} /> },
+          ]}
+        />
       )}
       {editando && (
         <DialogoCliente

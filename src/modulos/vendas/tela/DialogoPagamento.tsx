@@ -6,11 +6,15 @@ import { mensagemDoErro } from '../../../tela/ponte';
 import type { ClienteResumo } from '../../comum/contrato';
 import { FORMAS_VENDA, type FiadoTela, type FormaVenda, type PagamentoTela } from '../contrato';
 import { rotuloForma } from './comum';
+import { campoDeNumero, minimoDoCodigo, PAUSA_MS } from './leitor-na-quantidade';
 import { hojeNaTela, type LinhaPagamento } from './guardado';
 
 /** Formas que aparecem uma vez só; cartão e Pix podem repetir (dois cartões, por exemplo). */
 const UMA_VEZ: readonly FormaVenda[] = ['dinheiro', 'crediario', 'credito_loja'];
-/** Um leitor de código de barras digita 8 ou mais números seguidos, muito mais rápido que uma pessoa. */
+/**
+ * Um leitor de código de barras digita 8 ou mais números seguidos, muito mais rápido que uma pessoa.
+ * Fora dos campos de número, só a velocidade diz que é o leitor: numa data, oito números seguidos são normais.
+ */
 const LEITOR = { digitos: 8, intervaloMs: 50 };
 
 const ICONES: Record<FormaVenda, NomeIcone> = {
@@ -55,7 +59,12 @@ export function DialogoPagamento({
   const travado = useRef(false);
   const formulario = useRef<HTMLFormElement>(null);
   const focoPedido = useRef<string | null>(null);
-  const leitura = useRef({ digitos: 0, ultimo: 0, antes: linhas });
+  const leitura = useRef<{ digitos: number; ultimo: number; antes: LinhaPagamento[]; alvo: EventTarget | null }>({
+    digitos: 0,
+    ultimo: -Infinity,
+    antes: linhas,
+    alvo: null,
+  });
 
   useEffect(() => {
     if (!focoPedido.current) return;
@@ -159,10 +168,13 @@ export function DialogoPagamento({
       void concluir();
     } else if (/^\d$/.test(e.key)) {
       const agora = e.timeStamp;
-      if (agora - leitura.current.ultimo > LEITOR.intervaloMs) leitura.current = { digitos: 0, ultimo: agora, antes: linhas };
+      const pausa = campoDeNumero(e.target) ? PAUSA_MS : LEITOR.intervaloMs;
+      if (e.target !== leitura.current.alvo || agora - leitura.current.ultimo > pausa) {
+        leitura.current = { digitos: 0, ultimo: agora, antes: linhas, alvo: e.target };
+      }
       leitura.current.digitos += 1;
       leitura.current.ultimo = agora;
-    } else if (e.key === 'Enter' && leitura.current.digitos >= LEITOR.digitos) {
+    } else if ((e.key === 'Enter' || e.key === 'Tab') && leitura.current.digitos >= (campoDeNumero(e.target) ? minimoDoCodigo(e.target) : LEITOR.digitos)) {
       // Passaram o leitor com o recebimento aberto: não é um valor.
       e.preventDefault();
       aoMudar(leitura.current.antes);
@@ -170,6 +182,9 @@ export function DialogoPagamento({
       setVersao((v) => v + 1);
       focoPedido.current = 'concluir';
       setErro('Para incluir outra peça, volte para a venda com a tecla Esc.');
+    } else if (e.key !== 'Shift') {
+      leitura.current.digitos = 0;
+      leitura.current.ultimo = -Infinity;
     }
   };
 
@@ -227,27 +242,37 @@ export function DialogoPagamento({
         </div>
         <div className="vendas-pagar-corpo">
         <div className="vendas-formas" role="group" aria-label="Formas de pagamento">
-          {FORMAS_VENDA.map((forma, i) => (
-            <Botao
-              key={forma}
-              data-foco={`forma-${forma}`}
-              onClick={() => {
-                adicionar(forma);
-              }}
-            >
-              <Icone nome={ICONES[forma]} />
-              <span>
-                {rotuloForma(forma)}
-                {forma === 'credito_loja' && cliente ? ` (${formatarDinheiro(creditoDisponivel)})` : ''}
-              </span>
-              <kbd>F{i + 1}</kbd>
-            </Botao>
-          ))}
+          {FORMAS_VENDA.map((forma, i) => {
+            const usada = linhas.some((l) => l.forma === forma);
+            return (
+              <Botao
+                key={forma}
+                className={usada ? 'vendas-forma-usada' : ''}
+                data-foco={`forma-${forma}`}
+                onClick={() => {
+                  adicionar(forma);
+                }}
+              >
+                <Icone nome={usada ? 'feito' : ICONES[forma]} />
+                <span>
+                  {rotuloForma(forma)}
+                  {forma === 'credito_loja' && cliente ? ` (${formatarDinheiro(creditoDisponivel)})` : ''}
+                  {usada && <span className="so-leitor">, já usada</span>}
+                </span>
+                <kbd>F{i + 1}</kbd>
+              </Botao>
+            );
+          })}
         </div>
         {cliente ? (
           <p>
             Cliente: <strong>{cliente.nome}</strong>
-            {cliente.dividaCentavos > 0 && ` · já deve ${formatarDinheiro(cliente.dividaCentavos)}`}
+            {cliente.dividaCentavos > 0 && (
+              <>
+                {' · '}
+                <b className="vendas-deve">já deve {formatarDinheiro(cliente.dividaCentavos)}</b>
+              </>
+            )}
           </p>
         ) : (
           aoEscolherCliente && (
