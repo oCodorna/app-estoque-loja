@@ -8,6 +8,7 @@ import { telas } from '../modulos/telas';
 import { AvisoRelogio } from './AvisoRelogio';
 import { AvisoFixo, Botao, Dialogo, EstadoVazio, Pagina, ProvedorAvisos, ProvedorConfirmacao, Simbolo } from './componentes';
 import { Menu } from './componentes/Menu';
+import { Procurar } from './componentes/Procurar';
 import { useConsulta, useEvento } from './ponte';
 
 export function App() {
@@ -26,6 +27,7 @@ function Moldura() {
   const inicial = useConsulta('configuracoes.backup.situacao');
   const [recente, setRecente] = useState<SituacaoBackup | null>(null);
   const [fechando, setFechando] = useState(false);
+  const [procurando, setProcurando] = useState(false);
   const relogioInicial = useConsulta('configuracoes.relogio.situacao');
   const [relogioRecente, setRelogioRecente] = useState<SituacaoRelogio | null>(null);
   const relogio = relogioRecente ?? relogioInicial.dados;
@@ -79,7 +81,8 @@ function Moldura() {
       >
         Pular o menu
       </a>
-      <Menu telas={telas} loja={config?.['loja.nome'] ?? CONFIG_PADRAO['loja.nome']} backup={situacaoBackup} />
+      <Menu telas={telas} loja={config?.['loja.nome'] ?? CONFIG_PADRAO['loja.nome']} backup={situacaoBackup} aoProcurar={setProcurando} />
+      <Procurar telas={telas} aberta={procurando} aoMudar={setProcurando} />
       <main id="conteudo" className="conteudo" tabIndex={-1}>
         <FaixaBackup situacao={situacaoBackup} />
         <BarreiraDeErro key={pathname}>

@@ -1390,6 +1390,73 @@ option {
   font: 700 1.2rem var(--letra-titulo);
   color: var(--texto);
 }
+.menu-com-lupa {
+  display: flex;
+  gap: 2px;
+}
+.menu-com-lupa > a {
+  flex: 1;
+}
+.menu-lupa {
+  width: 2.5rem;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0;
+}
+.dialogo:has(> .procurar) {
+  width: min(38rem, 94vw);
+  margin-top: 9vh;
+}
+.procurar-campo {
+  width: 100%;
+  min-height: 3rem;
+  font-size: 1.1rem;
+}
+/* Altura certa desde o começo: a janela não pula enquanto se digita. */
+.procurar-achados {
+  height: min(24rem, 52vh);
+  overflow-y: auto;
+  margin-top: 0.8rem;
+}
+.procurar-achados > p[role='alert'] {
+  color: var(--erro);
+  font-weight: 600;
+}
+.procurar-grupo {
+  margin: 0.4rem 0 0.15rem;
+  font-size: var(--letra-rotulo);
+  font-weight: 600;
+  color: var(--texto-fraco);
+}
+.procurar-achado {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+.procurar-achado > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  align-items: baseline;
+}
+.procurar-achado b {
+  font-weight: 600;
+}
+.procurar-achado small {
+  font-size: 0.9375rem;
+  color: var(--texto-fraco);
+}
+.procurar-achado[aria-selected='true'] {
+  background: var(--marca-clara);
+  color: var(--marca-escura);
+}
+.procurar-teclas {
+  margin-top: 0.8rem;
+}
 .estado-icone,
 .dialogo-icone {
   display: grid;
