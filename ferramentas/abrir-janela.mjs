@@ -34,6 +34,27 @@ mkdirSync(imagens, { recursive: true });
 const dados = mkdtempSync(join(tmpdir(), 'estoque-janela-'));
 const tela = process.env.DISPLAY ? { display: process.env.DISPLAY, parar: () => undefined } : await abrirTelaVirtual();
 let programa;
+/** De Contas a pagar para Balanço com o menu rolado: a gaveta já ficou escondida assim, e o clique nela caía na tela de trás. */
+async function gavetaComMenuRolado(programa, pagina) {
+  const tamanho = (t) => programa.evaluate(({ BrowserWindow }, novo) => {
+    const j = BrowserWindow.getAllWindows()[0];
+    const antes = j.getContentSize();
+    j.unmaximize();
+    j.setContentSize(...novo);
+    return antes;
+  }, t);
+  const antes = await tamanho([1366, 560]);
+  await irPeloMenu(pagina, 'Contas a pagar');
+  await pagina.locator('.menu-rolagem').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await pagina.locator('.menu-rolou').waitFor();
+  await pagina.getByRole('navigation').getByRole('button', { name: 'Rotinas' }).click();
+  await pagina.screenshot({ path: join(imagens, 'gaveta-menu-rolado.png') });
+  await pagina.getByRole('navigation').getByRole('link', { name: 'Balanço', exact: true }).click();
+  await pagina.getByRole('heading', { level: 1, name: 'Balanço' }).waitFor();
+  conferir(true, 'foi de Contas a pagar para Balanço com o menu rolado');
+  await tamanho(antes);
+}
+
 try {
   programa = await _electron.launch({
     executablePath: caminhoElectron,
@@ -63,6 +84,8 @@ try {
   }
   conferir(links.length > 0, `${links.length} telas do menu abriram`);
 
+  await gavetaComMenuRolado(programa, pagina);
+
   await irPeloMenu(pagina, 'Marcas');
   await pagina.getByRole('button', { name: 'Nova marca' }).click();
   await pagina.keyboard.type('Marca de Teste');
@@ -82,7 +105,7 @@ try {
   await pagina.getByRole('button', { name: /^Restaurar cópia de/ }).last().click();
   await pagina.screenshot({ path: join(imagens, 'restaurar.png') });
   await pagina.getByRole('button', { name: 'Restaurar cópia', exact: true }).click();
-  await pagina.getByText('Guardada antes de restaurar').waitFor();
+  await pagina.getByText('Guardada antes de restaurar').filter({ visible: true }).waitFor();
   await irPeloMenu(pagina, 'Marcas');
   await pagina.getByText('Nenhuma marca cadastrada.').waitFor();
   conferir(true, 'restaurou uma cópia pela tela, guardando antes o estado atual');
