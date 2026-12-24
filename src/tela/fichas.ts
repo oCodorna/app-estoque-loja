@@ -75,14 +75,15 @@ export function coresDaFicha(ficha: ProdutoCompleto): { nome: string; hex: strin
   return [...new Map(usadas(ficha.variacoes).map((v) => [v.corId, { nome: v.corNome, hex: v.corHex }])).values()];
 }
 
-/** Soma as cores: quantas peças há de cada tamanho. */
+/** Soma as cores: quantas peças há de cada tamanho, e se a soma chega à soma dos mínimos. */
 export function tamanhosDaFicha(ficha: ProdutoCompleto): TamanhoNaRegua[] {
-  const soma = new Map<number, TamanhoNaRegua>();
-  for (const v of usadas(ficha.variacoes)) {
-    const t = soma.get(v.tamanhoId) ?? { nome: v.tamanhoNome, quantidade: 0, baixo: false };
-    t.quantidade += v.disponivel;
-    if (v.disponivel < (v.estoqueMinimo ?? ficha.estoqueMinimo)) t.baixo = true;
-    soma.set(v.tamanhoId, t);
-  }
-  return [...soma.values()];
+  const variacoes = usadas(ficha.variacoes);
+  // Variação desativada que ainda tem peça conta no saldo, mas ninguém vai repor.
+  const minimo = (v: VariacaoCompleta) => (v.ativo ? (v.estoqueMinimo ?? ficha.estoqueMinimo) : 0);
+  return [...new Map(variacoes.map((v) => [v.tamanhoId, v.tamanhoNome]))].map(([id, nome]) => {
+    const deste = variacoes.filter((v) => v.tamanhoId === id);
+    const quantidade = deste.reduce((s, v) => s + v.disponivel, 0);
+    const baixo = quantidade < deste.reduce((s, v) => s + minimo(v), 0);
+    return { nome, quantidade, baixo, faltaEmCor: !baixo && deste.some((v) => v.disponivel < minimo(v)) };
+  });
 }

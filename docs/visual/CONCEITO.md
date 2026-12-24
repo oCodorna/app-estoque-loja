@@ -6,6 +6,8 @@ A venda vira uma comanda de papel ao lado das peças, e o Início é uma etiquet
 
 Ver: `npm run build`, `npm run dados:ficticios`, `node ferramentas/janela-conceito.mjs` (imagens em `.cache/conceito`; `movimento` grava o filme).
 
+Qual peça comum usar e como ver cada tela: `docs/visual/PECAS.md`.
+
 ## Cores e letras
 Tudo em `src/tela/tokens.css`, claro e escuro em par; nenhuma cor solta nas telas.
 
@@ -20,9 +22,10 @@ Tudo em `src/tela/tokens.css`, claro e escuro em par; nenhuma cor solta nas tela
 - Ícones de linha do **Lucide** (ISC), copiados para `componentes/Icone.tsx`. Os desenhos das roupas são próprios (`Peca.tsx`).
 
 ## O que mudou e por quê
-- **Menu**: 27 itens que rolavam viraram 12 linhas com ícone, sem rolar em 1366x768. "Vendas" fica sempre aberto (é o balcão, e o
-  manual manda ir ao "menu Vendas"); Estoque, Cadastros, Rotinas e Configurações abrem numa gaveta ao lado. Funciona com Tab, Enter e Esc.
-- **Cópia de segurança**: saiu do topo de todas as telas e mora no pé do menu, sempre à vista. Se a cópia **falhar**, a faixa vermelha
+- **Menu**: o que se usa todo dia fica à vista, um clique (Início, balcão, Clientes, Produtos, Consultar estoque, Fiado, Condicional e
+  Relatórios). Estoque, Cadastros, Rotinas e Configurações abrem uma gaveta ao lado com o resto. Itens de 40 px que nunca mudam de
+  altura; uma seta avisa quando há mais embaixo. A lista do que fica à vista está no alto de `Menu.tsx`. Tab, Enter e Esc funcionam.
+- **Cópia de segurança**: mora no pé do menu, sempre à vista, ao lado do botão de tema. Se a cópia **falhar**, a faixa vermelha
   volta ao topo de qualquer tela.
 - **Início**: um número manda (vendas de hoje) e quatro acompanham. As explicações foram para o "i". Gráfico que se lê com o mouse ou
   as setas, com a média; avisos na mesma altura; mais vendidos, categorias e formas de pagamento em abas. O atalho "Ver N avisos" saiu,

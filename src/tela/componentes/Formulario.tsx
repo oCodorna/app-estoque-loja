@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ErroOperacao, mensagemDoErro } from '../ponte';
 import { AvisoFixo } from './Avisos';
 import { Botao } from './Botao';
-import { ContextoErros } from './contexto-formulario';
+import { ContextoAcoes, ContextoErros } from './contexto-formulario';
 
 /**
  * Formulário que grava por aoSalvar. Se chamar() lançar erro com campo, a mensagem aparece no Campo de mesmo
  * nome, que recebe o foco; sem campo, aparece no alto. Enter salva e o botão trava enquanto grava.
+ *
+ * Com `acoesNoPapel`, os botões não saem no fim: ponha <AcoesDoFormulario /> no `pe` do Papel. O resto continua igual.
+ *   <Formulario aoSalvar={…} textoSalvar="Concluir entrada" acoesNoPapel>
+ *     <ComPapel papel={<Papel rotulo="Conta" pe={<AcoesDoFormulario />}>…</Papel>}>…</ComPapel>
+ *   </Formulario>
  */
 export function Formulario({
   aoSalvar,
   aoCancelar,
   textoSalvar = 'Salvar',
   textoCancelar = 'Cancelar',
+  acoesNoPapel = false,
   children,
 }: {
   aoSalvar: () => Promise<void>;
@@ -20,6 +26,7 @@ export function Formulario({
   textoSalvar?: string;
   /** Troque quando a própria ação for cancelar algo, para os dois botões não se confundirem. */
   textoCancelar?: string;
+  acoesNoPapel?: boolean;
   children: ReactNode;
 }) {
   const [erro, setErro] = useState<{ campo: string; mensagem: string } | null>(null);
@@ -65,13 +72,25 @@ export function Formulario({
       }}
     >
       {erro?.campo === '' && <AvisoFixo nivel="erro">{erro.mensagem}</AvisoFixo>}
-      <ContextoErros value={erro}>{children}</ContextoErros>
-      <div className="acoes">
-        {aoCancelar && <Botao onClick={aoCancelar}>{textoCancelar}</Botao>}
-        <Botao tipo="principal" enviar disabled={salvando}>
-          {salvando ? 'Salvando…' : textoSalvar}
-        </Botao>
-      </div>
+      <ContextoAcoes value={{ salvando, textoSalvar, textoCancelar, aoCancelar }}>
+        <ContextoErros value={erro}>{children}</ContextoErros>
+        {!acoesNoPapel && <AcoesDoFormulario />}
+      </ContextoAcoes>
     </form>
+  );
+}
+
+/** Os botões do Formulario em volta. `children` são outras ações, entre desistir e salvar. */
+export function AcoesDoFormulario({ children }: { children?: ReactNode }) {
+  const acoes = useContext(ContextoAcoes);
+  if (!acoes) throw new Error('AcoesDoFormulario precisa estar dentro de Formulario.');
+  return (
+    <div className="acoes">
+      {acoes.aoCancelar && <Botao onClick={acoes.aoCancelar}>{acoes.textoCancelar}</Botao>}
+      {children}
+      <Botao tipo="principal" enviar disabled={acoes.salvando}>
+        {acoes.salvando ? 'Salvando…' : acoes.textoSalvar}
+      </Botao>
+    </div>
   );
 }

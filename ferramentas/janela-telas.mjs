@@ -1,0 +1,161 @@
+// Imagens das telas de um lote, na janela de verdade, com a loja inventada. Antes: npm run build e npm run dados:ficticios.
+//   node ferramentas/janela-telas.mjs vendas                      todas as cenas de ferramentas/cenas/vendas.mjs
+//   node ferramentas/janela-telas.mjs vendas vender caixa         só as cenas cujo nome tem "vender" ou "caixa"
+//   node ferramentas/janela-telas.mjs vendas --so=700,escuro      só alguns tamanhos: 700, escuro, 125, 1920
+//   node ferramentas/janela-telas.mjs vendas --lista              diz os nomes, sem abrir nada
+//   node ferramentas/janela-telas.mjs todos                       todos os lotes
+// Na VPS: flock /tmp/app-estoque-verificar.lock nice -n 10 node ferramentas/janela-telas.mjs ...
+//
+// Saída: .cache/telas-<lote>/<cena>[-escuro|-125|-1920].png. Falha se uma cena não abrir, se houver erro no console ou se algo
+// passar da largura. Usa uma cópia dos dados em pasta temporária: nada mexe em .dados-dev nem no programa de outro workspace.
+//
+// Uma cena, no arquivo do lote (export const cenas = [...]):
+//   { nome: 'venda-feita',                          // vira o nome do arquivo
+//     endereco: '#/vendas/feitas/1',                // ou async (a) => `#/vendas/feitas/${await a.id('vendas.feitas.listar', {...})}`
+//     passos: async (a) => { ... },                 // opcional: abrir diálogo, preencher. A foto sai no fim
+//     repetir: true,                                // refazer os passos em cada tamanho (o que fecha quando a janela muda)
+//     escuro: true,                                 // também no tema escuro
+//     grande: true,                                 // também em 1920x1080
+//     so125: false,                                 // false: não tirar em 125% (o padrão é tirar)
+//     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
+// Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t).
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron } from 'playwright-core';
+import caminhoElectron from 'electron';
+import { medirCortes } from './medir.mjs';
+import { abrirTelaVirtual } from './xvfb.mjs';
+
+const argumentos = process.argv.slice(2);
+const opcoes = argumentos.filter((x) => x.startsWith('--'));
+const [lote, ...pedidas] = argumentos.filter((x) => !x.startsWith('--'));
+const lotes = readdirSync(new URL('./cenas/', import.meta.url)).map((n) => n.replace('.mjs', ''));
+if (lote !== 'todos' && !lotes.includes(lote)) throw new Error(`Diga o lote: ${lotes.join(', ')} ou todos.`);
+const so = opcoes.find((o) => o.startsWith('--so='))?.slice(5).split(',');
+const quer = (variante) => !so || so.includes(variante);
+
+const cenas = [];
+for (const l of lote === 'todos' ? lotes : [lote]) {
+  const arquivo = await import(new URL(`./cenas/${l}.mjs`, import.meta.url));
+  for (const c of arquivo.cenas) if (pedidas.length === 0 || pedidas.some((p) => c.nome.includes(p))) cenas.push({ ...c, lote: l });
+}
+if (opcoes.includes('--lista')) {
+  for (const c of cenas) console.log(`${c.lote}  ${c.nome}`);
+  process.exit(0);
+}
+if (cenas.length === 0) throw new Error('Nenhuma cena com esse nome. Veja os nomes com --lista.');
+if (!existsSync('out/main/index.js')) throw new Error('Rode "npm run build" antes.');
+if (!existsSync('.dados-dev/loja.db')) throw new Error('Rode "npm run dados:ficticios" antes.');
+
+const problemas = [];
+const tela = await abrirTelaVirtual('1920x1080');
+const raiz = mkdtempSync(join(tmpdir(), 'estoque-telas-'));
+
+async function rodar(tipo, lista) {
+  const dados = join(raiz, tipo);
+  mkdirSync(dados);
+  if (tipo !== 'vazia') copyFileSync(resolve('.dados-dev/loja.db'), join(dados, 'loja.db'));
+  const programa = await _electron.launch({
+    executablePath: caminhoElectron,
+    args: ['--no-sandbox', `--user-data-dir=${join(dados, 'perfil')}`, '.'],
+    env: { ...process.env, DISPLAY: tela.display, LOJA_DADOS_DIR: dados },
+    timeout: 60_000,
+  });
+  try {
+    const pagina = await programa.firstWindow();
+    let erros = [];
+    pagina.on('pageerror', (e) => erros.push(String(e)));
+    pagina.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
+    pagina.setDefaultTimeout(8000);
+    const protocolo = await pagina.context().newCDPSession(pagina);
+    // Sem animação: a foto não espera nada assentar.
+    await pagina.emulateMedia({ reducedMotion: 'reduce' });
+    await pagina.getByRole('navigation').waitFor();
+    const chamar = (nome, entrada) =>
+      pagina.evaluate(async ([n, e]) => {
+        const r = await window.loja.chamar(n, e);
+        if (!r.ok) throw new Error(`${n}: ${r.erro.mensagem}`);
+        return r.valor;
+      }, [nome, entrada]);
+    if (tipo !== 'vazia') await chamar('configuracoes.loja.gravar', { 'loja.nome': 'Modas Exemplo' });
+    const janela = async (largura, altura, zoom = 1) => {
+      await programa.evaluate(({ BrowserWindow }, [l, a, z]) => {
+        const j = BrowserWindow.getAllWindows()[0];
+        j.unmaximize();
+        j.setContentSize(l, a);
+        j.webContents.setZoomFactor(z);
+      }, [largura, altura, zoom]);
+      await pagina.waitForFunction((l) => Math.abs(innerWidth - l) <= 2, largura / zoom);
+    };
+    const tema = (t) => pagina.evaluate((x) => { document.documentElement.dataset.tema = x; }, t);
+    const a = {
+      pagina,
+      chamar,
+      botao: (nome) => pagina.getByRole('button', { name: nome, exact: true }),
+      campo: (nome) => pagina.getByLabel(nome, { exact: true }),
+      dialogo: () => pagina.getByRole('dialog').last(),
+      tecla: (t) => pagina.keyboard.press(t),
+      texto: (t) => pagina.getByText(t).first().waitFor(),
+    };
+    for (const c of lista) {
+      const inicio = Date.now();
+      const saida = resolve(`.cache/telas-${c.lote}`);
+      mkdirSync(saida, { recursive: true });
+      erros = [];
+      const reclamar = (o) => problemas.push(`${c.lote}/${c.nome}: ${o}`);
+      const foto = async (sufixo) => {
+        await pagina.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
+        for (const corte of await medirCortes(pagina)) reclamar(`${sufixo || '700'}: ${corte}`);
+        // Direto pelo protocolo: a foto do Playwright corta a janela com zoom, e o capturePage() do Electron pode devolver o quadro anterior.
+        const { data: png } = await protocolo.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(saida, `${c.nome}${sufixo}.png`), Buffer.from(png, 'base64'));
+      };
+      try {
+        await janela(1366, 700);
+        const endereco = typeof c.endereco === 'function' ? await c.endereco(a) : c.endereco;
+        // Cada cena começa do zero: sem rascunho, filtro ou diálogo da anterior.
+        await pagina.evaluate((h) => { window.paginaVelha = true; localStorage.clear(); sessionStorage.clear(); location.hash = h; location.reload(); }, endereco);
+        await pagina.waitForFunction(() => !window.paginaVelha && document.querySelector('h1') && !document.querySelector('.carregando, .tela-cheia'));
+        await tema('claro');
+        await c.passos?.(a);
+        await pagina.waitForTimeout(150);
+        if (quer('700')) await foto('');
+        if (c.escuro && quer('escuro')) {
+          await tema('escuro');
+          await foto('-escuro');
+          await tema('claro');
+        }
+        if (c.so125 !== false && quer('125')) {
+          await janela(1366, 700, 1.25);
+          if (c.repetir) await c.passos?.(a);
+          await foto('-125');
+        }
+        if (c.grande && quer('1920')) {
+          await janela(1920, 1080);
+          if (c.repetir) await c.passos?.(a);
+          await foto('-1920');
+        }
+      } catch (e) {
+        reclamar(String(e.message ?? e).split('\n').slice(0, 4).join(' '));
+        await pagina.screenshot({ path: join(saida, `${c.nome}-ERRO.png`) }).catch(() => undefined);
+      }
+      for (const e of erros) reclamar(`erro na tela: ${e}`);
+      console.log(`${c.lote}/${c.nome}  ${((Date.now() - inicio) / 1000).toFixed(1)}s`);
+    }
+  } finally {
+    await programa.evaluate(({ app }) => app.exit(0)).catch(() => undefined);
+    await programa.close().catch(() => undefined);
+  }
+}
+
+try {
+  for (const [tipo, lista] of [['inventada', cenas.filter((c) => c.dados !== 'vazia')], ['vazia', cenas.filter((c) => c.dados === 'vazia')]]) {
+    if (lista.length > 0) await rodar(tipo, lista);
+  }
+} finally {
+  tela.parar();
+  rmSync(raiz, { recursive: true, force: true });
+}
+console.log(problemas.length ? `\n${problemas.length} problemas:\n${problemas.join('\n')}` : `\nok  ${cenas.length} cenas, nenhum erro e nada cortado`);
+process.exitCode = problemas.length ? 1 : 0;
