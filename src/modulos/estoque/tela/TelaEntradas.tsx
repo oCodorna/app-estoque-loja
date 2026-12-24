@@ -2,23 +2,51 @@ import { useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { formatarDia, formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { AvisoFixo, Botao, EstadoVazio, Pagina, Tabela, useAvisos, type Coluna } from '../../../tela/componentes';
+import {
+  AvisoFixo,
+  Botao,
+  ComPapel,
+  Dados,
+  EstadoVazio,
+  Icone,
+  LinhaDePeca,
+  Pagina,
+  Papel,
+  Situacao,
+  Tabela,
+  TotalDoPapel,
+  useAvisos,
+  type Coluna,
+} from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import { STATUS_ENTRADA, type EntradaCompleta, type EntradaLinha } from '../contrato';
-import { DialogoMotivo, pecas } from './comum';
+import { DialogoMotivo, pecas, plural, Voltar } from './comum';
 import { FormularioEntrada } from './FormularioEntrada';
 
 const COLUNAS: Coluna<EntradaLinha>[] = [
-  { titulo: 'Nº', ordenarPor: (e) => e.id, conteudo: (e) => e.id },
   { titulo: 'Data', ordenarPor: (e) => e.data, conteudo: (e) => formatarDia(e.data) },
-  { titulo: 'Fornecedor', ordenarPor: (e) => e.fornecedor ?? '', conteudo: (e) => e.fornecedor ?? '–' },
-  { titulo: 'Nota', conteudo: (e) => e.numeroDocumento ?? '–' },
-  { titulo: 'Peças', alinhar: 'direita', ordenarPor: (e) => e.pecas, conteudo: (e) => e.pecas },
-  { titulo: 'Total', alinhar: 'direita', ordenarPor: (e) => e.totalCentavos, conteudo: (e) => formatarDinheiro(e.totalCentavos) },
   {
-    titulo: 'Situação',
-    ordenarPor: (e) => STATUS_ENTRADA[e.status],
-    conteudo: (e) => (e.status === 'confirmada' ? STATUS_ENTRADA[e.status] : <span className="etiqueta">{STATUS_ENTRADA[e.status]}</span>),
+    titulo: 'Fornecedor',
+    ordenarPor: (e) => e.fornecedor ?? '',
+    conteudo: (e) => (
+      <span className="estoque-duas-linhas">
+        <span>
+          <b>{e.fornecedor ?? 'Sem fornecedor'}</b>{' '}
+          {e.status !== 'confirmada' && <Situacao nivel={e.status === 'rascunho' ? 'atencao' : 'neutro'}>{STATUS_ENTRADA[e.status]}</Situacao>}
+        </span>
+        <small className="secundario">
+          Entrada nº {e.id}
+          {e.numeroDocumento && ` · nota ${e.numeroDocumento}`}
+        </small>
+      </span>
+    ),
+  },
+  { titulo: 'Peças', alinhar: 'direita', ordenarPor: (e) => e.pecas, conteudo: (e) => e.pecas.toLocaleString('pt-BR') },
+  {
+    titulo: 'Total',
+    alinhar: 'direita',
+    ordenarPor: (e) => e.totalCentavos,
+    conteudo: (e) => <b className={e.status === 'cancelada' ? 'estoque-desfeito' : undefined}>{formatarDinheiro(e.totalCentavos)}</b>,
   },
 ];
 
@@ -31,7 +59,7 @@ export function TelaEntradas() {
       descricao="Chegou compra do fornecedor? Lance aqui para as peças entrarem no estoque."
       acoes={
         <Botao tipo="principal" onClick={() => void navegar('/estoque/entradas/nova')}>
-          Nova entrada
+          <Icone nome="mais" /> Nova entrada
         </Botao>
       }
     >
@@ -74,11 +102,35 @@ function CarregarEntrada({ id }: { id: number }) {
 
 const SITUACAO_CONTA = { aberta: 'A pagar', paga: 'Paga', cancelada: 'Cancelada' };
 
+type ItemDaEntrada = EntradaCompleta['itens'][number];
+/** As peças como chegaram: um grupo por produto e, dentro, uma linha por cor. */
+function porProduto(itens: readonly ItemDaEntrada[]) {
+  const grupos = new Map<number, { id: number; nome: string; itens: ItemDaEntrada[]; cores: Map<string, ItemDaEntrada[]> }>();
+  for (const i of itens) {
+    let grupo = grupos.get(i.produtoId);
+    if (!grupo) grupos.set(i.produtoId, (grupo = { id: i.produtoId, nome: i.produtoNome, itens: [], cores: new Map() }));
+    grupo.itens.push(i);
+    grupo.cores.set(i.corNome, [...(grupo.cores.get(i.corNome) ?? []), i]);
+  }
+  return [...grupos.values()].map((g) => ({
+    ...g,
+    quantidade: g.itens.reduce((s, i) => s + i.quantidade, 0),
+    valor: g.itens.reduce((s, i) => s + i.quantidade * i.custoCentavos, 0),
+    custos: [...new Set(g.itens.map((i) => i.custoCentavos))].sort((a, b) => a - b),
+  }));
+}
+
 function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoMudar: () => void }) {
   const navegar = useNavigate();
   const avisos = useAvisos();
+  const opcoes = useConsulta('estoque.opcoes.listar');
   const [cancelando, setCancelando] = useState(false);
   const total = e.itens.reduce((s, i) => s + i.quantidade, 0);
+  const hexDe = (cor: string) => opcoes.dados?.cores.find((c) => c.nome === cor)?.hex;
+  const grupos = porProduto(e.itens);
+  const valores: [string, string][] = [['Valor das peças', formatarDinheiro(grupos.reduce((s, g) => s + g.valor, 0))]];
+  if (e.freteCentavos > 0) valores.push(['Frete', formatarDinheiro(e.freteCentavos)]);
+  if (e.descontoCentavos > 0) valores.push(['Desconto', `− ${formatarDinheiro(e.descontoCentavos)}`]);
   return (
     <Pagina
       titulo={`Entrada nº ${e.id}`}
@@ -87,20 +139,16 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
         .join(' · ')}
       acoes={
         <>
-          <Botao onClick={() => void navegar('/estoque/entradas')}>Voltar</Botao>
+          <Voltar aoVoltar={() => void navegar('/estoque/entradas')} />
           {e.status === 'confirmada' && (
-            <>
-              <Botao
-                onClick={() => {
-                  setCancelando(true);
-                }}
-              >
-                Cancelar entrada
-              </Botao>
-              <Botao tipo="principal" onClick={() => void navegar(`/estoque/etiquetas?entrada=${e.id}`)}>
-                Fazer etiquetas
-              </Botao>
-            </>
+            <Botao
+              tipo="discreto"
+              onClick={() => {
+                setCancelando(true);
+              }}
+            >
+              Cancelar entrada
+            </Botao>
           )}
         </>
       }
@@ -110,47 +158,76 @@ function DetalheEntrada({ entrada: e, aoMudar }: { entrada: EntradaCompleta; aoM
           Cancelada em {formatarMomento(e.canceladaEm ?? '')}. Motivo: {e.motivoCancelamento}. As peças saíram do estoque.
         </AvisoFixo>
       )}
-      <div className="cartao">
-        <div className="estoque-totais">
-          <span>
-            <b>{pecas(total)}</b>
-          </span>
-          <span>
-            Total da compra: <b>{formatarDinheiro(e.totalCentavos)}</b>
-          </span>
-          {e.freteCentavos > 0 && <span>Frete: {formatarDinheiro(e.freteCentavos)}</span>}
-          {e.descontoCentavos > 0 && <span>Desconto: {formatarDinheiro(e.descontoCentavos)}</span>}
-        </div>
-        {e.observacao && <p>{e.observacao}</p>}
-      </div>
-      <Tabela
-        rotulo="Peças da entrada"
-        linhas={e.itens}
-        chave={(i) => i.variacaoId}
-        colunas={[
-          { titulo: 'Peça', conteudo: (i) => i.descricao },
-          { titulo: 'Quantidade', alinhar: 'direita', conteudo: (i) => i.quantidade },
-          { titulo: 'Custo', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.custoCentavos) },
-          { titulo: 'Total', alinhar: 'direita', conteudo: (i) => formatarDinheiro(i.quantidade * i.custoCentavos) },
-        ]}
-        aoAbrir={(i) => void navegar(`/estoque/consulta/${i.produtoId}`)}
-      />
-      {e.contas.length > 0 && (
-        <>
-          <h2>Contas a pagar desta compra</h2>
-          <Tabela
-            rotulo="Contas a pagar"
-            linhas={e.contas}
-            chave={(c) => c.id}
-            colunas={[
-              { titulo: 'Parcela', conteudo: (c) => `${c.parcela} de ${e.contas.length}` },
-              { titulo: 'Vencimento', conteudo: (c) => formatarDia(c.vencimento) },
-              { titulo: 'Valor', alinhar: 'direita', conteudo: (c) => formatarDinheiro(c.valorCentavos) },
-              { titulo: 'Situação', conteudo: (c) => SITUACAO_CONTA[c.status] },
-            ]}
-          />
-        </>
-      )}
+      <ComPapel
+        papel={
+          <Papel
+            rotulo="Conta da compra"
+            pe={
+              <>
+                <TotalDoPapel rotulo="Total da compra">{formatarDinheiro(e.totalCentavos)}</TotalDoPapel>
+                {e.status === 'confirmada' && (
+                  <Botao tipo="principal" onClick={() => void navegar(`/estoque/etiquetas?entrada=${e.id}`)}>
+                    <Icone nome="etiquetas" /> Fazer etiquetas
+                  </Botao>
+                )}
+              </>
+            }
+          >
+            <Dados itens={[['Chegaram', <b key="pecas">{pecas(total)}</b>], ...valores]} />
+            {e.contas.length > 0 && (
+              <section className="estoque-contas">
+                <h2>Contas a pagar desta compra</h2>
+                <ol aria-label="Contas a pagar">
+                  {e.contas.map((c) => (
+                    <li key={c.id}>
+                      <span>{formatarDia(c.vencimento)}</span>
+                      {c.status !== 'aberta' && <Situacao nivel={c.status === 'paga' ? 'certo' : 'neutro'}>{SITUACAO_CONTA[c.status]}</Situacao>}
+                      <b>{formatarDinheiro(c.valorCentavos)}</b>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+            {e.observacao && <p className="estoque-observacao">{e.observacao}</p>}
+          </Papel>
+        }
+      >
+        <Tabela
+          rotulo="Peças da entrada"
+          titulo={plural(grupos.length, 'produto', 'produtos')}
+          linhas={grupos}
+          chave={(g) => g.id}
+          colunas={[
+            {
+              titulo: 'Peça',
+              conteudo: (g) => (
+                <LinhaDePeca
+                  nome={g.nome}
+                  corHex={hexDe(g.itens[0]?.corNome ?? '')}
+                  detalhe={[...g.cores].map(([cor, itens]) => (
+                    <span key={cor} className="estoque-chegou">
+                      {cor}: {itens.map((i) => `${i.quantidade} ${i.tamanhoNome}`).join(', ')}
+                    </span>
+                  ))}
+                />
+              ),
+            },
+            { titulo: 'Quantidade', alinhar: 'direita', conteudo: (g) => <b>{g.quantidade}</b> },
+            {
+              titulo: 'Custo',
+              alinhar: 'direita',
+              conteudo: (g) => (
+                <>
+                  {formatarDinheiro(g.custos[0] ?? 0)}
+                  {g.custos.length > 1 && <small className="secundario estoque-ate">até {formatarDinheiro(g.custos.at(-1) ?? 0)}</small>}
+                </>
+              ),
+            },
+            { titulo: 'Total', alinhar: 'direita', conteudo: (g) => formatarDinheiro(g.valor) },
+          ]}
+          aoAbrir={(g) => void navegar(`/estoque/consulta/${g.id}`)}
+        />
+      </ComPapel>
       {cancelando && (
         <DialogoMotivo
           titulo={`Cancelar a entrada nº ${e.id}?`}

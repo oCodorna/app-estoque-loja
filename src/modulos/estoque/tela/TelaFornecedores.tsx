@@ -8,7 +8,10 @@ import {
   Dialogo,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
+  Recolhido,
+  Situacao,
   Tabela,
   useAvisos,
   type Coluna,
@@ -35,13 +38,15 @@ export function TelaFornecedores() {
       titulo: 'Nome',
       ordenarPor: (f) => f.nome,
       conteudo: (f) => (
-        <>
-          {f.nome} {!f.ativo && <span className="etiqueta">Inativo</span>}
-        </>
+        <span className="estoque-duas-linhas">
+          <span>
+            <b>{f.nome}</b> {!f.ativo && <Situacao>Inativo</Situacao>}
+          </span>
+          {f.contato && <small className="secundario">Falar com {f.contato}</small>}
+        </span>
       ),
     },
-    { titulo: 'Telefone', conteudo: (f) => f.telefone ?? '–' },
-    { titulo: 'Contato', conteudo: (f) => f.contato ?? '–' },
+    { titulo: 'Telefone', conteudo: (f) => f.telefone ?? <span className="secundario">–</span> },
     { titulo: 'Produtos', alinhar: 'direita', ordenarPor: (f) => f.produtos, conteudo: (f) => f.produtos },
     {
       titulo: 'Última compra',
@@ -68,7 +73,7 @@ export function TelaFornecedores() {
             setEditando('novo');
           }}
         >
-          Novo fornecedor
+          <Icone nome="mais" /> Novo fornecedor
         </Botao>
       }
     >
@@ -116,6 +121,8 @@ function EditarFornecedor({ fornecedor, aoFechar, aoSalvar }: { fornecedor: Forn
     () => Object.fromEntries(CAMPOS.map((c) => [c, fornecedor?.[c] ?? ''])) as Record<(typeof CAMPOS)[number], string>,
   );
   const avisos = useAvisos();
+  /** O que já está preenchido na parte fechada. */
+  const mais = (['documento', 'email', 'endereco', 'observacao'] as const).filter((c) => valores[c].trim());
   const campo = (c: (typeof CAMPOS)[number]) => ({
     rotulo: ROTULOS[c],
     nome: c,
@@ -125,7 +132,7 @@ function EditarFornecedor({ fornecedor, aoFechar, aoSalvar }: { fornecedor: Forn
     },
   });
   return (
-    <Dialogo titulo={fornecedor ? 'Editar fornecedor' : 'Novo fornecedor'} aoFechar={aoFechar} largo>
+    <Dialogo titulo={fornecedor ? 'Editar fornecedor' : 'Novo fornecedor'} aoFechar={aoFechar}>
       <Formulario
         aoCancelar={aoFechar}
         aoSalvar={async () => {
@@ -134,15 +141,22 @@ function EditarFornecedor({ fornecedor, aoFechar, aoSalvar }: { fornecedor: Forn
           aoSalvar();
         }}
       >
-        <div className="campos-lado-a-lado">
-          <CampoTexto {...campo('nome')} autoFocus />
+        <CampoTexto {...campo('nome')} autoFocus />
+        <div className="estoque-dois">
           <CampoTexto {...campo('telefone')} />
           <CampoTexto {...campo('contato')} />
-          <CampoTexto {...campo('documento')} />
-          <CampoTexto {...campo('email')} />
-          <CampoTexto {...campo('endereco')} />
         </div>
-        <CampoTextoLongo {...campo('observacao')} />
+        <Recolhido
+          titulo="Mais dados"
+          resumo={mais.length > 0 ? mais.map((c) => ROTULOS[c]).join(', ') : 'CNPJ, e-mail, endereço e observação'}
+        >
+          <div className="estoque-dois">
+            <CampoTexto {...campo('documento')} />
+            <CampoTexto {...campo('email')} />
+          </div>
+          <CampoTexto {...campo('endereco')} />
+          <CampoTextoLongo {...campo('observacao')} />
+        </Recolhido>
       </Formulario>
     </Dialogo>
   );

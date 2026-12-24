@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 import type { SituacaoBackup } from '../../compartilhado/backup';
 import type { ModuloTela, RotaTela } from '../modulo';
@@ -66,13 +66,14 @@ function separar(telas: readonly ModuloTela[]) {
 
 const estaEm = (pathname: string, r: RotaTela) => pathname === r.caminho || pathname.startsWith(`${r.caminho}/`);
 
-function Item({ rota, aoEscolher }: { rota: RotaTela; aoEscolher?: () => void }) {
+function Item({ rota, aoEscolher, aoLado }: { rota: RotaTela; aoEscolher?: () => void; aoLado?: ReactNode }) {
   return (
-    <li>
+    <li className={aoLado ? 'menu-com-lupa' : undefined}>
       <NavLink className="menu-item" to={rota.caminho} end={rota.caminho === '/'} onClick={aoEscolher}>
         <Icone nome={ICONES[rota.caminho] ?? 'etiqueta'} />
         <span>{rota.titulo}</span>
       </NavLink>
+      {aoLado}
     </li>
   );
 }
@@ -98,7 +99,31 @@ function useTemMais(): [RefObject<HTMLDivElement | null>, boolean] {
   return [lista, temMais];
 }
 
-export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; loja: string; backup: SituacaoBackup }) {
+export function Menu({
+  telas,
+  loja,
+  backup,
+  aoProcurar,
+}: {
+  telas: readonly ModuloTela[];
+  loja: string;
+  backup: SituacaoBackup;
+  /** Põe a lupa na linha do Início. */
+  aoProcurar?: (abrir: true) => void;
+}) {
+  const lupa = aoProcurar && (
+    <button
+      type="button"
+      className="menu-item menu-lupa"
+      aria-label="Buscar tela, produto ou cliente"
+      title="Buscar (Ctrl+K)"
+      onClick={() => {
+        aoProcurar(true);
+      }}
+    >
+      <Icone nome="busca" />
+    </button>
+  );
   const [aberto, setAberto] = useState<{ grupo: string; topo: number } | null>(null);
   const { pathname } = useLocation();
   const [lista, temMais] = useTemMais();
@@ -185,7 +210,7 @@ export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; lo
       <div className="menu-rolagem" ref={lista}>
         <ul>
           {aVista.map((r) => (
-            <Item key={r.caminho} rota={r} />
+            <Item key={r.caminho} rota={r} aoLado={r.caminho === '/' ? lupa : undefined} />
           ))}
         </ul>
         <div className="menu-gavetas">{gavetas.map(gaveta)}</div>

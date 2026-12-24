@@ -140,6 +140,8 @@ export interface ProdutoLinha {
   ativo: boolean;
   /** "data:image/jpeg;base64,...", até 96 px. null = sem foto, ainda sendo preparada ou lista pedida sem limite. */
   miniatura: string | null;
+  /** Tem foto e a miniatura está sendo feita: leia de novo daqui a pouco. */
+  miniaturaPendente: boolean;
   /** Na ordem do cadastro. id 1 = sem cor. */
   cores: CorLista[];
   /** Na ordem dos tamanhos. */

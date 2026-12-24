@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { formatarDia, somarDias } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
@@ -20,6 +20,7 @@ import {
   type Coluna,
 } from '../../../tela/componentes';
 import { esquecer, useGuardado, usePecasDeAgora } from '../../../tela/guardado';
+import { focarLeitor, useLeitorNaTela } from '../../../tela/leitor';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo, Peca } from '../../comum/contrato';
 import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
@@ -135,6 +136,12 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
   });
   const [cadastrando, setCadastrando] = useState(false);
   const { pedido, cliente, observacao, itens } = dados;
+  const leitor = useLeitorNaTela<HTMLDivElement>();
+  // Definido o cliente, por busca ou cadastro, o próximo passo é passar o leitor nas peças.
+  const temCliente = cliente !== null;
+  useEffect(() => {
+    if (temCliente) focarLeitor(leitor);
+  }, [temCliente, leitor]);
   const mudar = (partes: Partial<typeof dados>) => {
     setDados((antes) => ({ ...antes, ...partes }));
   };
@@ -237,7 +244,9 @@ function NovaCondicional({ prazoDias }: { prazoDias: number }) {
             </div>
           </>
         )}
-        <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
+        <div ref={leitor}>
+          <BuscaPeca aoEscolher={incluir} rotulo="Peças que o cliente vai levar" />
+        </div>
       </div>
       {cadastrando && (
         <DialogoCliente

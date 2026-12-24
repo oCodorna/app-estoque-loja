@@ -1,5 +1,5 @@
 // node ferramentas/janela-estoque.mjs — abre o programa compilado com a loja fictícia e usa o módulo Estoque de verdade:
-// produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/telas-estoque.
+// produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/janela-estoque.
 // Antes: npm run build e npm run dados:ficticios.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ const conferir = (condicao, texto) => {
 };
 const base = resolve('.dados-dev/loja.db');
 if (!existsSync('out/main/index.js') || !existsSync(base)) throw new Error('Rode "npm run build" e "npm run dados:ficticios" antes.');
-const saida = resolve('.cache/telas-estoque');
+const saida = resolve('.cache/janela-estoque');
 rmSync(saida, { recursive: true, force: true });
 mkdirSync(saida, { recursive: true });
 const dados = mkdtempSync(join(tmpdir(), 'estoque-modulo-'));
@@ -110,7 +110,11 @@ try {
   await pagina.getByLabel('Mostrar o nome da loja').check();
   for (const [i, tipo] of (await pagina.getByLabel('Tipo de etiqueta').locator('option').allInnerTexts()).entries()) {
     await pagina.getByLabel('Tipo de etiqueta').selectOption({ label: tipo });
-    if (tipo.startsWith('Folha')) await botao('Começar na etiqueta 5').click();
+    if (tipo.startsWith('Folha')) {
+      const quinta = botao('Começar na etiqueta 5');
+      if (!(await quinta.isVisible())) await pagina.getByText('Folha já usada?').click();
+      await quinta.click();
+    }
     const destino = join(saida, `etiquetas-${i + 1}.pdf`);
     await janelaDeArquivo(destino);
     await botao('Salvar em PDF…').click();
@@ -123,11 +127,13 @@ try {
   await botao('Abrir para imprimir').click();
   await pagina.getByText('Abri as etiquetas em outra janela').waitFor();
   conferir(existsSync(await programa.evaluate(() => globalThis.ultimoAberto)), 'PDF aberto para imprimir');
+  await pagina.getByText('Medidas', { exact: true }).click();
   await botao('Mudar as medidas').click();
   await foto('etiqueta-medidas');
   await pagina.keyboard.press('Escape');
 
   await menu('Consultar estoque');
+  await botao('Mais filtros').click();
   await pagina.getByLabel('Situação').selectOption({ label: 'Abaixo do mínimo' });
   await pagina.waitForTimeout(500);
   await foto('consulta-abaixo-minimo');

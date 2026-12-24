@@ -2,7 +2,21 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { AvisoFixo, Botao, CampoCaixa, Pagina, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
+import {
+  AvisoFixo,
+  BarraPresa,
+  Botao,
+  CampoCaixa,
+  Icone,
+  Numeros,
+  Pagina,
+  Passos,
+  Situacao,
+  Tabela,
+  useAvisos,
+  useConfirmar,
+  type Coluna,
+} from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { LinhaConferida, PlanilhaLida } from '../contrato';
 import { pecas, plural } from './comum';
@@ -36,20 +50,46 @@ export function TelaImportar() {
     }
   };
   return (
-    <Pagina titulo="Importar planilha" descricao="Traga de uma vez tudo o que a loja já tem, do Excel ou de um arquivo CSV.">
-      <div className="cartao">
-        <ol className="estoque-passos">
-          <li>Baixe o modelo e abra no Excel. A segunda aba explica cada coluna e a terceira tem um exemplo.</li>
-          <li>Preencha uma linha para cada tamanho e cor, com a quantidade que tem na loja hoje.</li>
-          <li>Salve, volte aqui e escolha a planilha. Nada é gravado antes de você conferir.</li>
-        </ol>
-        <div className="estoque-opcoes">
-          <Botao onClick={() => void baixar()}>Baixar o modelo</Botao>
-          <Botao tipo={planilha ? 'comum' : 'principal'} onClick={() => void escolher()} disabled={abrindo}>
-            {abrindo ? 'Lendo…' : planilha ? 'Escolher outra planilha' : 'Escolher a planilha'}
+    <Pagina
+      titulo="Importar planilha"
+      descricao="Traga de uma vez tudo o que a loja já tem, do Excel ou de um arquivo CSV."
+      acoes={
+        planilha && (
+          <Botao onClick={() => void escolher()} disabled={abrindo}>
+            <Icone nome="planilha" tamanho={18} /> {abrindo ? 'Lendo…' : 'Escolher outra planilha'}
           </Botao>
+        )
+      }
+    >
+      <Passos
+        emLinha
+        passos={[
+          { titulo: 'Baixe o modelo', feito: planilha !== null },
+          { titulo: 'Preencha no Excel', feito: planilha !== null },
+          { titulo: 'Confira e importe', feito: false },
+        ]}
+      />
+      {!planilha && (
+        <div className="cartao estoque-importar">
+          <div>
+            <h2>Ainda não tem a planilha?</h2>
+            <p>
+              Preencha uma linha para cada tamanho e cor, com a quantidade que tem na loja hoje. A segunda aba do modelo explica cada coluna e
+              a terceira tem um exemplo.
+            </p>
+            <Botao onClick={() => void baixar()}>
+              <Icone nome="entrou" tamanho={18} /> Baixar o modelo
+            </Botao>
+          </div>
+          <div>
+            <h2>Já preencheu e salvou?</h2>
+            <p>Escolha o arquivo. O programa mostra o que vai entrar, e nada é gravado antes de você conferir.</p>
+            <Botao tipo="principal" onClick={() => void escolher()} disabled={abrindo}>
+              <Icone nome="planilha" /> {abrindo ? 'Lendo…' : 'Escolher a planilha'}
+            </Botao>
+          </div>
         </div>
-      </div>
+      )}
       {planilha && (
         <Conferencia
           key={vez}
@@ -64,33 +104,35 @@ export function TelaImportar() {
 }
 
 const COLUNAS: Coluna<LinhaConferida>[] = [
-  { titulo: 'Linha', ordenarPor: (l) => l.numero, conteudo: (l) => l.numero },
-  { titulo: 'Produto', ordenarPor: (l) => l.produto, conteudo: (l) => l.produto || '–' },
-  { titulo: 'Tamanho', conteudo: (l) => l.tamanho },
-  { titulo: 'Cor', conteudo: (l) => l.cor },
+  { titulo: 'Linha', ordenarPor: (l) => l.numero, conteudo: (l) => <span className="secundario">{l.numero}</span> },
+  {
+    titulo: 'Produto',
+    ordenarPor: (l) => l.produto,
+    conteudo: (l) => (
+      <span className="estoque-duas-linhas">
+        <span>
+          <b>{l.produto || 'Sem nome'}</b> <span className="secundario">{[l.cor, l.tamanho].filter(Boolean).join(' ')}</span>{' '}
+          {l.pulada && <Situacao>Fica de fora</Situacao>}
+        </span>
+        {l.erros.map((e) => (
+          <span key={e} className="estoque-erro">
+            {e}
+          </span>
+        ))}
+        {l.avisos.map((a) => (
+          <span key={a} className="estoque-falta">
+            {a}
+          </span>
+        ))}
+      </span>
+    ),
+  },
   { titulo: 'Quantidade', alinhar: 'direita', conteudo: (l) => l.quantidade },
   { titulo: 'Custo', alinhar: 'direita', conteudo: (l) => formatarDinheiro(l.custoCentavos) },
   { titulo: 'Preço', alinhar: 'direita', conteudo: (l) => formatarDinheiro(l.precoCentavos) },
-  {
-    titulo: 'Conferência',
-    ordenarPor: (l) => (l.erros.length > 0 ? 0 : l.avisos.length > 0 ? 1 : 2),
-    conteudo: (l) => (
-      <>
-        {l.erros.map((e) => (
-          <div key={e} className="estoque-erro">
-            {e}
-          </div>
-        ))}
-        {l.avisos.map((a) => (
-          <div key={a} className="estoque-atencao">
-            {a}
-          </div>
-        ))}
-        {l.erros.length + l.avisos.length === 0 && 'Certo'}
-      </>
-    ),
-  },
 ];
+/** Quem precisa de conserto vem primeiro, na ordem da planilha. */
+const urgencia = (l: LinhaConferida) => (l.erros.length > 0 ? 0 : l.avisos.length > 0 ? 1 : 2);
 
 function Conferencia({ planilha, aoTerminar }: { planilha: PlanilhaLida; aoTerminar: () => void }) {
   const avisos = useAvisos();
@@ -135,7 +177,6 @@ function Conferencia({ planilha, aoTerminar }: { planilha: PlanilhaLida; aoTermi
 
   return (
     <>
-      <h2>Conferência de {planilha.nomeArquivo}</h2>
       {jaImportadaEm ? (
         <AvisoFixo nivel="erro">
           Esta planilha já foi importada em {formatarMomento(jaImportadaEm)}. Importar de novo contaria tudo em dobro, por isso está bloqueado.
@@ -145,45 +186,46 @@ function Conferencia({ planilha, aoTerminar }: { planilha: PlanilhaLida; aoTermi
           {plural(comErro, 'linha com problema', 'linhas com problema')}. Corrija na planilha, salve e escolha de novo. Nada foi gravado.
         </AvisoFixo>
       ) : (
-        <AvisoFixo nivel="info">Tudo certo. Confira os números e clique em importar.</AvisoFixo>
+        <>
+          <p className="secundario">Tudo certo em {planilha.nomeArquivo}. Confira os números e clique em importar.</p>
+          <Numeros
+            itens={[
+              { rotulo: 'Peças', valor: resumo.pecas.toLocaleString('pt-BR') },
+              { rotulo: 'Produtos novos', valor: resumo.produtosNovos.toLocaleString('pt-BR') },
+              { rotulo: 'Custo total', valor: formatarDinheiro(resumo.custoTotalCentavos) },
+              ...(resumo.puladas > 0 ? [{ rotulo: 'Linhas deixadas de fora', valor: resumo.puladas }] : []),
+            ]}
+          />
+        </>
       )}
-      <div className="cartao">
-        <div className="estoque-totais">
-          <span>
-            Produtos novos: <b>{resumo.produtosNovos}</b>
-          </span>
-          <span>
-            Peças: <b>{resumo.pecas.toLocaleString('pt-BR')}</b>
-          </span>
-          <span>
-            Custo total: <b>{formatarDinheiro(resumo.custoTotalCentavos)}</b>
-          </span>
-          {resumo.puladas > 0 && <span>Linhas deixadas de fora: {resumo.puladas}</span>}
+      {(novos.length > 0 || planilha.colunasIgnoradas.length > 0) && !jaImportadaEm && (
+        <div className="estoque-novos">
+          {novos.map((n) => (
+            <p key={n.rotulo}>
+              <b>{n.rotulo} que o programa vai criar:</b> {n.nomes.join(', ')}
+            </p>
+          ))}
+          {planilha.colunasIgnoradas.length > 0 && (
+            <p className="secundario">Colunas que o programa não usa: {planilha.colunasIgnoradas.join(', ')}.</p>
+          )}
         </div>
-        {novos.map((n) => (
-          <p key={n.rotulo}>
-            <b>{n.rotulo} que o programa vai criar:</b> {n.nomes.join(', ')}
-          </p>
-        ))}
-        {planilha.colunasIgnoradas.length > 0 && (
-          <p className="secundario">Colunas que o programa não usa: {planilha.colunasIgnoradas.join(', ')}.</p>
-        )}
-        <div className="estoque-bloco-topo">
-          <CampoCaixa rotulo="Deixar de fora as peças que já têm estoque" marcado={pularExistentes} aoMudar={setPular} />
-          <Botao tipo="principal" disabled={!pode || gravando} onClick={() => void importar()}>
-            {gravando ? 'Importando…' : `Importar ${pecas(resumo.pecas)}`}
-          </Botao>
-        </div>
-      </div>
+      )}
       <Tabela
         rotulo="Linhas da planilha"
-        linhas={soErros ? linhas.filter((l) => l.erros.length > 0) : linhas}
+        titulo={planilha.nomeArquivo}
+        linhas={(soErros ? linhas.filter((l) => l.erros.length > 0) : [...linhas]).sort((a, b) => urgencia(a) - urgencia(b))}
         carregando={previa.carregando}
         colunas={COLUNAS}
         chave={(l) => l.numero}
         textoBusca={(l) => `${l.produto} ${l.tamanho} ${l.cor}`}
         extra={comErro > 0 && <CampoCaixa rotulo="Só as linhas com problema" marcado={soErros} aoMudar={setSoErros} />}
       />
+      <BarraPresa>
+        <CampoCaixa rotulo="Deixar de fora as peças que já têm estoque" marcado={pularExistentes} aoMudar={setPular} />
+        <Botao tipo="principal" disabled={!pode || gravando} onClick={() => void importar()}>
+          {gravando ? 'Importando…' : `Importar ${pecas(resumo.pecas)}`}
+        </Botao>
+      </BarraPresa>
     </>
   );
 }
