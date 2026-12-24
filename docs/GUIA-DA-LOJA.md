@@ -46,14 +46,16 @@ Se a luz cair ou o computador desligar durante a instalação, ou se o programa 
 1. No computador antigo, conecte o pendrive das cópias. Abra **Cópias de segurança** e clique em **Fazer cópia agora**.
 2. Quando aparecer **Certo** ao lado do pendrive, feche o programa e tire o pendrive.
 3. No computador novo, instale o programa e conecte o pendrive.
-4. Abra **Configurações**, **Cópias de segurança** e clique em **Adicionar pendrive ou pasta**. Escolha o pendrive.
-5. O programa avisa que ali já há cópias de uma loja. Clique em **Restaurar esta cópia**.
-6. Confira os produtos e as vendas.
-7. Pare de usar o computador antigo. Venda feita em um não aparece no outro.
+4. Confira a data, a hora e o fuso horário do Windows. Se algo estiver errado, clique no relógio, no canto da tela, com o botão direito, escolha a opção de ajustar data e hora e acerte antes de continuar.
+5. No programa, abra **Configurações**, **Cópias de segurança** e clique em **Adicionar pendrive ou pasta**. Escolha o pendrive.
+6. O programa avisa que ali já há cópias de uma loja. Clique em **Restaurar esta cópia**.
+   - Apareceu "O pendrive tem cópias com data depois de hoje. Confira a data do computador"? Clique em **Cancelar**, acerte a data e repita o passo 5.
+7. Confira os produtos e as vendas.
+8. Pare de usar o computador antigo. Venda feita em um não aparece no outro.
 
 O computador antigo quebrou? Comece pelo passo 3, com o pendrive que já tinha as cópias.
 
-Abriu vazio ou com dados velhos? Nada se perdeu. Na lista de cópias, clique em **Restaurar** na mais nova que não tenha a marca "(data errada)", ou na anterior a ela.
+Abriu vazio ou com dados velhos? Nada se perdeu. Primeiro confira a data, a hora e o fuso, como no passo 4: com o relógio do computador atrasado, as cópias boas é que ficam marcadas "(data errada)". Depois abra de novo **Cópias de segurança** e clique em **Restaurar** na cópia mais nova sem essa marca. Se não for ela, tente a anterior.
 
 ## Bom saber
 - Use sempre o mesmo usuário do Windows. Com outro usuário, o programa abre vazio, mas os dados continuam no usuário certo.

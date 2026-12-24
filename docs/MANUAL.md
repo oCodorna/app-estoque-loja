@@ -137,5 +137,5 @@ Faltou tempo? Use **Guardar para terminar depois**.
 - Esqueci de fechar o caixa ontem: conte o dinheiro, feche o caixa de ontem e abra o de hoje.
 - Aviso sobre a cópia de segurança: resolva no mesmo dia. Veja o guia rápido, na parte das cópias.
 - "Confira a data do computador": acerte o relógio do Windows e clique em **Já acertei o relógio**. Se a data mostrada está certa, clique no outro botão.
-- O programa abriu pedindo para restaurar uma cópia: clique em **Restaurar** na mais nova da lista. Se ela não aparece, ligue o pendrive e use **Restaurar de outro arquivo**.
+- O programa abriu pedindo para restaurar uma cópia: confira antes a data, a hora e o fuso do Windows. Depois clique em **Restaurar** na mais nova da lista. Se ela não aparece, ligue o pendrive e use **Restaurar de outro arquivo**.
 - Quero voltar a loja para um dia anterior: **Configurações** → **Cópias de segurança** → **Restaurar**. Tudo que foi feito depois daquele momento sai do programa.
