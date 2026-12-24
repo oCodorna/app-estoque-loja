@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { ConfigLoja } from '../../../compartilhado/config-loja';
 import { AcoesDoFormulario, CampoCaixa, CampoNumero, CampoTexto, ComPapel, EstadoErro, Formulario, Pagina, Papel, useAvisos } from '../../../tela/componentes';
+import { useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import './configuracoes.css';
 
@@ -17,6 +18,9 @@ export function TelaLoja() {
 function FormularioLoja({ inicial }: { inicial: ConfigLoja }) {
   const [valores, setValores] = useState(inicial);
   const avisos = useAvisos();
+  useLeitorNaQuantidade(() => {
+    avisos.erro('O código lido não entrou em Dados da loja. Nada foi salvo.');
+  });
   const mudar = <K extends keyof ConfigLoja>(chave: K, valor: ConfigLoja[K]) => {
     setValores((v) => ({ ...v, [chave]: valor }));
   };

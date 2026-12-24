@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { passarTempo } from '../../testes/relogio-dos-eventos';
+import { ProvedorAvisos } from './componentes';
 import { useLeitorNaQuantidade } from './leitor-na-quantidade';
 
 const naTela = vi.fn();
@@ -47,9 +49,13 @@ function Tela() {
 }
 const campo = (rotulo: string) => screen.getByLabelText<HTMLInputElement>(rotulo);
 const digitar = async (rotulo: string, teclas: string) => {
-  render(<Tela />);
+  render(<Tela />, { wrapper: ProvedorAvisos });
   campo(rotulo).focus();
-  await userEvent.keyboard(teclas);
+  // "|" é a pausa entre a pessoa digitar e passar o leitor.
+  for (const [i, parte] of teclas.split('|').entries()) {
+    if (i > 0) passarTempo(150);
+    await userEvent.keyboard(parte);
+  }
 };
 
 it.each([
@@ -73,4 +79,29 @@ it.each([
   expect(campo(rotulo).value).toBe(fica);
   expect(naTela).not.toHaveBeenCalled();
   expect(gravar).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['Quantidade', '{Control>}a{/Control}3|2000000000015{Enter}', '3', naTela],
+  ['Quantidade', '{Backspace}12|7891234567895{Enter}', '12', naTela],
+  ['Quantidade', '{Backspace}0|2000000000015{Enter}', '0', naTela],
+  ['Custo', '{Backspace}{Backspace}25,90|2000000000015{Enter}', '25,90', naTela],
+  ['Entregou', '{Backspace}{Backspace}100|2000000000015{Enter}', '100', naJanela],
+])('digitou em %s e passou o leitor em seguida (%s): fica o digitado e o código vai inteiro', async (rotulo, teclas, fica, ler) => {
+  await digitar(rotulo, teclas);
+  expect(campo(rotulo).value).toBe(fica);
+  expect(ler).toHaveBeenCalledExactlyOnceWith(teclas.replace(/.*\||\{Enter\}/g, ''));
+  expect(gravar).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it.each([
+  ['código de outro tipo', '{Backspace}5|12345678{Enter}', '512345678'],
+  ['código comprido lido de uma vez, com o fim parecido com um código de barras', '32000000000015{Enter}', '32000000000015'],
+])('sem certeza (%s): o campo volta ao que era e o aviso conta', async (_caso, teclas, lido) => {
+  await digitar('Quantidade', teclas);
+  expect(naTela).toHaveBeenCalledExactlyOnceWith(lido);
+  const valor = teclas.startsWith('{Backspace}') ? '' : '3';
+  expect(campo('Quantidade').value).toBe(valor);
+  expect((await screen.findByRole('alert')).textContent).toContain(valor === '' ? 'voltou a ficar em branco' : 'voltou a ser 3');
 });

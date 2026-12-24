@@ -1,4 +1,4 @@
-import { CONFIG_PADRAO, type ChaveConfig, type ConfigLoja } from '../../compartilhado/config-loja';
+import { CONFIG_PADRAO, LIMITES_CONFIG, type ChaveConfig, type ConfigLoja } from '../../compartilhado/config-loja';
 import type { Contexto } from './contexto';
 import { ErroNegocio } from './erros';
 
@@ -22,6 +22,8 @@ export function gravarConfig(ctx: Contexto, valores: Partial<ConfigLoja>): void 
       if (typeof valor === 'number' && (!Number.isInteger(valor) || valor < 0)) {
         throw new ErroNegocio('Informe um número inteiro, zero ou maior.', 'validacao', chave);
       }
+      const limite = (LIMITES_CONFIG as Partial<Record<string, { maximo: number; frase: string }>>)[chave];
+      if (limite && Number(valor) > limite.maximo) throw new ErroNegocio(limite.frase, 'validacao', chave);
       ctx.banco.executar(
         `INSERT INTO configuracoes (chave, valor, atualizado_em) VALUES (?, ?, ?)
          ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`,

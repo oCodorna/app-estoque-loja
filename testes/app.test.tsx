@@ -98,3 +98,29 @@ it('o limite do desconto alto muda em Dados da loja', async () => {
     expect(app.ctx.banco.valor("SELECT valor FROM configuracoes WHERE chave = 'vendas.desconto_maximo_pontos'")).toBe('1500');
   });
 });
+
+it.each([
+  ['Prazo para troca (dias)', '30'],
+  ['Prazo da condicional (dias)', '3'],
+  ['Máximo de parcelas no fiado', '6'],
+  ['Peça parada depois de (dias)', '90'],
+  ['Desconto alto: acima de (%)', '10'],
+])('leitor em "%s", em Dados da loja: o campo volta ao que era, nada é gravado e a tela avisa', async (rotulo, antes) => {
+  render(<App />);
+  const campo = await screen.findByLabelText<HTMLInputElement>(rotulo);
+  await userEvent.type(campo, '2000000000015{Enter}');
+  expect(await screen.findByText(/O código lido não entrou/)).toBeTruthy();
+  expect(campo.value).toBe(antes);
+  expect(screen.queryByText('Dados da loja salvos.')).toBeNull();
+  expect(app.ctx.banco.valor("SELECT COUNT(*) FROM configuracoes WHERE chave LIKE '%prazo%' OR chave LIKE 'crediario%'")).toBe(0);
+});
+
+it('valor grande demais em Dados da loja: a frase aparece no campo e nada é gravado', async () => {
+  render(<App />);
+  const campo = await screen.findByLabelText<HTMLInputElement>('Prazo para troca (dias)');
+  await userEvent.clear(campo);
+  await userEvent.type(campo, '366{Enter}');
+  expect(await screen.findByText('Informe até 365 dias.')).toBeTruthy();
+  expect(campo.getAttribute('aria-invalid')).toBe('true');
+  expect(screen.queryByText('Dados da loja salvos.')).toBeNull();
+});

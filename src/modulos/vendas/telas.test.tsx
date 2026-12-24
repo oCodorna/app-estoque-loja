@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { comCaixaAberto, criarCliente, criarContextoTeste, criarPeca, plataformaFalsa, type ContextoTeste } from '../../../testes/apoio';
+import { passarTempo } from '../../../testes/relogio-dos-eventos';
 import { esperadoNoCaixa } from '../../principal/nucleo/caixa';
 import { gravarConfig } from '../../principal/nucleo/configuracoes';
 import type { ContextoOperacao } from '../../principal/nucleo/contexto';
@@ -149,6 +150,23 @@ describe('tela Vender', () => {
     await teclado.clear(quantidade);
     await teclado.type(quantidade, '3{Enter}');
     expect(quantidade.value).toBe('3');
+  });
+
+  it.each([150, 700])('quantidade digitada e leitor em outra peça %i ms depois: valem as duas coisas', async (pausa) => {
+    comCaixaAberto(ctx);
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 3000, saldo: 5 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+    const quantidade = await screen.findByLabelText('Quantidade de Saia Azul M');
+    await teclado.keyboard('{F3}');
+    await waitFor(() => { expect(document.activeElement).toBe(quantidade); });
+    await teclado.keyboard('3');
+    passarTempo(pausa);
+    await teclado.keyboard(`${codigo(blusa)}{Enter}`);
+    expect(await screen.findByLabelText('Quantidade de Blusa Azul M')).toHaveProperty('value', '1');
+    expect(quantidade).toHaveProperty('value', '3');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('nome com vários tamanhos abre a grade; as quantidades escolhidas entram na venda', async () => {
