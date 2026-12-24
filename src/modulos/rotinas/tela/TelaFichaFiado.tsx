@@ -30,11 +30,13 @@ import { chamar, useConsulta } from '../../../tela/ponte';
 import { distribuirRecebimento } from '../calculos';
 import type { FichaFiado, ParcelaFiado, RecebimentoFiado } from '../contrato';
 import { AvisoCaixaFechado, hojeNaTela, novoPedido, plural, useAcao } from './comuns';
-import { VoltarALista } from './condicional-fiado';
+import { AvisoLeituraNaJanela, LeituraNaPergunta, semGravarComEnter, useLeituraNaJanela, VoltarALista } from './condicional-fiado';
 import { linhaInicial, paraEnviar } from './pagamentos';
 import { Pagamentos } from './Pagamentos';
 
 const nomeDaCompra = (p: ParcelaFiado) => (p.vendaId === null ? 'Dívida do caderno' : `Venda nº ${p.vendaId}`);
+/** Terminou sem o cliente pagar nada. Se ele pagou uma parte, a linha diz quanto. */
+const soPerdoada = (p: ParcelaFiado) => p.perdoadoCentavos > 0 && p.recebidoCentavos === 0;
 const somar = (parcelas: readonly ParcelaFiado[]) => parcelas.reduce((s, p) => s + p.abertoCentavos, 0);
 
 type Janela =
@@ -138,9 +140,12 @@ export function TelaFichaFiado() {
         ) : (
           <span className="rotinas-pessoa">
             <span>
-              <Situacao nivel="certo">Quitada</Situacao>
+              {soPerdoada(p) ? <Situacao>Perdoada</Situacao> : <Situacao nivel="certo">Quitada</Situacao>}
             </span>
-            <small>{formatarDinheiro(p.valorCentavos)}</small>
+            <small>
+              {!soPerdoada(p) && p.recebidoCentavos !== p.valorCentavos && `pagou ${formatarDinheiro(p.recebidoCentavos)} de `}
+              {formatarDinheiro(p.valorCentavos)}
+            </small>
           </span>
         ),
     },
@@ -390,6 +395,7 @@ function DialogoReceber({
   /** null = paga tudo. */
   const [pagando, setPagando] = useState<number | null>(null);
   const [linhas, setLinhas] = useState([linhaInicial()]);
+  const leuEtiqueta = useLeituraNaJanela();
   const divida = somar(parcelas);
   const total = Math.max(0, divida + (juros ?? 0) - (desconto ?? 0));
   const valor = pagando ?? total;
@@ -417,7 +423,16 @@ function DialogoReceber({
           aoGravar();
           const querRecibo = await confirmar({
             titulo: 'Pagamento recebido',
-            mensagem: r.trocoCentavos > 0 ? <p className="rotinas-troco">Troco: <strong>{formatarDinheiro(r.trocoCentavos)}</strong></p> : 'O valor já está no caixa de hoje.',
+            mensagem: (
+              <>
+                {r.trocoCentavos > 0 ? (
+                  <p className="rotinas-troco">Troco: <strong>{formatarDinheiro(r.trocoCentavos)}</strong></p>
+                ) : (
+                  <p>O valor já está no caixa de hoje.</p>
+                )}
+                <LeituraNaPergunta aviso={<AvisoLeituraNaJanela />} />
+              </>
+            ),
             confirmar: 'Gerar recibo em PDF',
             cancelar: 'Fechar sem recibo',
           });
@@ -425,6 +440,7 @@ function DialogoReceber({
         }}
       >
         <AvisoCaixaFechado />
+        {leuEtiqueta && <AvisoLeituraNaJanela />}
         <div className="rotinas-receber">
           <div className="rotinas-receber-conta">
             <p className="rotinas-receber-divida">
@@ -544,13 +560,18 @@ function DialogoMotivo({
   aoConfirmar: (motivo: string) => Promise<void>;
 }) {
   const [motivo, setMotivo] = useState('');
+  const leuEtiqueta = useLeituraNaJanela();
   return (
     <Dialogo titulo={titulo} aoFechar={aoFechar} icone={{ nome: 'alerta', nivel: 'erro' }}>
       <div>
         <Formulario aoCancelar={aoFechar} textoCancelar="Voltar" textoSalvar={botao} aoSalvar={() => aoConfirmar(motivo)}>
           <p className="rotinas-pergunta-forte">{formatarDinheiro(valorCentavos)}</p>
           <p>{explicacao}</p>
-          <CampoTexto rotulo="Motivo" nome="motivo" ajuda={exemplo} valor={motivo} aoMudar={setMotivo} autoFocus />
+          {leuEtiqueta && <AvisoLeituraNaJanela />}
+          {/* Não tem volta: só o botão confirma, nunca um Enter no campo. */}
+          <div onKeyDown={semGravarComEnter}>
+            <CampoTexto rotulo="Motivo" nome="motivo" ajuda={exemplo} valor={motivo} aoMudar={setMotivo} autoFocus />
+          </div>
         </Formulario>
       </div>
     </Dialogo>

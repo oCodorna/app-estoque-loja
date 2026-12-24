@@ -151,6 +151,25 @@ describe('tela Vender', () => {
     expect(quantidade.value).toBe('3');
   });
 
+  it.each(['Vendedor (F6)', 'Observação'])('leitura com o cursor em %s soma a peça e o campo fica como estava', async (rotulo) => {
+    comCaixaAberto(ctx);
+    ctx.banco.executar("INSERT INTO vendedores (nome, criado_em) VALUES ('Vera', '2026-01-01 10:00:00'), ('Vando', '2026-01-01 10:00:00')");
+    const saia = criarPeca(ctx, { nome: 'Saia', preco: 5000, saldo: 5 });
+    const blusa = criarPeca(ctx, { nome: 'Blusa', preco: 3000, saldo: 5 });
+    abrir('/vendas/nova');
+    await teclado.type(busca(), `${codigo(saia)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Saia Azul M');
+    await teclado.selectOptions(await screen.findByLabelText('Vendedor (F6)'), 'Vera');
+    await teclado.type(screen.getByLabelText('Observação'), 'embrulhar ');
+    const campo = screen.getByLabelText<HTMLInputElement>(rotulo);
+    const antes = campo.value;
+    campo.focus();
+    await teclado.keyboard(`${codigo(blusa)}{Enter}`);
+    await screen.findByLabelText('Quantidade de Blusa Azul M');
+    expect(campo.value).toBe(antes);
+    expect(contar('vendas')).toBe(0);
+  });
+
   it('nome com vários tamanhos abre a grade; as quantidades escolhidas entram na venda', async () => {
     comCaixaAberto(ctx);
     const m = criarPeca(ctx, { nome: 'Vestido', preco: 5000, saldo: 5 });

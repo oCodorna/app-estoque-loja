@@ -182,6 +182,8 @@ export interface ParcelaFiado {
   abertoCentavos: number;
   /** Quanto da parcela foi pago de verdade, sem contar desconto, devolução ou cancelamento. */
   recebidoCentavos: number;
+  /** Quanto foi perdoado: o cliente deixou de dever sem pagar. */
+  perdoadoCentavos: number;
   diasAtraso: number;
   /** Multa e juros sugeridos hoje. Zero quando a loja não cobra. */
   encargosCentavos: number;

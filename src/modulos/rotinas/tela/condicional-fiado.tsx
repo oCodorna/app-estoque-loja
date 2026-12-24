@@ -1,6 +1,8 @@
 /** Peças só das telas de Condicional e Fiado. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AvisoFixo, Botao, Icone, LinhaDePeca } from '../../../tela/componentes';
+import { escreverNoCampo } from '../../../tela/leitor';
+import { campoDeNumero, useLeitorNaQuantidade } from '../../../tela/leitor-na-quantidade';
 import { chamar } from '../../../tela/ponte';
 import type { Peca } from '../../comum/contrato';
 import './condicional-fiado.css';
@@ -35,42 +37,73 @@ export function usePecasPorCodigo(codigos: readonly string[]): ReadonlyMap<strin
 
 /**
  * Enter num campo da lista ou da busca não grava a tela: o leitor manda Enter no fim de cada código, e às vezes dois.
- * Gravar é pelo botão, ou com Enter nos campos do papel.
+ * Gravar é pelo botão.
  */
 export function semGravarComEnter(e: KeyboardEvent<HTMLElement>): void {
   if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
 }
 
 const DIGITOS_DE_CODIGO = 6;
-/** Bem mais devagar que qualquer leitor. Numa pergunta não há o que digitar: não confunde com a pessoa. */
+/** Bem mais devagar que qualquer leitor: a pessoa parou, e o que vier é outra coisa. */
 const SEGUIDOS_MS = 500;
 
 /**
- * Dentro da mensagem de uma pergunta: leitura feita com ela aberta não a responde. Sem isto, o Enter do leitor apertaria o
- * botão com o foco. A leitura não é marcada, e a pergunta diz isso.
+ * Leitura feita com uma janela aberta: o código sai do campo em que caiu, e o Enter dele não grava, não confirma e não aperta
+ * o botão com o foco. Diz se houve alguma, para a janela avisar.
  */
-export function LeituraNaPergunta() {
+export function useLeituraNaJanela(): boolean {
   const [leu, setLeu] = useState(false);
+  useLeitorNaQuantidade(() => {
+    setLeu(true);
+  }, 'janela');
   useEffect(() => {
+    let campo: HTMLInputElement | HTMLSelectElement | null = null;
+    let antes = '';
     let digitos = 0;
     let ultimo = -Infinity;
     const ouvir = (e: globalThis.KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) {
-        digitos = e.timeStamp - ultimo < SEGUIDOS_MS ? digitos + 1 : 1;
+      if (e.key === 'Shift') return;
+      const seguido = digitos > 0 && e.timeStamp - ultimo < SEGUIDOS_MS;
+      const alvo = e.target;
+      // Quantidade e valor são com useLeitorNaQuantidade, aqui em cima.
+      if (/^\d$/.test(e.key) && !campoDeNumero(alvo)) {
+        if (!seguido) {
+          campo = alvo instanceof HTMLInputElement || alvo instanceof HTMLSelectElement ? alvo : null;
+          antes = campo?.value ?? '';
+          digitos = 0;
+        }
+        digitos += 1;
         ultimo = e.timeStamp;
         return;
       }
-      if (e.key === 'Enter' && digitos >= DIGITOS_DE_CODIGO && e.timeStamp - ultimo < SEGUIDOS_MS) {
+      if (e.key === 'Enter' && seguido && digitos >= DIGITOS_DE_CODIGO) {
         e.preventDefault();
         e.stopPropagation();
+        if (campo) escreverNoCampo(campo, antes);
         setLeu(true);
       }
       digitos = 0;
     };
+    // Na captura: chega antes do Enter que grava o formulário ou aperta o botão.
     window.addEventListener('keydown', ouvir, true);
     return () => {
       window.removeEventListener('keydown', ouvir, true);
     };
   }, []);
-  return leu ? <AvisoFixo nivel="atencao">A peça lida agora não foi marcada. Clique em “Voltar” e passe o leitor de novo.</AvisoFixo> : null;
+  return leu;
+}
+
+/** Para as janelas do Fiado, onde não há peça para receber. */
+export const AvisoLeituraNaJanela = () => (
+  <AvisoFixo nivel="atencao">Uma etiqueta foi lida com esta janela aberta. O código lido não foi usado.</AvisoFixo>
+);
+
+/** Dentro da mensagem de uma pergunta: leitura feita com ela aberta não a responde. A leitura não é marcada, e a pergunta diz isso. */
+export function LeituraNaPergunta({
+  aviso = <AvisoFixo nivel="atencao">A peça lida agora não foi marcada. Clique em “Voltar” e passe o leitor de novo.</AvisoFixo>,
+}: {
+  aviso?: ReactNode;
+}) {
+  const leu = useLeituraNaJanela();
+  return leu ? aviso : null;
 }
