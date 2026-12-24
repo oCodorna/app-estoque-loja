@@ -1,84 +1,337 @@
+/* ===== Filtros: a busca, os dois mais usados e o resto sob demanda ===== */
 .estoque-filtros {
-  display: grid;
-  grid-template-columns: minmax(17rem, 2.2fr) repeat(4, minmax(7.5rem, 1fr));
-  gap: 0.35rem 0.8rem;
-  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem 0.8rem;
+}
+.estoque-filtros .campo {
+  flex: 1 1 8.75rem;
+  max-width: 12rem;
 }
 .estoque-filtros .campo label {
   font-size: var(--letra-rotulo);
   color: var(--texto-fraco);
 }
-.estoque-filtros > .campo-caixa {
-  grid-area: 2 / 1;
+.estoque-filtros .estoque-filtro-texto {
+  flex: 3 1 14rem;
+  max-width: none;
+}
+.estoque-filtros .campo-caixa {
+  min-height: 2.625rem;
   font-size: 0.9375rem;
 }
 .estoque-filtros > .botao {
-  justify-self: end;
-  grid-area: 2 / 4 / auto / -1;
-}
-/* Fechado, divide a linha com "Mostrar desativados". */
-.estoque-mais-filtros {
-  grid-area: 2 / 2 / auto / 4;
-}
-.estoque-mais-filtros[open] {
-  grid-area: 3 / 1 / auto / -1;
-}
-.estoque-mais-filtros > summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 2.5rem;
-  color: var(--marca);
-  font-weight: 600;
+  min-height: 2.625rem;
   font-size: 0.9375rem;
 }
-.estoque-mais-filtros > div {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 14rem));
-  gap: 0.8rem;
+.estoque-filtros > .estoque-limpar {
+  margin-left: auto;
 }
-/* Peça na lista */
-.estoque-nome {
+.estoque-mais-filtros[aria-expanded='true'] {
+  background: var(--marca-clara);
+}
+.estoque-conta {
+  min-width: 1.4rem;
+  padding: 0 0.35rem;
+  border-radius: 1rem;
+  background: var(--marca);
+  color: var(--sobre-marca);
+  font-size: 0.8125rem;
+  line-height: 1.4rem;
+}
+.estoque-filtros-dentro {
+  flex-basis: 100%;
   display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  min-width: 13rem;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.8rem;
 }
-.estoque-nome b {
-  font-weight: 650;
+.estoque-filtros-dentro .campo {
+  max-width: 13rem;
 }
-.estoque-nome .secundario {
-  display: block;
-  font-size: 0.9375rem;
+
+/* ===== Lista de produtos ===== */
+.estoque-lista-area {
+  display: grid;
+  gap: 0.9rem;
+}
+.estoque-lista {
+  /* Sem caixa que rola em volta: é o que deixa o cabeçalho preso no alto. */
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-grande);
+}
+.estoque-lista thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  white-space: nowrap;
+}
+.estoque-lista thead th:first-child {
+  border-top-left-radius: var(--raio-grande);
+}
+.estoque-lista thead th:last-child {
+  border-top-right-radius: var(--raio-grande);
+}
+.estoque-lista tbody tr:last-child td:first-child {
+  border-bottom-left-radius: var(--raio-grande);
+}
+.estoque-lista tbody tr:last-child td:last-child {
+  border-bottom-right-radius: var(--raio-grande);
+}
+.estoque-lista td {
+  height: 3.4rem;
+  padding-block: 0.3rem;
+}
+.estoque-lista td:first-child {
+  min-width: 12rem;
+}
+.estoque-inativo .linha-peca {
+  opacity: 0.75;
+}
+.estoque-mostrar-mais {
+  justify-self: center;
 }
 .estoque-grade-linha {
+  display: grid;
+  grid-template-columns: 5.4rem auto;
+  align-items: center;
+  justify-content: start;
+}
+.estoque-cores {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
-  min-height: 2.9rem;
+  gap: 0.55rem;
 }
-.estoque-grade-linha .peca-cores {
-  min-width: 2.4rem;
+.estoque-cores small {
+  color: var(--texto-fraco);
+  font-size: var(--letra-rotulo);
+}
+/* Dez tamanhos cabem na mesma coluna que quatro. */
+.estoque-grade-longa .regua li {
+  min-width: 1.75rem;
 }
 .estoque-quantos {
   font: 700 1.15rem var(--letra-titulo);
 }
-.estoque-nome + *,
-.tabela:has(.estoque-nome) td {
-  padding-block: 0.45rem;
+.estoque-preco,
+.estoque-na-loja {
+  display: inline-grid;
+  justify-items: end;
+  line-height: 1.25;
+  white-space: nowrap;
 }
-/* Cadastro com a etiqueta da peça ao lado */
+.estoque-preco b {
+  font-weight: 650;
+}
+.estoque-preco small {
+  color: var(--texto-fraco);
+}
+.estoque-preco .preco-etiqueta {
+  padding-block: 0.05rem;
+}
+/* Falta: um ponto âmbar e poucas palavras, ao lado do número. */
+.estoque-falta {
+  color: var(--atencao);
+}
+.estoque-falta::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--costura-no-papel);
+}
+.estoque-marcar {
+  width: 4.5rem;
+}
+.estoque-marcar input {
+  display: block;
+}
+.estoque-duas-linhas {
+  display: grid;
+  line-height: 1.35;
+}
+.estoque-duas-linhas b {
+  font-weight: 650;
+}
+.estoque-voltar .icone {
+  transform: rotate(180deg);
+}
+
+/* ===== Cadastro, com a etiqueta da peça ao lado ===== */
 .estoque-cadastro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 17.5rem;
+  grid-template-columns: minmax(0, 1fr) 16.5rem;
   gap: 2rem;
   align-items: start;
 }
-.dialogo .estoque-cadastro {
-  grid-template-columns: 1fr;
+/* Os grupos são uma folha só, dividida por linhas, e não uma pilha de caixas. */
+.estoque-grupo {
+  position: relative;
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+  margin: 0;
+  padding: 2.6rem 0 0;
+  border: 0;
 }
-.dialogo .estoque-previa {
-  display: none;
+.estoque-grupo + .estoque-grupo {
+  border-top: 1px solid var(--linha);
+}
+.estoque-grupo:focus {
+  outline: 3px solid var(--erro);
+  outline-offset: 6px;
+}
+.estoque-grupo > legend {
+  position: absolute;
+  top: 0.75rem;
+  left: 0;
+  padding: 0;
+  font: 700 1.15rem/1.25 var(--letra-titulo);
+}
+.estoque-cadastro .estoque-grupo:first-of-type {
+  padding-top: 0;
+}
+.estoque-cadastro .estoque-grupo:first-of-type > legend {
+  /* "Produto" repetiria o título da tela. Fica para leitor de tela. */
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.estoque-nome-e-referencia {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0.8rem;
+}
+.estoque-quatro {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.estoque-dois {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.estoque-quatro .campo label {
+  white-space: nowrap;
+}
+/* O + fica grudado no campo, como parte dele. */
+.estoque-com-novo {
+  display: flex;
+}
+.estoque-com-novo select {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.estoque-com-novo .botao {
+  flex-shrink: 0;
+  width: 2.5rem;
+  margin-left: -1px;
+  padding: 0;
+  border-color: var(--borda);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.estoque-opcao {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 2.9rem;
+  min-height: 2.5rem;
+  padding: 0.2rem 0.75rem;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio);
+  background: var(--papel);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--rapido), border-color var(--rapido);
+}
+.estoque-opcao:hover {
+  border-color: var(--marca);
+}
+/* A caixa continua valendo para teclado e leitor de tela; quem mostra o estado é o botão inteiro. */
+.estoque-opcao input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.estoque-opcao:has(input:checked) {
+  border-color: var(--marca);
+  background: var(--marca);
+  color: var(--sobre-marca);
+}
+.estoque-opcao:has(input:focus-visible) {
+  outline: 3px solid var(--foco);
+  outline-offset: 2px;
+}
+.estoque-opcao-cor {
+  padding-left: 0.6rem;
+  font-weight: 500;
+}
+.estoque-opcao .amostra-cor {
+  margin: 0;
+}
+.estoque-opcao:has(input:checked) .amostra-cor {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--sobre-marca);
+}
+.estoque-minimo {
+  max-width: 26rem;
+}
+.estoque-minimo input {
+  width: 6rem;
+}
+.estoque-foto-e-texto {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.estoque-foto {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.estoque-foto-botoes {
+  display: grid;
+  gap: 0.3rem;
+}
+.estoque-foto img,
+.estoque-foto-vazia {
+  width: 7rem;
+  height: 7rem;
+  object-fit: cover;
+  border-radius: var(--raio);
+}
+.estoque-foto-vazia {
+  display: grid;
+  place-items: center;
+  color: var(--texto-fraco);
+  background: var(--cabide);
+}
+.estoque-sem-rotulo label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.estoque-sem-rotulo :is(td, th) {
+  vertical-align: middle;
+}
+.estoque-sem-rotulo tbody tr:last-child th {
+  border-bottom: 0;
 }
 .estoque-previa {
   position: sticky;
@@ -105,7 +358,7 @@
   margin-left: -0.525rem;
   border-radius: 50%;
   background: var(--fundo);
-  box-shadow: 0 0 0 4px var(--ilhos), inset 0 1px 2px rgb(0 0 0 / 0.35);
+  box-shadow: 0 0 0 4px var(--ilhos);
 }
 .estoque-previa-fio {
   position: absolute;
@@ -123,132 +376,588 @@
   font: 700 1.3rem/1.2 var(--letra-titulo);
   overflow-wrap: anywhere;
 }
+.estoque-previa .regua {
+  flex-wrap: wrap;
+  justify-content: center;
+}
 .estoque-previa .preco-etiqueta {
   margin-top: 0.4rem;
   font-size: 1.45rem;
   padding: 0.3rem 0.9rem 0.3rem 1.9rem;
 }
-@media (max-width: 1180px) {
-  .estoque-filtros {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .estoque-filtros .estoque-filtro-texto {
-    grid-column: 1 / -1;
-  }
-  .estoque-filtros > .campo-caixa {
-    grid-area: 3 / 1 / auto / 3;
-  }
-  .estoque-filtros > .botao {
-    grid-area: 3 / 4;
-  }
-  .estoque-mais-filtros {
-    grid-area: 4 / 1 / auto / -1;
-  }
-  .estoque-mais-filtros[open] {
-    grid-area: 4 / 1 / auto / -1;
-  }
-  .estoque-cadastro {
-    grid-template-columns: 1fr;
-  }
-  .estoque-previa {
-    display: none;
-  }
+/* Dentro da entrada, o mesmo cadastro sem a etiqueta. */
+.dialogo .estoque-cadastro {
+  grid-template-columns: 1fr;
 }
-.estoque-com-novo {
-  display: flex;
-  gap: 0.5rem;
+.dialogo .estoque-previa {
+  display: none;
 }
-.estoque-com-novo .botao {
-  flex-shrink: 0;
-  padding: 0.4rem 0.8rem;
+.dialogo .barra-presa {
+  bottom: -1.5rem;
+  margin: 0 -1.5rem -1.5rem;
+  padding: 0.8rem 1.5rem;
+  border-width: 1px 0 0;
+  border-color: var(--linha);
+  border-radius: 0;
+  box-shadow: none;
 }
-.estoque-grupo {
-  position: relative;
-  border: 1px solid var(--linha);
-  border-radius: var(--raio-grande);
-  background: var(--papel);
-  padding: 3.3rem 1.25rem 1.2rem;
-  margin: 0;
-  min-width: 0;
+
+/* ===== Entrada ===== */
+.estoque-compra {
   display: grid;
-  gap: 0.9rem;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 0.8rem;
 }
-.estoque-grupo:focus {
-  outline: 3px solid var(--erro);
+.com-papel-trabalho > .estoque-grupo {
+  align-content: start;
 }
-.estoque-grupo > legend {
-  position: absolute;
-  top: 1rem;
-  left: 1.25rem;
-  font: 700 1.15rem var(--letra-titulo);
-  padding: 0;
-}
-.dialogo .estoque-grupo {
-  padding: 3rem 1rem 1rem;
-}
-.estoque-opcoes {
+/* A busca fica à vista enquanto os produtos rolam por baixo. */
+.estoque-procura {
+  position: sticky;
+  top: -4px;
+  z-index: 4;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.estoque-opcao {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 2.5rem;
-  border: 1px solid var(--linha-forte);
-  border-radius: var(--raio);
-  padding: 0.2rem 0.85rem 0.2rem 0.6rem;
-  cursor: pointer;
-}
-.estoque-opcao:has(input:checked) {
-  border-color: var(--marca);
-  background: var(--marca-clara);
-}
-.estoque-opcao:focus-within {
-  outline: 3px solid var(--foco);
-  outline-offset: 2px;
-}
-.estoque-opcao .amostra-cor {
-  margin-right: 0;
-}
-.estoque-foto {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.estoque-foto img,
-.estoque-foto-vazia {
-  width: 9rem;
-  height: 9rem;
-  object-fit: cover;
-  border-radius: var(--raio);
-  border: 1px solid var(--linha);
-}
-.estoque-foto-vazia {
-  display: grid;
-  place-items: center;
-  color: var(--texto-fraco);
+  align-items: flex-end;
+  gap: 0.8rem;
+  margin-inline: -4px;
+  padding: 4px 4px 0.7rem;
   background: var(--fundo);
 }
-.estoque-detalhes summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 0.4rem 0;
+.estoque-procura .campo-busca {
+  flex: 1;
+  min-width: 0;
 }
-/* Rótulo do campo dentro da tabela: a coluna já diz o nome; fica só para leitor de tela. */
-.estoque-sem-rotulo label {
-  position: absolute;
+.estoque-procura .botao {
+  flex-shrink: 0;
+}
+.estoque-bloco {
+  min-width: 0;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-grande);
+}
+.estoque-bloco > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--raio-grande);
+  list-style: none;
+}
+.estoque-bloco > summary:hover h2 {
+  color: var(--marca);
+}
+.estoque-bloco-nome {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+.estoque-bloco-nome h2 {
+  font-size: 1.1rem;
+}
+.estoque-bloco-total {
+  display: grid;
+  justify-items: end;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.estoque-bloco-seta {
+  color: var(--marca);
+  transition: transform var(--rapido);
+}
+.estoque-bloco[open] .estoque-bloco-seta {
+  transform: rotate(180deg);
+}
+.estoque-bloco-dentro {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0.3rem 1rem 1rem;
+}
+.estoque-bloco-dentro .estoque-bloco-topo {
+  justify-content: flex-start;
+}
+.estoque-bloco-topo p {
+  flex: 1;
+  min-width: 10rem;
+  align-self: end;
+  padding-bottom: 0.55rem;
+}
+.estoque-conta-campos {
+  display: grid;
+  gap: 0.45rem;
+}
+.estoque-conta-campos .campo {
+  grid-template-columns: 1fr 9rem;
+  align-items: center;
+}
+.estoque-conta-campos .campo label {
+  font-weight: 400;
+  font-size: 1rem;
+  color: var(--texto-fraco);
+}
+.papel .estoque-grupo {
+  padding-top: 2.4rem;
+  border-top: 1px solid var(--linha);
+}
+.papel .estoque-grupo > legend {
+  font-size: 1.05rem;
+}
+.estoque-parcelas,
+.estoque-contas ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.estoque-parcelas li {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+}
+.estoque-parcelas input {
+  padding-inline: 0.4rem;
+}
+.estoque-parcelas .campo-dinheiro {
+  gap: 0.25rem;
+}
+.estoque-contas {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--linha);
+}
+.estoque-contas h2 {
+  font-size: 1.05rem;
+}
+.estoque-contas li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.estoque-contas li b {
+  margin-left: auto;
+}
+.papel .recolhido {
+  border-bottom: 0;
+}
+.papel-miolo .estoque-observacao {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--linha);
+  color: var(--texto-fraco);
+}
+.estoque-chegou {
+  display: block;
+}
+.estoque-ate {
+  display: block;
+}
+
+/* ===== Ficha da peça ===== */
+.estoque-ficha {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+.estoque-ficha-grade {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.estoque-ficha-peca {
+  display: grid;
+  justify-items: center;
+}
+.estoque-ficha-peca .peca-tamanho {
+  right: 0.6rem;
+  bottom: 1.6rem;
+  font-size: 1.05rem;
+  line-height: 1.8rem;
+  min-width: 2rem;
+}
+.estoque-ficha-peca .preco-etiqueta {
+  margin-top: -0.9rem;
+  font-size: 1.35rem;
+  padding: 0.3rem 0.9rem 0.3rem 1.8rem;
+}
+.estoque-escolhida {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  min-height: 2.75rem;
+}
+.estoque-escolhida small {
+  display: block;
+  color: var(--texto-fraco);
+}
+.estoque-aconteceu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+.estoque-aconteceu b {
+  font-weight: 600;
+}
+.estoque-link {
+  min-height: 2.5rem;
+  margin-block: -0.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--marca);
+  font: 600 1rem/1.25 var(--letra);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--marca-suave);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.estoque-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ===== Ajustes ===== */
+.estoque-lancamento :is(th, td) {
+  padding-block: 0.45rem;
+}
+.estoque-lancamento :is(th, td):first-child {
+  padding-left: 0;
+}
+.estoque-lancamento :is(th, td):last-child {
+  padding-right: 0;
+}
+.estoque-lancamento thead th {
+  background: none;
+}
+.estoque-lancamento tbody th {
+  font-weight: 400;
+}
+.estoque-contador {
+  display: inline-flex;
+}
+.estoque-contador input {
+  width: 3.6rem;
+  text-align: center;
+  border-radius: 0;
+}
+.estoque-contador button {
+  display: grid;
+  place-items: center;
+  width: 2.625rem;
+  min-height: 2.625rem;
+  padding: 0;
+  border: 1px solid var(--borda);
+  background: var(--papel);
+  color: var(--marca);
+  cursor: pointer;
+}
+.estoque-contador button:first-child {
+  border-right: 0;
+  border-radius: var(--raio) 0 0 var(--raio);
+}
+.estoque-contador button:last-child {
+  border-left: 0;
+  border-radius: 0 var(--raio) var(--raio) 0;
+}
+.estoque-contador button:hover:not(:disabled) {
+  background: var(--marca-clara);
+}
+.estoque-contador button:disabled {
+  color: var(--texto-fraco);
+  cursor: default;
+}
+.pagina > .formulario > .estoque-grupo:only-child {
+  padding: 3rem 1.25rem 1.15rem;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio-grande);
+}
+.pagina > .formulario > .estoque-grupo:only-child > legend {
+  top: 1rem;
+  left: 1.25rem;
+}
+.estoque-ajuste-motivo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.estoque-ajuste-motivo > .campo {
+  flex: 0 1 13rem;
+}
+.estoque-ajuste-motivo > .campo:nth-last-child(2) {
+  flex: 1 1 13rem;
+}
+.estoque-ajuste-motivo > .acoes {
+  align-self: flex-start;
+  margin: 1.65rem 0 0 auto;
+}
+.estoque-periodo {
+  display: flex;
+  gap: 0.8rem;
+}
+.estoque-periodo .campo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.estoque-periodo label {
+  font-weight: 500;
+  color: var(--texto-fraco);
+}
+
+/* ===== Remarcar ===== */
+.estoque-remarcar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 0.9fr);
+  gap: 0.8rem;
+}
+.estoque-marcados {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.6rem;
+}
+
+/* ===== Etiquetas ===== */
+/* Painel de papel sem a barra picotada, que é só de conta a fechar. */
+.estoque-painel {
+  border-radius: var(--raio-grande);
+}
+.estoque-painel::after {
+  display: none;
+}
+.estoque-painel .papel-total strong {
+  font-size: 1.5rem;
+}
+.estoque-painel .campo-caixa {
+  min-height: 2.5rem;
+}
+.estoque-folhas {
+  text-align: right;
+}
+.estoque-exemplo {
+  margin: 0 calc(-1 * 1.25rem);
+  margin-top: -1.1rem;
+  padding: 1.1rem;
+  display: grid;
+  place-items: center;
+  background: var(--cabide);
+  border-radius: var(--raio-grande) var(--raio-grande) 0 0;
+}
+/* A etiqueta é papel branco com tinta preta também no tema escuro. */
+.estoque-exemplo > div {
+  color-scheme: light;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding: 0.35em 0.6em;
+  background: Canvas;
+  color: CanvasText;
+  border-radius: 5px;
+  box-shadow: var(--sombra-papel);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.estoque-exemplo b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.estoque-exemplo span b {
+  font-size: 1.15em;
+}
+.estoque-exemplo small {
+  font-size: 0.85em;
+  letter-spacing: 0.1em;
+}
+.estoque-exemplo svg {
+  flex: 1;
+  min-height: 0;
+  width: 78%;
+  margin-block: 0.2em 0.1em;
+}
+.estoque-ultima {
+  min-height: 1.45rem;
+}
+.com-papel-topo > .estoque-procura {
+  margin: 0;
+  padding: 0;
+}
+.com-papel-topo + .com-papel-trabalho > .estoque-grupo {
+  padding-top: 0;
+}
+.com-papel-topo + .com-papel-trabalho > .estoque-grupo > legend {
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-.estoque-sem-rotulo td {
-  vertical-align: middle;
+.com-papel-trabalho .estoque-lista thead th {
+  top: -4px;
 }
-.estoque-sem-rotulo tbody tr:last-child th {
-  border-bottom: 0;
+.estoque-posicoes {
+  display: grid;
+  gap: 3px;
+}
+.estoque-posicoes button {
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--borda);
+  border-radius: 3px;
+  background: var(--papel);
+  color: inherit;
+  font: 0.8125rem var(--letra);
+  cursor: pointer;
+}
+.estoque-posicoes .estoque-usada {
+  background: var(--desligado);
+  color: var(--texto-fraco);
+}
+.estoque-posicoes .estoque-inicio {
+  background: var(--marca);
+  color: var(--sobre-marca);
+  font-weight: 700;
+}
+.estoque-medidas-botoes {
+  display: grid;
+  gap: 0.5rem;
+}
+.estoque-modelo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: 1.75rem;
+}
+.estoque-desenho {
+  margin: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-radius: var(--raio);
+  background: var(--cabide);
+}
+.estoque-desenho svg {
+  width: 100%;
+  max-height: 20rem;
+}
+.estoque-desenho-folha {
+  fill: var(--papel);
+  stroke: var(--linha-forte);
+  stroke-width: 0.6px;
+}
+.estoque-desenho-etiqueta {
+  fill: var(--marca-clara);
+  stroke: var(--marca);
+  stroke-width: 0.6px;
+}
+
+/* ===== Importar ===== */
+.estoque-importar {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem;
+  padding: 1.5rem 1.75rem 1.75rem;
+}
+.estoque-importar > div {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 0.7rem;
+}
+.estoque-importar > div + div {
+  padding-left: 2.5rem;
+  border-left: 1px solid var(--linha);
+}
+.estoque-novos {
+  display: grid;
+  gap: 0.3rem;
+}
+
+@media (max-width: 1180px) {
+  .estoque-filtros .estoque-filtro-texto {
+    flex-basis: 100%;
+  }
+  .estoque-lista :is(th, td) {
+    padding-inline: 0.6rem;
+  }
+  .estoque-grade-linha {
+    grid-template-columns: 4.6rem auto;
+  }
+  .estoque-grade-linha .regua li {
+    min-width: 1.85rem;
+  }
+  .estoque-grade-longa .regua li {
+    min-width: 1.5rem;
+  }
+  /* A etiqueta que está sendo montada vira uma tira baixa no alto. */
+  .estoque-cadastro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .estoque-previa {
+    order: -1;
+    position: relative;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin: 0;
+    padding: 0.45rem 1rem 0.45rem 2.4rem;
+    text-align: left;
+    border-radius: 18px 10px 10px 18px;
+    corner-shape: bevel round round bevel;
+  }
+  .estoque-previa::before {
+    left: 0.95rem;
+    top: 50%;
+    width: 0.8rem;
+    height: 0.8rem;
+    margin: -0.4rem 0 0;
+    box-shadow: 0 0 0 3px var(--ilhos);
+  }
+  .estoque-previa-pecas {
+    margin: 0;
+  }
+  .estoque-previa .peca-mini {
+    --lado: 44px !important;
+  }
+  .estoque-previa-texto {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .estoque-previa-nome {
+    font-size: 1.1rem;
+  }
+  .estoque-previa .preco-etiqueta {
+    margin: 0;
+    font-size: 1.15rem;
+  }
+  :is(.estoque-previa-fio, .estoque-previa-cores, .estoque-previa .regua) {
+    display: none;
+  }
+  .estoque-ficha {
+    gap: 1.25rem;
+  }
+  .estoque-ficha-peca .peca-mini {
+    --lado: 128px !important;
+  }
+  .estoque-remarcar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ===== Comuns às telas do módulo ===== */
+.estoque-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 .estoque-pilha {
   display: grid;
@@ -260,10 +969,8 @@
 .estoque-totais {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem 2rem;
-}
-.estoque-totais {
   align-items: baseline;
+  gap: 0.4rem 1.75rem;
 }
 .estoque-totais b {
   font: 700 1.6rem/1.1 var(--letra-titulo);
@@ -280,12 +987,6 @@
 }
 .estoque-bloco-topo > .campo {
   width: 11rem;
-}
-.estoque-escolhida {
-  align-items: center;
-}
-.estoque-curto {
-  max-width: 24rem;
 }
 .estoque-saldo button {
   font: inherit;
@@ -316,89 +1017,11 @@
   background: var(--marca);
   color: var(--sobre-marca);
 }
-.estoque-ficha {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.2rem;
-  align-items: flex-start;
-}
-.estoque-ficha {
-  gap: 1.75rem;
-}
-.estoque-ficha > div {
-  flex: 1 1 20rem;
-}
-.estoque-ficha-peca {
-  display: grid;
-  justify-items: center;
-}
-.estoque-ficha-peca .peca-tamanho {
-  right: 0.6rem;
-  bottom: 1.6rem;
-  font-size: 1.05rem;
-  line-height: 1.8rem;
-  min-width: 2rem;
-}
-.estoque-ficha-peca .preco-etiqueta {
-  margin-top: -0.9rem;
-  font-size: 1.35rem;
-  padding: 0.3rem 0.9rem 0.3rem 1.8rem;
-}
-.estoque-historico {
-  margin-top: 0.3rem;
-}
-.estoque-historico + .tabela-area :is(th, td:first-child),
-.tabela:has(.estoque-nome) th {
-  white-space: nowrap;
-}
-.estoque-aconteceu {
-  display: flex;
-  align-items: center;
-  gap: 0 0.5rem;
-}
-.estoque-aconteceu b {
-  font-weight: 600;
-}
-.estoque-aconteceu b,
-.estoque-aconteceu .etiqueta {
-  white-space: nowrap;
-}
-.estoque-aconteceu .botao {
-  order: 1;
-  min-height: 2.5rem;
-  margin-block: -0.5rem;
-}
 .estoque-saiu {
   color: var(--erro);
 }
 .estoque-entrou {
   color: var(--sucesso);
-}
-.estoque-posicoes {
-  display: grid;
-  gap: 3px;
-  width: max-content;
-}
-.estoque-posicoes button {
-  font: inherit;
-  font-size: 0.8125rem;
-  width: 2.4rem;
-  height: 1.35rem;
-  padding: 0;
-  border: 1px solid var(--borda);
-  border-radius: 3px;
-  background: var(--papel);
-  color: inherit;
-  cursor: pointer;
-}
-.estoque-posicoes .estoque-usada {
-  background: var(--desligado);
-  color: var(--texto-fraco);
-}
-.estoque-posicoes .estoque-inicio {
-  background: var(--marca);
-  color: var(--sobre-marca);
-  font-weight: 700;
 }
 .estoque-erro {
   color: var(--erro);
@@ -410,14 +1033,4 @@
 .estoque-desfeito {
   color: var(--texto-fraco);
   text-decoration: line-through;
-}
-.estoque-passos {
-  margin: 0;
-  padding-left: 1.4rem;
-  display: grid;
-  gap: 0.4rem;
-}
-/* Nomes compridos precisam caber no campo de escolha. */
-.campos-lado-a-lado.estoque-dois-por-linha {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
 }

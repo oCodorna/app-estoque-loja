@@ -12,7 +12,7 @@ import { executarOperacao, montarRegistro } from '../../principal/registro';
 import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
 import { modulos } from '../principal';
 import { listarEntradas, lerEntrada } from './principal/entradas';
-import { lerProduto, listarProdutos } from './principal/produtos';
+import { lerProduto, listarProdutos, salvarProduto } from './principal/produtos';
 import { estoque } from './tela';
 
 // Fluxo inteiro por teste, numa máquina que costuma estar carregada.
@@ -146,6 +146,92 @@ it('sair no meio da entrada guarda para terminar depois', async () => {
   });
   abrir(`/estoque/entradas/${listarEntradas(ctx)[0]?.id ?? 0}`);
   expect(await screen.findByLabelText('Azul, tamanho M')).toHaveProperty('value', '4');
+});
+
+it('a compra inteira sai só pelo teclado: três produtos de oito combinações', async () => {
+  const grade = [2, 3, 4, 5].flatMap((tamanhoId) => [2, 3].map((corId) => ({ tamanhoId, corId })));
+  for (const nome of ['Blusa', 'Saia', 'Short']) {
+    salvarProduto(ctx, { nome, custoCentavos: 0, precoCentavos: 8000, estoqueMinimo: 0, variacoes: grade });
+  }
+  const u = abrir('/estoque/entradas/nova');
+  const busca = await screen.findByLabelText('Procurar produto');
+  await u.click(busca);
+  for (const nome of ['Blusa', 'Saia', 'Short']) {
+    await u.keyboard(`${nome}{Enter}`);
+    // Sem custo no cadastro, começa por ele; depois a grade inteira, e o último Enter volta para a busca.
+    await waitFor(() => {
+      expect((document.activeElement as HTMLInputElement).labels?.[0]?.textContent).toBe('Custo de cada peça');
+      expect(document.activeElement?.closest('details')?.textContent).toContain(nome);
+    });
+    await u.keyboard('30{Enter}');
+    for (let i = 0; i < 8; i += 1) await u.keyboard('2{Enter}');
+    expect(document.activeElement).toBe(busca);
+  }
+  // Os que já foram preenchidos viram uma linha.
+  expect([...document.querySelectorAll('details[data-produto]')].map((d) => (d as HTMLDetailsElement).open)).toEqual([false, false, true]);
+  await u.keyboard('{Enter}');
+  await u.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Concluir entrada' }));
+  await u.click(await botao('Agora não'));
+  expect(await screen.findByRole('heading', { name: /^Entrada nº/ })).toBeTruthy();
+  expect(listarEntradas(ctx)).toMatchObject([{ status: 'confirmada', pecas: 48, totalCentavos: 144000 }]);
+});
+
+it('a lista de produtos vem por página, na ordem pedida, sem ler produto por produto, e volta onde estava', async () => {
+  for (let i = 1; i <= 70; i += 1) criarPeca(ctx, { nome: `Peça ${String(i).padStart(2, '0')}`, saldo: i });
+  const pedidos: string[] = [];
+  const { chamar } = window.loja;
+  window.loja.chamar = (nome, entrada) => {
+    pedidos.push(nome);
+    return chamar(nome, entrada);
+  };
+  const nomes = () => within(screen.getByRole('table', { name: 'Produtos' })).getAllByRole('row').slice(1).map((l) => /Peça \d+/.exec(l.textContent ?? '')?.[0]);
+  const u = abrir('/estoque/produtos');
+  expect(await screen.findByText(/70 produtos, 2\.485 peças em estoque/)).toBeTruthy();
+  expect(nomes()).toHaveLength(60);
+  await u.click(await botao(/^Em estoque/));
+  await waitFor(() => {
+    expect(nomes()[0]).toBe('Peça 70');
+  });
+  await u.click(await botao('Mostrar mais (10 restantes)'));
+  await waitFor(() => {
+    expect(nomes()).toHaveLength(70);
+  });
+  expect(new Set(nomes()).size).toBe(70);
+  screen.getByLabelText('Nome, referência ou código de barras').focus();
+  await u.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+  expect(await screen.findByRole('heading', { name: 'Peça 69' })).toBeTruthy();
+  expect(pedidos.slice(0, pedidos.indexOf('estoque.produtos.ler')).filter((p) => p.endsWith('.listar') && p.includes('produtos'))).toHaveLength(3);
+  cleanup();
+  const volta = abrir('/estoque/produtos');
+  await waitFor(() => {
+    expect(nomes()).toHaveLength(70);
+  });
+  screen.getByLabelText('Nome, referência ou código de barras').focus();
+  await volta.keyboard('{ArrowDown}');
+  expect(document.activeElement?.textContent).toContain('Peça 69');
+  await volta.click(await botao(/^Produto/)); // deixa na ordem comum para os outros testes
+  await waitFor(() => {
+    expect(nomes()[0]).toBe('Peça 01');
+  });
+});
+
+it('a foto que ainda estava sendo preparada aparece sozinha na lista', async () => {
+  criarPeca(ctx, { nome: 'Vestido' });
+  const { chamar } = window.loja;
+  let prontas = false;
+  window.loja.chamar = async (nome, entrada) => {
+    const r = await chamar(nome, entrada);
+    if (nome !== 'estoque.produtos.listar' || !r.ok) return r;
+    const linhas = (r.valor as object[]).map((l) => ({ ...l, miniatura: prontas ? 'data:image/jpeg;base64,AA' : null, miniaturaPendente: !prontas }));
+    return { ...r, valor: linhas } as typeof r;
+  };
+  abrir('/estoque/consulta');
+  const linha = await screen.findByRole('row', { name: /Vestido/ });
+  expect(linha.querySelector('img')).toBeNull();
+  prontas = true;
+  await waitFor(() => {
+    expect(linha.querySelector('img')).not.toBeNull();
+  });
 });
 
 /** Computador ocupado: cada resposta demora. */
@@ -288,6 +374,24 @@ it('etiquetas acima do limite saem em partes, uma depois da outra', async () => 
   await u.click(await botao('Salvar em PDF…'));
   expect(await screen.findByText(/Esta foi a última parte/)).toBeTruthy();
   expect(paginas).toEqual([2990, 510]);
+});
+
+it('com a loja inteira, a tela desenha aos poucos e o PDF leva todas', async () => {
+  for (let i = 1; i <= 150; i += 1) criarPeca(ctx, { nome: `Peça ${i}`, saldo: 1 });
+  let noPdf = 0;
+  plataforma.gerarPdf = async (html) => {
+    noPdf = html.split('class="etiqueta"').length - 1;
+    return new Uint8Array([1]);
+  };
+  plataforma.salvarArquivo = async () => 'C:/e.pdf';
+  const u = abrir('/estoque/etiquetas?todas=1');
+  expect(await screen.findByText('150 etiquetas')).toBeTruthy();
+  expect(screen.getAllByLabelText(/^Etiquetas de/)).toHaveLength(60);
+  await u.click(await botao('Mostrar mais (90 restantes)'));
+  expect(screen.getAllByLabelText(/^Etiquetas de/)).toHaveLength(120);
+  await u.click(await botao('Salvar em PDF…'));
+  expect(await screen.findByText(/Etiquetas salvas em/)).toBeTruthy();
+  expect(noPdf).toBe(150);
 });
 
 it('remarca os marcados depois da prévia', async () => {
