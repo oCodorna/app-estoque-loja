@@ -25,6 +25,10 @@
 .vendas-saiu {
   color: var(--erro);
 }
+/* A linha de botões não encolhe por baixo da lista quando a tela tem a altura da janela. */
+.pagina:has(.vendas-imprimir) > .pagina-cabecalho {
+  flex-shrink: 0;
+}
 .vendas-seta-volta {
   transform: rotate(180deg);
 }
@@ -456,6 +460,7 @@
 }
 .vendas-forma {
   display: inline-flex;
+  vertical-align: middle;
   align-items: center;
   gap: 0.6rem;
 }
@@ -657,7 +662,7 @@
 /* Fechar o caixa: uma linha por forma, contado e diferença lado a lado */
 .vendas-conferencia {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 10.5rem 9.5rem;
+  grid-template-columns: minmax(0, 1fr) 12.6rem 9rem;
   gap: 0.4rem 1.2rem;
   align-items: center;
   padding-bottom: 0.8rem;
@@ -692,6 +697,26 @@
 }
 
 @media (max-width: 1180px) {
+  .pagina-acoes:has(.vendas-imprimir) .botao {
+    padding-inline: 0.65rem;
+    font-size: 0.9375rem;
+  }
+  .vendas-filtros > .campo {
+    flex-basis: 10.3rem;
+  }
+  .vendas-filtros > .vendas-filtros-busca {
+    flex-basis: 15rem;
+  }
+  /* "Com defeito" embaixo do nome: ao lado, espremeria a peça. */
+  .vendas-pecas .linha-peca {
+    flex-basis: 55%;
+  }
+  .vendas-pecas .campo-caixa {
+    order: 1;
+    flex-basis: 100%;
+    padding-left: 3.3rem;
+    margin-top: -0.4rem;
+  }
   .vendas-item {
     --lado: 2.5rem;
   }

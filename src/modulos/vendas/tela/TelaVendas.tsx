@@ -164,7 +164,8 @@ export function TelaVendas() {
   );
 }
 
-export function ListaDevolucoes({ devolucoes }: { devolucoes: DevolucaoResumo[] | undefined }) {
+/** `daVenda`: dentro da tela da venda, sem repetir de quem e de qual venda é. */
+export function ListaDevolucoes({ devolucoes, daVenda = false }: { devolucoes: DevolucaoResumo[] | undefined; daVenda?: boolean }) {
   const navegar = useNavigate();
   return (
     <Tabela
@@ -187,9 +188,13 @@ export function ListaDevolucoes({ devolucoes }: { devolucoes: DevolucaoResumo[] 
           ),
         },
         { titulo: 'Data', conteudo: (d) => formatarMomento(d.criadoEm) },
-        { titulo: 'Venda original', soNaLarga: true, conteudo: (d) => (d.vendaId ? `nº ${d.vendaId}` : '—') },
-        { titulo: 'Cliente', conteudo: (d) => d.clienteNome ?? <span className="secundario">Sem cliente</span> },
-        { titulo: 'Motivo', soNaLarga: true, conteudo: (d) => d.motivo },
+        ...(daVenda
+          ? []
+          : [
+              { titulo: 'Venda original', soNaLarga: true, conteudo: (d: DevolucaoResumo) => (d.vendaId ? `nº ${d.vendaId}` : '—') },
+              { titulo: 'Cliente', conteudo: (d: DevolucaoResumo) => d.clienteNome ?? <span className="secundario">Sem cliente</span> },
+            ]),
+        { titulo: 'Motivo', soNaLarga: !daVenda, conteudo: (d) => d.motivo },
         { titulo: 'Valor', alinhar: 'direita', conteudo: (d) => <b>{formatarDinheiro(d.totalCentavos)}</b> },
       ]}
     />
@@ -286,7 +291,7 @@ export function TelaVendaDetalhe() {
         {v.devolucoes.length > 0 && (
           <>
             <h2>Trocas e devoluções</h2>
-            <ListaDevolucoes devolucoes={v.devolucoes} />
+            <ListaDevolucoes devolucoes={v.devolucoes} daVenda />
           </>
         )}
         {valida && temDevolucao && <p className="secundario">Para cancelar esta venda, cancele antes a troca ou devolução desta lista.</p>}

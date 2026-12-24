@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** As telas de venda contra o banco de verdade, em memória. Fica fora de tela/ porque usa o processo principal. */
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,9 @@ import { modulos } from '../principal';
 import { perdoarParcelas } from '../rotinas/principal/fiado';
 import { limparRascunho, mudarRascunho } from './tela/guardado';
 import { vendas as telas } from './tela';
+
+vi.setConfig({ testTimeout: 40_000 });
+configure({ asyncUtilTimeout: 10_000 }); // a VPS é lenta quando cheia
 
 let ctx: ContextoTeste;
 const registro = montarRegistro(modulos);

@@ -48,7 +48,9 @@ export function TelaCaixa() {
       descricao={caixa ? `Aberto em ${formatarMomento(caixa.abertoEm)}` : undefined}
       acoes={
         <>
-          <Voltar para="/vendas/caixa/anteriores">Ver caixas anteriores</Voltar>
+          <Botao onClick={() => void navegar('/vendas/caixa/anteriores')}>
+            <Icone nome="relogio" tamanho={18} /> Ver caixas anteriores
+          </Botao>
           {caixa && (
             <Botao
               tipo="principal"

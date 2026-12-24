@@ -76,7 +76,7 @@ export function BotoesImprimir({ documento, rotulo = 'Comprovante' }: { document
   };
   return (
     <>
-      <Botao disabled={gerando} onClick={() => void imprimir('cupom')}>
+      <Botao className="vendas-imprimir" disabled={gerando} onClick={() => void imprimir('cupom')}>
         <Icone nome="impressora" tamanho={18} /> {rotulo} (cupom)
       </Botao>
       <Botao disabled={gerando} onClick={() => void imprimir('a4')}>
