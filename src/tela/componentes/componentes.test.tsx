@@ -42,6 +42,28 @@ describe('CampoDinheiro', () => {
     expect(aoMudar).toHaveBeenLastCalledWith(null);
     expect(screen.getByRole('alert').textContent).toBe('Digite um valor como 19,90.');
   });
+
+  it('valor posto pelo programa tira o texto errado; o zero que a tela guarda no lugar dele, não', async () => {
+    function Teste() {
+      const [valor, setValor] = useState(0);
+      return (
+        <>
+          <CampoDinheiro rotulo="Preço" valor={valor} aoMudar={(v) => { setValor(v ?? 0); }} />
+          <Botao onClick={() => { setValor(10000); }}>Usar 100</Botao>
+        </>
+      );
+    }
+    render(<Teste />);
+    const campo = screen.getByLabelText<HTMLInputElement>('Preço');
+    await userEvent.clear(campo);
+    await userEvent.type(campo, '10,,5');
+    await userEvent.tab();
+    expect(campo.value).toBe('10,,5');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Usar 100' }));
+    expect(campo.value).toBe('100,00');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('Tabela', () => {

@@ -617,3 +617,19 @@ it('receber: "Cliente entregou" que não é valor não vira "valor certo"', asyn
   await teclado.type(entregue, '100{F9}');
   await waitFor(() => { expect(contar('vendas')).toBe(1); });
 });
+
+it('abrir o caixa: "Usar o último fechamento" tira o valor digitado errado, e o caixa abre', async () => {
+  const caixaId = comCaixaAberto(ctx, 10000);
+  fecharCaixaConferido(ctx, { caixaId, contado: { dinheiro: 10000 } });
+  abrir('/vendas/caixa');
+  await teclado.click(await screen.findByRole('button', { name: 'Abrir o caixa' }));
+  const janela = within(await screen.findByRole('dialog'));
+  const troco = janela.getByLabelText('Dinheiro na gaveta agora (troco)');
+  await teclado.clear(troco);
+  await teclado.type(troco, '100,,00');
+  await teclado.click(janela.getByRole('button', { name: /^Usar R\$\s100,00, contado no último fechamento/ }));
+  expect(troco).toHaveProperty('value', '100,00');
+  await teclado.click(janela.getByRole('button', { name: 'Abrir o caixa' }));
+  await screen.findByRole('button', { name: /Sangria/ });
+  expect(ctx.banco.valor("SELECT saldo_inicial_centavos FROM caixas WHERE status = 'aberto'")).toBe(10000);
+});
