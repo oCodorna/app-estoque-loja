@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { BrowserWindow, dialog, shell } from 'electron';
+import { BrowserWindow, dialog, nativeImage, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
+import { apagarPasta } from './nucleo/disco';
 import { ErroNegocio } from './nucleo/erros';
 import type { FiltroArquivo, Plataforma } from './plataforma';
 
@@ -10,7 +11,10 @@ const MM_POR_POLEGADA = 25.4;
 const filtrosElectron = (filtros: FiltroArquivo[]) =>
   filtros.map((f) => ({ name: f.nome, extensions: f.extensoes }));
 
-export function criarPlataformaElectron(janela: () => BrowserWindow | null): Plataforma {
+export function criarPlataformaElectron(
+  janela: () => BrowserWindow | null,
+  registrarErro: (onde: string, erro: unknown) => void,
+): Plataforma {
   const abrir = async (opcoes: OpenDialogOptions) => {
     const dona = janela();
     const r = await (dona ? dialog.showOpenDialog(dona, opcoes) : dialog.showOpenDialog(opcoes));
@@ -55,8 +59,21 @@ export function criarPlataformaElectron(janela: () => BrowserWindow | null): Pla
         });
       } finally {
         oculta.destroy();
-        await rm(pasta, { recursive: true, force: true });
+        // Sem esperar: o PDF já está pronto, e a sobra na pasta temporária não atrapalha ninguém.
+        void apagarPasta(pasta).catch((erro: unknown) => {
+          registrarErro('apagar a pasta temporária do PDF', erro);
+        });
       }
+    },
+    reduzirImagem: (dados, lado) => {
+      const imagem = nativeImage.createFromBuffer(Buffer.from(dados));
+      if (imagem.isEmpty()) return null;
+      const { width, height } = imagem.getSize();
+      const maior = Math.max(width, height);
+      const medida = (n: number) => Math.max(1, Math.round((n * lado) / maior));
+      const pequena = maior <= lado ? imagem : imagem.resize({ width: medida(width), height: medida(height), quality: 'good' });
+      const jpeg = pequena.toJPEG(75);
+      return jpeg.length > 0 ? jpeg : null;
     },
     abrirArquivo: async (caminho) => {
       const falha = await shell.openPath(caminho);

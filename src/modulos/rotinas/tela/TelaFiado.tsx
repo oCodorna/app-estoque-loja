@@ -14,6 +14,7 @@ import {
   Dialogo,
   EstadoVazio,
   Formulario,
+  Icone,
   Pagina,
   Tabela,
   useAvisos,
@@ -21,18 +22,29 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ClienteResumo } from '../../comum/contrato';
+import { DialogoCliente } from '../../vendas/tela/FormularioCliente';
 import type { Devedor } from '../contrato';
 import { Cartao, hojeNaTela, novoPedido, plural, Prazo } from './comuns';
+
+const iniciais = (nome: string) => {
+  const partes = nome.trim().split(/\s+/);
+  return `${partes[0]?.charAt(0) ?? ''}${partes.length > 1 ? (partes.at(-1)?.charAt(0) ?? '') : ''}`.toUpperCase();
+};
 
 const COLUNAS: Coluna<Devedor>[] = [
   {
     titulo: 'Cliente',
     ordenarPor: (d) => d.nome,
     conteudo: (d) => (
-      <>
-        {d.nome}
-        <div className="secundario rotinas-telefone">{d.telefone}</div>
-      </>
+      <span className="rotinas-cliente">
+        <span className="rotinas-iniciais" aria-hidden="true">
+          {iniciais(d.nome)}
+        </span>
+        <span>
+          <b>{d.nome}</b>
+          <span className="secundario rotinas-telefone">{d.telefone}</span>
+        </span>
+      </span>
     ),
   },
   {
@@ -40,13 +52,21 @@ const COLUNAS: Coluna<Devedor>[] = [
     alinhar: 'direita',
     ordenarPor: (d) => d.atrasadoCentavos,
     conteudo: (d) =>
-      d.atrasadoCentavos > 0 ? <Prazo diasAtraso={d.diasAtraso}>{formatarDinheiro(d.atrasadoCentavos)}</Prazo> : '—',
+      d.atrasadoCentavos > 0 ? (
+        <span className="rotinas-atraso">
+          <Prazo diasAtraso={d.diasAtraso}>
+            <span>{formatarDinheiro(d.atrasadoCentavos)}</span>
+          </Prazo>
+        </span>
+      ) : (
+        '—'
+      ),
   },
   {
     titulo: 'Deve no total',
     alinhar: 'direita',
     ordenarPor: (d) => d.abertoCentavos,
-    conteudo: (d) => (d.abertoCentavos > 0 ? formatarDinheiro(d.abertoCentavos) : <span className="rotinas-ok">Quitado</span>),
+    conteudo: (d) => (d.abertoCentavos > 0 ? <b className="rotinas-deve">{formatarDinheiro(d.abertoCentavos)}</b> : <span className="rotinas-ok">Quitado</span>),
   },
   {
     titulo: 'Próximo vencimento',
@@ -65,6 +85,8 @@ export function TelaFiado() {
   const todos = lista.dados ?? [];
   const atrasados = todos.filter((d) => d.atrasadoCentavos > 0);
   const devendo = todos.filter((d) => d.abertoCentavos > 0);
+  const totalAberto = devendo.reduce((s, d) => s + d.abertoCentavos, 0);
+  const totalAtrasado = atrasados.reduce((s, d) => s + d.atrasadoCentavos, 0);
   const fechar = () => {
     setDialogo(null);
   };
@@ -79,14 +101,14 @@ export function TelaFiado() {
               setDialogo('encargos');
             }}
           >
-            Multa e juros
+            <Icone nome="porcento" /> Multa e juros
           </Botao>
           <Botao
             onClick={() => {
               setDialogo('divida');
             }}
           >
-            Lançar dívida do caderno
+            <Icone nome="fiado" /> Lançar dívida do caderno
           </Botao>
         </>
       }
@@ -95,7 +117,7 @@ export function TelaFiado() {
       <div className="rotinas-cartoes">
         <Cartao
           rotulo="Todos que devem"
-          valor={formatarDinheiro(devendo.reduce((s, d) => s + d.abertoCentavos, 0))}
+          valor={formatarDinheiro(totalAberto)}
           detalhe={plural(devendo.length, 'cliente', 'clientes')}
           escolhido={!soAtrasados}
           aoEscolher={() => {
@@ -105,13 +127,27 @@ export function TelaFiado() {
         <Cartao
           rotulo="Atrasado"
           alerta={atrasados.length > 0}
-          valor={formatarDinheiro(atrasados.reduce((s, d) => s + d.atrasadoCentavos, 0))}
+          valor={formatarDinheiro(totalAtrasado)}
           detalhe={plural(atrasados.length, 'cliente', 'clientes')}
           escolhido={soAtrasados}
           aoEscolher={() => {
             setSoAtrasados(true);
           }}
         />
+        {totalAberto > 0 && (
+          <div className="rotinas-proporcao">
+            <p>
+              <b>{Math.round((totalAtrasado / totalAberto) * 100)}%</b> do que falta receber já venceu
+            </p>
+            <span aria-hidden="true">
+              <i style={{ width: `${Math.min(1, totalAtrasado / totalAberto) * 100}%` }} />
+            </span>
+            <p className="rotinas-proporcao-legenda">
+              <span>Atrasado</span>
+              <span>Em dia: {formatarDinheiro(Math.max(0, totalAberto - totalAtrasado))}</span>
+            </p>
+          </div>
+        )}
       </div>
       <Tabela
         rotulo="Clientes no fiado"
@@ -195,50 +231,77 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
   const [parcelas, setParcelas] = useState<number | null>(1);
   const [vencimento, setVencimento] = useState(() => somarMeses(hojeNaTela(), 1));
   const [observacao, setObservacao] = useState('');
+  const [cadastrando, setCadastrando] = useState(false);
   const avisos = useAvisos();
   return (
-    <Dialogo titulo="Lançar dívida do caderno" aoFechar={aoFechar} largo>
-      <div className="rotinas-secao">
-        <p>Para dívida antiga, de antes de usar o programa. Venda nova no fiado é feita na tela de vender.</p>
-        {cliente ? (
-          <p>
-            Cliente: <strong>{cliente.nome}</strong>{' '}
-            <Botao
-              tipo="discreto"
-              onClick={() => {
-                setCliente(null);
-              }}
-            >
-              Trocar cliente
-            </Botao>
-          </p>
-        ) : (
-          <BuscaCliente aoEscolher={setCliente} autoFocus />
-        )}
-        <Formulario
-          aoCancelar={aoFechar}
-          textoSalvar="Lançar dívida"
-          aoSalvar={async () => {
-            await chamar('rotinas.fiado.lancarDivida', {
-              pedido,
-              clienteId: cliente?.id ?? (null as unknown as number),
-              valorCentavos: valor ?? (null as unknown as number),
-              parcelas: parcelas ?? 0,
-              primeiroVencimento: vencimento,
-              observacao,
-            });
-            avisos.sucesso('Dívida lançada.');
-            aoGravar(cliente?.id ?? 0);
+    <>
+      <Dialogo titulo="Lançar dívida do caderno" aoFechar={aoFechar} largo>
+        <div className="rotinas-secao">
+          <p>Para dívida antiga, de antes de usar o programa. Venda nova no fiado é feita na tela de vender.</p>
+          {cliente ? (
+            <p>
+              Cliente: <strong>{cliente.nome}</strong>{' '}
+              <Botao
+                tipo="discreto"
+                onClick={() => {
+                  setCliente(null);
+                }}
+              >
+                Trocar cliente
+              </Botao>
+            </p>
+          ) : (
+            <>
+              <BuscaCliente aoEscolher={setCliente} autoFocus />
+              <div className="rotinas-linha">
+                <Botao
+                  onClick={() => {
+                    setCadastrando(true);
+                  }}
+                >
+                  Cadastrar cliente novo
+                </Botao>
+              </div>
+            </>
+          )}
+          <Formulario
+            aoCancelar={aoFechar}
+            textoSalvar="Lançar dívida"
+            aoSalvar={async () => {
+              await chamar('rotinas.fiado.lancarDivida', {
+                pedido,
+                clienteId: cliente?.id ?? (null as unknown as number),
+                valorCentavos: valor ?? (null as unknown as number),
+                parcelas: parcelas ?? 0,
+                primeiroVencimento: vencimento,
+                observacao,
+              });
+              avisos.sucesso('Dívida lançada.');
+              aoGravar(cliente?.id ?? 0);
+            }}
+          >
+            <div className="campos-lado-a-lado">
+              <CampoDinheiro rotulo="Valor total que falta pagar" nome="valorCentavos" valor={valor} aoMudar={setValor} />
+              <CampoNumero rotulo="Parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
+              <CampoData rotulo="Primeiro vencimento" nome="primeiroVencimento" valor={vencimento} aoMudar={setVencimento} />
+            </div>
+            <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
+          </Formulario>
+        </div>
+      </Dialogo>
+      {/* Ao lado, não dentro: Esc no cadastro não fecha a dívida que está sendo lançada. */}
+      {cadastrando && (
+        <DialogoCliente
+          cliente={null}
+          aoFechar={() => {
+            setCadastrando(false);
           }}
-        >
-          <div className="campos-lado-a-lado">
-            <CampoDinheiro rotulo="Valor total que falta pagar" nome="valorCentavos" valor={valor} aoMudar={setValor} />
-            <CampoNumero rotulo="Parcelas" nome="parcelas" valor={parcelas} aoMudar={setParcelas} />
-            <CampoData rotulo="Primeiro vencimento" nome="primeiroVencimento" valor={vencimento} aoMudar={setVencimento} />
-          </div>
-          <CampoTexto rotulo="Observação" nome="observacao" valor={observacao} aoMudar={setObservacao} />
-        </Formulario>
-      </div>
-    </Dialogo>
+          aoSalvar={(id, nome) => {
+            setCliente({ id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 });
+            setCadastrando(false);
+          }}
+        />
+      )}
+    </>
   );
 }

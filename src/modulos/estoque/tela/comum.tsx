@@ -13,8 +13,10 @@ import {
 } from '../../../tela/componentes';
 import { useErroDoCampo } from '../../../tela/componentes/contexto-formulario';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
+import { BolinhasCores, Icone, Miniatura, PrecoEtiqueta, Regua } from '../../../tela/componentes';
+import { coresDaFicha, tamanhosDaFicha, useApareceu, useFicha } from '../../../tela/fichas';
 import { formatarPontos, lerPontos } from '../calculos';
-import { SITUACOES_ESTOQUE, type FiltroProdutos, type Opcoes, type SituacaoEstoque } from '../contrato';
+import { SITUACOES_ESTOQUE, type FiltroProdutos, type Opcoes, type ProdutoLinha, type SituacaoEstoque } from '../contrato';
 
 /** Janela aberta de dentro de um formulário: sai do HTML dele, e o Enter dela não grava o formulário de trás. */
 export function Sobreposto({ children }: { children: ReactNode }) {
@@ -128,7 +130,7 @@ export function SelecaoComNovo({
                 setAberto(true);
               }}
             >
-              +
+              <Icone nome="mais" tamanho={18} />
             </Botao>
           </div>
         )}
@@ -331,7 +333,11 @@ export function FiltrosProduto({
       {selecao('Coleção', 'Todas', 'colecaoId', opcoes?.colecoes)}
       {selecao('Fornecedor', 'Todos', 'fornecedorId', opcoes?.fornecedores)}
       {comGrade && (
-        <>
+        <details className="estoque-mais-filtros" open={Boolean(filtro.tamanhoId || filtro.corId || (filtro.situacao && filtro.situacao !== 'todas')) || undefined}>
+          <summary>
+            <Icone nome="filtros" tamanho={18} /> Tamanho, cor e situação
+          </summary>
+          <div>
           {selecao('Tamanho', 'Todos', 'tamanhoId', opcoes?.tamanhos)}
           {selecao('Cor', 'Todas', 'corId', opcoes?.cores)}
           <CampoSelecao<SituacaoEstoque>
@@ -342,7 +348,8 @@ export function FiltrosProduto({
               aoMudar({ ...filtro, situacao: v ?? 'todas' });
             }}
           />
-        </>
+          </div>
+        </details>
       )}
       <CampoCaixa
         rotulo="Mostrar desativados"
@@ -372,6 +379,44 @@ export function faixaDePreco(p: { precoMinCentavos: number; precoMaxCentavos: nu
     ? formatarDinheiro(p.precoMinCentavos)
     : `${formatarDinheiro(p.precoMinCentavos)} a ${formatarDinheiro(p.precoMaxCentavos)}`;
 }
+
+/** Primeira coluna das listas de produto: a peça desenhada na cor dela, o nome e a referência. */
+export function NomeDoProduto({ p }: { p: ProdutoLinha }) {
+  const [alvo, visivel] = useApareceu<HTMLSpanElement>();
+  const ficha = useFicha(p.id, visivel);
+  return (
+    <span ref={alvo} className="estoque-nome">
+      <Miniatura nome={p.nome} categoria={p.categoria} foto={ficha?.foto} corHex={ficha && coresDaFicha(ficha)[0]?.hex} lado={46} />
+      <span>
+        <b>{p.nome}</b> {!p.ativo && <span className="etiqueta">Desativado</span>}
+        {p.referencia && <span className="secundario">{p.referencia}</span>}
+      </span>
+    </span>
+  );
+}
+
+/** Cartela de cores e régua de tamanhos. O espaço fica reservado enquanto a ficha não chega, para a lista não pular. */
+export function GradeDoProduto({ p }: { p: ProdutoLinha }) {
+  const [alvo, visivel] = useApareceu<HTMLSpanElement>();
+  const ficha = useFicha(p.id, visivel);
+  return (
+    <span ref={alvo} className="estoque-grade-linha">
+      {ficha && (
+        <>
+          <BolinhasCores cores={coresDaFicha(ficha)} />
+          <Regua tamanhos={tamanhosDaFicha(ficha)} rotulo={`Peças de ${p.nome} por tamanho`} />
+        </>
+      )}
+    </span>
+  );
+}
+
+export const PrecoDoProduto = ({ p }: { p: ProdutoLinha }) => (
+  <PrecoEtiqueta antigoCentavos={p.emPromocao && p.precoMinCentavos === p.precoMaxCentavos ? p.precoTabelaCentavos : null}>
+    {p.emPromocao && <span className="so-leitor">Promoção: </span>}
+    {faixaDePreco(p)}
+  </PrecoEtiqueta>
+);
 
 export const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 export const pecas = (n: number) => plural(n, 'peça', 'peças');

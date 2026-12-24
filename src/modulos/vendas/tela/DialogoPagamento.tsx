@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatarDia, somarMeses } from '../../../compartilhado/datas';
 import { dividirEmParcelas, formatarDinheiro } from '../../../compartilhado/dinheiro';
-import { AvisoFixo, Botao, BuscaCliente, CampoData, CampoDinheiro, CampoNumero, Dialogo } from '../../../tela/componentes';
+import { AvisoFixo, Botao, BuscaCliente, CampoData, CampoDinheiro, CampoNumero, Dialogo, Icone, type NomeIcone } from '../../../tela/componentes';
 import { mensagemDoErro } from '../../../tela/ponte';
 import type { ClienteResumo } from '../../comum/contrato';
 import { FORMAS_VENDA, type FiadoTela, type FormaVenda, type PagamentoTela } from '../contrato';
@@ -12,6 +12,15 @@ import { hojeNaTela, type LinhaPagamento } from './guardado';
 const UMA_VEZ: readonly FormaVenda[] = ['dinheiro', 'crediario', 'credito_loja'];
 /** Um leitor de código de barras digita 8 ou mais números seguidos, muito mais rápido que uma pessoa. */
 const LEITOR = { digitos: 8, intervaloMs: 50 };
+
+const ICONES: Record<FormaVenda, NomeIcone> = {
+  dinheiro: 'dinheiro',
+  pix: 'pix',
+  debito: 'cartao',
+  credito: 'cartao',
+  crediario: 'fiado',
+  credito_loja: 'credito',
+};
 
 export interface Recebimento {
   pagamentos: PagamentoTela[];
@@ -101,7 +110,9 @@ export function DialogoPagamento({
     if (falta < 0) {
       return `Os pagamentos passam ${formatarDinheiro(-falta)} do total. Se for o dinheiro que o cliente deu, digite em "Cliente entregou".`;
     }
-    if (troco < 0) return 'O dinheiro entregue é menor que o valor em dinheiro.';
+    if (troco < 0) {
+      return 'O dinheiro entregue é menor que o valor em dinheiro. Se o resto vai ser pago de outro jeito, diminua o "Valor a pagar em dinheiro" e escolha a outra forma.';
+    }
     if (linhas.some((l) => (l.forma === 'credito' || l.forma === 'crediario') && !l.parcelas)) return 'Informe o número de parcelas.';
     return null;
   };
@@ -180,7 +191,7 @@ export function DialogoPagamento({
     <Dialogo titulo={titulo} aoFechar={aoFechar} largo>
       <form
         ref={formulario}
-        className="formulario"
+        className="formulario vendas-pagar"
         noValidate
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -188,12 +199,25 @@ export function DialogoPagamento({
         }}
       >
         <div className="vendas-placar-fixo">
-          <div className="vendas-placar" aria-live="polite">
+          <div className={falta === 0 ? 'vendas-placar vendas-placar-completo' : 'vendas-placar'} aria-live="polite">
             <p>
               Total <strong>{formatarDinheiro(totalCentavos)}</strong>
             </p>
+            {linhas.length > 0 && (
+              <ul className="vendas-placar-formas" aria-hidden="true">
+                {linhas.map((l) => (
+                  <li key={l.id}>
+                    <span>{rotuloForma(l.forma)}</span>
+                    <span>{formatarDinheiro(l.valor ?? 0)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className={falta === 0 ? '' : 'vendas-placar-falta'}>
-              {falta < 0 ? 'Passou' : 'Falta'} <strong>{formatarDinheiro(Math.abs(falta))}</strong>
+              {falta < 0 ? 'Passou' : 'Falta'}{' '}
+              <strong key={falta} className="numero-vivo">
+                {formatarDinheiro(Math.abs(falta))}
+              </strong>
             </p>
             <p className={troco > 0 ? 'vendas-placar-troco' : ''}>
               Troco <strong>{formatarDinheiro(Math.max(0, troco))}</strong>
@@ -201,6 +225,7 @@ export function DialogoPagamento({
           </div>
           {erro && <AvisoFixo nivel="erro">{erro}</AvisoFixo>}
         </div>
+        <div className="vendas-pagar-corpo">
         <div className="vendas-formas" role="group" aria-label="Formas de pagamento">
           {FORMAS_VENDA.map((forma, i) => (
             <Botao
@@ -210,8 +235,12 @@ export function DialogoPagamento({
                 adicionar(forma);
               }}
             >
-              <kbd>F{i + 1}</kbd> {rotuloForma(forma)}
-              {forma === 'credito_loja' && cliente ? ` (${formatarDinheiro(creditoDisponivel)})` : ''}
+              <Icone nome={ICONES[forma]} />
+              <span>
+                {rotuloForma(forma)}
+                {forma === 'credito_loja' && cliente ? ` (${formatarDinheiro(creditoDisponivel)})` : ''}
+              </span>
+              <kbd>F{i + 1}</kbd>
             </Botao>
           ))}
         </div>
@@ -241,6 +270,7 @@ export function DialogoPagamento({
             }}
           />
         ))}
+        </div>
         <div className="acoes">
           <Botao onClick={aoFechar}>Voltar (Esc)</Botao>
           <Botao tipo="principal" enviar data-foco="concluir" aria-disabled={enviando}>
@@ -267,7 +297,9 @@ function LinhaDoPagamento({
   const [primeira] = parcelas;
   return (
     <fieldset className="vendas-pagamento">
-      <legend>{rotulo}</legend>
+      <legend>
+        <Icone nome={ICONES[forma]} /> {rotulo}
+      </legend>
       <CampoDinheiro
         rotulo={forma === 'dinheiro' ? 'Valor a pagar em dinheiro' : 'Valor'}
         valor={valor}
@@ -310,7 +342,7 @@ function LinhaDoPagamento({
         />
       )}
       <Botao tipo="discreto" aria-label={`Tirar ${rotulo}`} onClick={aoTirar}>
-        Tirar
+        <Icone nome="fechar" tamanho={18} /> Tirar
       </Botao>
     </fieldset>
   );

@@ -4,6 +4,9 @@ Cada linha diz o que o programa faz hoje e qual seria a alternativa. Se está bo
 As que mais mudam o dia a dia vêm primeiro.
 
 ## 1. As que mais mudam o dia a dia
+- **Cópia de segurança durante o dia**: além da primeira do dia e da que sai ao fechar o programa, há uma ao fechar o caixa e outra a cada 3 horas, se algo novo foi gravado; ela espera a tela ficar 2 minutos parada, ou 5 horas no máximo. Alternativa: outro intervalo.
+- **Desligar o Windows com o programa aberto**: se há algo sem cópia, o programa pede ao Windows para esperar, copia e fecha sozinho. O Windows mostra que o programa está segurando, e dá para desligar assim mesmo. Alternativa: não segurar.
+- **Pendrive das cópias**: é reconhecido por um arquivo gravado nele (`estoque-da-loja.txt`), mesmo que mude de letra. Outro pendrive no lugar só recebe cópias depois de escolhido em "Adicionar pendrive ou pasta". Alternativa: copiar em qualquer pendrive que estiver ali.
 - **Peça sem estoque**: o programa não deixa vender. Alternativa: marcar "Permitir vender peça com estoque zerado no sistema" em Dados da loja; aí ele pergunta e registra.
 - **Vendedor**: se há vendedor cadastrado, é obrigatório dizer quem vendeu, na venda e na condicional. Com um só, ele já vem escolhido. Alternativa: deixar opcional.
 - **Desconto alto**: acima de 10% o programa pergunta, mas deixa. O limite muda em Dados da loja. Alternativa: outro limite, ou proibir.
@@ -19,6 +22,8 @@ As que mais mudam o dia a dia vêm primeiro.
 - **Custo da peça**: vale o da última compra. Alternativa: custo médio.
 - **Comprovante**: cupom de 80 mm ou folha A4, sempre com "não é documento fiscal". Alternativa: cupom de 58 mm.
 - **Etiquetas**: três tipos de rolo (40x25, 50x30 e 33x22 mm) e três de folha A4 (65, 33 e 21 por folha). **Falta saber qual etiqueta e qual impressora a loja usa.**
+- **Texto da etiqueta**: tamanho e preço nunca são cortados. Se cor, tamanho e preço não cabem numa linha, o preço vai para a linha de baixo e as barras ficam um pouco mais baixas. Só o nome da cor pode sair com reticências.
+- **Etiquetar a loja toda**: "Trazer peças com estoque" põe uma etiqueta para cada peça na loja, com filtro de categoria e marca. Acima de 3.000, saem em partes. O programa não guarda quais peças já foram etiquetadas, então não há esse filtro.
 
 ## 2. Dinheiro e caixa
 - **Venda cancelada**: o dinheiro volta na mesma forma em que foi pago. No cartão, o estorno na maquininha é feito por você. Alternativa: escolher a forma na hora.

@@ -1,5 +1,6 @@
-import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { apagarSync, renomearSync } from '../nucleo/disco';
 import { ErroNegocio, traduzirErro } from '../nucleo/erros';
 import { abrirBanco, type Banco } from './driver';
 import { ID_APLICACAO, exigirVersaoConhecida, migracoesAplicadas, migracoesPendentes, migrar, type Migracao } from './migrador';
@@ -23,6 +24,8 @@ export interface GerenteBanco {
 
 const AUSENTES =
   'Os dados da loja não estão mais neste computador: o arquivo sumiu ou ficou vazio. Restaure a cópia mais recente da lista abaixo.';
+
+const PRESO = 'O Windows está segurando o arquivo de dados. Feche o programa e abra de novo.';
 
 const sufixos = ['', '-wal', '-shm'];
 
@@ -54,10 +57,19 @@ export function criarGerenteBanco(opcoes: {
     problema = AUSENTES;
   };
 
+  /** O que sobrou de uma troca que deu certo. Se não sair agora, sai na próxima vez que o programa abrir. */
+  const apagarAnterior = () => {
+    try {
+      apagarSync(anterior);
+    } catch (erro) {
+      opcoes.registrarErro('apagar o banco anterior', erro);
+    }
+  };
+
   const abrir = async (aceitarVazio: boolean) => {
     mkdirSync(dirname(caminho), { recursive: true });
     // Faltou luz no meio de uma restauração: volta o que estava em uso.
-    if (!existsSync(caminho) && existsSync(anterior)) renameSync(anterior, caminho);
+    if (!existsSync(caminho) && existsSync(anterior)) renomearSync(anterior, caminho);
     let novo: Banco | null = null;
     try {
       const jaUsado = !aceitarVazio && (await opcoes.jaFoiUsado());
@@ -79,6 +91,7 @@ export function criarGerenteBanco(opcoes: {
       }
       migrar(novo, migracoes, agora);
       usar(novo);
+      apagarAnterior();
     } catch (erro) {
       opcoes.registrarErro('abrir banco', erro);
       novo?.fechar();
@@ -97,7 +110,7 @@ export function criarGerenteBanco(opcoes: {
     dadosAusentes: () => ausentes,
     comecarDoZero: async () => {
       if (!ausentes) throw new ErroNegocio('Os dados da loja estão neste computador. Não é preciso começar do zero.', 'conflito');
-      for (const s of sufixos) rmSync(caminho + s, { force: true });
+      for (const s of sufixos) apagarSync(caminho + s);
       await abrir(true);
       if (problema !== null) throw new ErroNegocio(problema, 'disco');
     },
@@ -107,26 +120,33 @@ export function criarGerenteBanco(opcoes: {
       banco = null;
       problema = 'Os dados estão sendo restaurados.';
       const haviaBanco = existsSync(caminho);
+      let guardado = false;
       let trocado = false;
       let novo: Banco | null = null;
       try {
         if (haviaBanco) {
-          rmSync(anterior, { force: true });
-          renameSync(caminho, anterior);
+          apagarSync(anterior);
+          renomearSync(caminho, anterior);
+          guardado = true;
         }
-        for (const s of ['-wal', '-shm']) rmSync(caminho + s, { force: true });
-        renameSync(arquivo, caminho);
+        for (const s of ['-wal', '-shm']) apagarSync(caminho + s);
+        renomearSync(arquivo, caminho);
         trocado = true;
         novo = abrirBanco(caminho);
         migrar(novo, migracoes, agora);
         usar(novo);
-        rmSync(anterior, { force: true });
       } catch (erro) {
         opcoes.registrarErro('trocar banco', erro);
         novo?.fechar();
-        if (existsSync(anterior) || trocado) {
-          for (const s of sufixos) rmSync(caminho + s, { force: true });
-          if (existsSync(anterior)) renameSync(anterior, caminho);
+        try {
+          // O banco sai por último: um -wal alheio ao lado de outro banco o estragaria.
+          if (guardado || trocado) for (const s of [...sufixos].reverse()) apagarSync(caminho + s);
+          if (guardado) renomearSync(anterior, caminho);
+        } catch (outro) {
+          // Os dados estão inteiros em ".anterior", e abrir() os põe no lugar.
+          opcoes.registrarErro('voltar ao banco anterior', outro);
+          problema = PRESO;
+          throw new ErroNegocio(PRESO, 'disco');
         }
         if (antes.problema !== null) {
           // Já não abria antes: continua na tela de restaurar, sem criar um banco vazio no lugar.
@@ -140,6 +160,7 @@ export function criarGerenteBanco(opcoes: {
         }
         throw erro;
       }
+      apagarAnterior();
     },
     fechar: () => {
       banco?.fechar();

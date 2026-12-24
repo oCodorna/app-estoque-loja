@@ -3,24 +3,20 @@ import { useNavigate, useParams } from 'react-router';
 import { formatarMomento } from '../../../compartilhado/datas';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import { rotuloMovimentacao } from '../../../compartilhado/dominio';
-import { Botao, EstadoVazio, Pagina, Tabela, type Coluna } from '../../../tela/componentes';
+import { Botao, EstadoVazio, Icone, Miniatura, Pagina, PrecoEtiqueta, Tabela, type Coluna } from '../../../tela/componentes';
 import { useConsulta } from '../../../tela/ponte';
 import type { LinhaHistorico, ProdutoCompleto, ProdutoLinha, VariacaoCompleta } from '../contrato';
-import { faixaDePreco, FiltrosProduto, pecas, useFiltro } from './comum';
+import { FiltrosProduto, GradeDoProduto, NomeDoProduto, pecas, PrecoDoProduto, useFiltro } from './comum';
 
 const COLUNAS: Coluna<ProdutoLinha>[] = [
   {
     titulo: 'Produto',
     ordenarPor: (p) => p.nome,
-    conteudo: (p) => (
-      <>
-        {p.nome} {p.referencia && <span className="secundario">({p.referencia})</span>}{' '}
-        {!p.ativo && <span className="etiqueta">Desativado</span>}
-      </>
-    ),
+    conteudo: (p) => <NomeDoProduto p={p} />,
   },
-  { titulo: 'Preço', alinhar: 'direita', ordenarPor: (p) => p.precoMinCentavos, conteudo: faixaDePreco },
-  { titulo: 'Na loja', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => <b>{p.disponivel}</b> },
+  { titulo: 'Cores e tamanhos', conteudo: (p) => <GradeDoProduto p={p} /> },
+  { titulo: 'Preço', alinhar: 'direita', ordenarPor: (p) => p.precoMinCentavos, conteudo: (p) => <PrecoDoProduto p={p} /> },
+  { titulo: 'Na loja', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => <b className="estoque-quantos">{p.disponivel}</b> },
   { titulo: 'Em condicional', alinhar: 'direita', ordenarPor: (p) => p.condicional, conteudo: (p) => p.condicional || '–' },
   {
     titulo: 'Aviso',
@@ -92,8 +88,10 @@ const colunasHistorico = (abrir: (endereco: string) => void): Coluna<LinhaHistor
   {
     titulo: 'O que aconteceu',
     conteudo: (l) => (
-      <>
-        {rotuloMovimentacao(l.tipo)} {l.estornada && <span className="etiqueta">Desfeito depois</span>}
+      <span className="estoque-aconteceu">
+        <Icone nome={l.deltaDisponivel < 0 ? 'saiu' : 'entrou'} tamanho={16} className={l.deltaDisponivel < 0 ? 'estoque-saiu' : 'estoque-entrou'} />
+        {/* "Venda nº 330" já diz que foi venda. */}
+        <b>{l.origem.startsWith(rotuloMovimentacao(l.tipo)) ? l.origem : rotuloMovimentacao(l.tipo)}</b> {l.estornada && <span className="etiqueta">Desfeito depois</span>}
         {l.origemId !== null && ORIGENS[l.origemTipo] && (
           <Botao
             tipo="discreto"
@@ -105,13 +103,12 @@ const colunasHistorico = (abrir: (endereco: string) => void): Coluna<LinhaHistor
             Ver
           </Botao>
         )}
-        <br />
         <span className="secundario">
-          {l.origem}
+          {!l.origem.startsWith(rotuloMovimentacao(l.tipo)) && l.origem}
           {!l.origem.startsWith(l.motivo) && ` · ${l.motivo}`}
           {l.observacao && ` · ${l.observacao}`}
         </span>
-      </>
+      </span>
     ),
   },
   { titulo: 'Na loja', alinhar: 'direita', conteudo: (l) => (l.deltaDisponivel === 0 ? '–' : comSinal(l.deltaDisponivel)) },
@@ -140,23 +137,22 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
       }
     >
       <div className="cartao estoque-ficha">
-        {produto.foto && (
-          <span className="estoque-foto">
-            <img src={produto.foto} alt={`Foto de ${produto.nome}`} />
-          </span>
-        )}
+        <aside className="estoque-ficha-peca">
+          <Miniatura nome={produto.nome} foto={produto.foto} corHex={(escolhida ?? mostradas[0])?.corHex} tamanho={escolhida?.tamanhoNome} lado={176} />
+          <PrecoEtiqueta antigoCentavos={produto.precoPromocionalCentavos === null ? null : produto.precoCentavos}>
+            <span className="so-leitor">{produto.precoPromocionalCentavos === null ? 'Preço: ' : 'Promoção: '}</span>
+            {formatarDinheiro(produto.precoPromocionalCentavos ?? produto.precoCentavos)}
+          </PrecoEtiqueta>
+        </aside>
         <div className="estoque-pilha">
           <div className="estoque-totais">
             <span>
-              Na loja: <b>{pecas(total('disponivel'))}</b>
+              <b>{total('disponivel')}</b> {total('disponivel') === 1 ? 'peça na loja' : 'peças na loja'}
             </span>
             <span>
-              Em condicional: <b>{pecas(total('condicional'))}</b>
+              <b>{total('condicional')}</b> em condicional
             </span>
-            <span>
-              Preço: <b>{formatarDinheiro(produto.precoPromocionalCentavos ?? produto.precoCentavos)}</b>
-              {produto.precoPromocionalCentavos !== null && ` (promoção; normal ${formatarDinheiro(produto.precoCentavos)})`}
-            </span>
+            <span className="secundario">Clique num número para ver só aquela peça.</span>
           </div>
           <GradeSaldo
             variacoes={mostradas}
@@ -194,7 +190,7 @@ function Ficha({ produto }: { produto: ProdutoCompleto }) {
           </span>
         </div>
       )}
-      <h2>
+      <h2 className="estoque-historico">
         Histórico {escolhida ? `de ${escolhida.corNome} ${escolhida.tamanhoNome}` : 'de todos os tamanhos e cores'}
       </h2>
       {historico.erro && <p role="alert">{historico.erro}</p>}

@@ -9,10 +9,13 @@ import {
   CampoSelecao,
   CampoTexto,
   EstadoVazio,
+  Icone,
+  Miniatura,
   Pagina,
   useAvisos,
   useConfirmar,
 } from '../../../tela/componentes';
+import { useFicha } from '../../../tela/fichas';
 import { chamar, ErroOperacao, useConsulta } from '../../../tela/ponte';
 import { totalizar } from '../calculo';
 import { BotoesImprimir, BuscaBalcao, DialogoAbrirCaixa, DialogoDesconto, DialogoGrade, useEnviar, useLeitor } from './comum';
@@ -208,7 +211,7 @@ export function TelaVender() {
       titulo="Vender"
       acoes={
         <Botao tipo="discreto" onClick={() => void limpar()}>
-          Limpar venda
+          <Icone nome="lixo" /> Limpar venda
         </Botao>
       }
     >
@@ -235,7 +238,11 @@ export function TelaVender() {
         </AvisoFixo>
       )}
       {venda.feita && (
-        <div className="cartao vendas-feita" role="status">
+        <div className="vendas-feita" role="status">
+          <svg className="vendas-feita-selo" width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+            <circle cx="26" cy="26" r="24" pathLength="1" />
+            <path d="M15 27l8 8 15-17" pathLength="1" />
+          </svg>
           <p>
             Venda nº {venda.feita.vendaId} gravada: <strong>{formatarDinheiro(venda.feita.totalCentavos)}</strong>
           </p>
@@ -274,7 +281,7 @@ export function TelaVender() {
             />
           )}
         </div>
-        <div className="cartao vendas-resumo">
+        <div className="vendas-resumo">
           <div className="vendas-cliente">
             {venda.cliente ? (
               <div className="vendas-escolhido">
@@ -309,7 +316,7 @@ export function TelaVender() {
                     setJanela({ tipo: 'cliente' });
                   }}
                 >
-                  Cadastrar cliente novo
+                  <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
                 </Botao>
               </>
             )}
@@ -332,13 +339,7 @@ export function TelaVender() {
               )}
             </div>
           )}
-          <CampoTexto
-            rotulo="Observação"
-            valor={venda.observacao}
-            aoMudar={(observacao) => {
-              mudarRascunho(() => ({ observacao }));
-            }}
-          />
+          <LinhasDaComanda itens={venda.itens} descontos={totais.descontosItens} ultima={venda.ultima} />
           <dl className="vendas-totais">
             <div>
               <dt>{pecas === 1 ? '1 peça' : `${pecas} peças`}</dt>
@@ -360,16 +361,28 @@ export function TelaVender() {
             </div>
             <div className="vendas-total">
               <dt>Total</dt>
-              <dd>{formatarDinheiro(totais.totalCentavos)}</dd>
+              <dd key={totais.totalCentavos} className="numero-vivo">
+                {formatarDinheiro(totais.totalCentavos)}
+              </dd>
             </div>
           </dl>
+          <div className="vendas-observacao-campo">
+            <CampoTexto
+              rotulo="Observação"
+              valor={venda.observacao}
+              aoMudar={(observacao) => {
+                mudarRascunho(() => ({ observacao }));
+              }}
+            />
+          </div>
           <Botao tipo="principal" className="vendas-receber" onClick={receber}>
             Receber (F9)
           </Botao>
         </div>
       </div>
       <p className="secundario vendas-atalhos">
-        Teclas: F2 peça · F3 quantidade da última peça · F4 cliente · F6 vendedor · F8 desconto · F9 receber
+        <span>Teclas:</span> <kbd>F2</kbd> peça <kbd>F3</kbd> quantidade da última peça <kbd>F4</kbd> cliente <kbd>F6</kbd> vendedor <kbd>F8</kbd> desconto{' '}
+        <kbd>F9</kbd> receber
       </p>
 
       {janela?.tipo === 'pagamento' && (
@@ -447,6 +460,39 @@ export function TelaVender() {
   );
 }
 
+/** O que já está na venda, como numa comanda. A lista ao lado tem os mesmos itens com os botões: aqui é só para conferir. */
+function LinhasDaComanda({ itens, descontos, ultima }: { itens: ItemRascunho[]; descontos: number[]; ultima: number | null }) {
+  const lista = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // Só a lista da comanda rola: a tela fica onde está.
+    const alvo = lista.current?.querySelector<HTMLElement>('.vendas-comanda-ultima');
+    if (alvo && lista.current) lista.current.scrollTop = alvo.offsetTop - lista.current.offsetTop;
+  }, [ultima, itens.length]);
+  return (
+    <ul ref={lista} className="vendas-comanda" aria-hidden="true">
+      {itens.length === 0 && <li className="secundario">As peças da venda aparecem aqui.</li>}
+      {itens.map((i, n) => {
+        const valor = i.precoCentavos * i.quantidade - (descontos[n] ?? 0);
+        return (
+          <li key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-comanda-ultima' : undefined}>
+            <span>{i.quantidade}</span>
+            <span>{i.descricao}</span>
+            <span key={valor} className="numero-vivo">
+              {formatarDinheiro(valor)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function FotoDoItem({ item }: { item: ItemRascunho }) {
+  const ficha = useFicha(item.produtoId);
+  const variacao = ficha?.variacoes.find((v) => v.id === item.variacaoId);
+  return <Miniatura nome={item.descricao} foto={ficha?.foto} corHex={variacao?.corHex} tamanho={variacao?.tamanhoNome} lado={60} />;
+}
+
 function ListaDeItens({
   itens,
   descontos,
@@ -469,7 +515,9 @@ function ListaDeItens({
       <table ref={tabela} className="tabela vendas-itens" aria-label="Peças da venda">
         <thead>
           <tr>
-            <th scope="col">Peça</th>
+            <th scope="col" colSpan={2}>
+              Peça
+            </th>
             <th scope="col">Quantidade</th>
             <th scope="col" className="direita">
               Total
@@ -481,6 +529,9 @@ function ListaDeItens({
           return (
             <tbody key={i.variacaoId} className={i.variacaoId === ultima ? 'vendas-item vendas-item-ultimo' : 'vendas-item'}>
               <tr>
+                <td rowSpan={2} className="vendas-item-foto">
+                  <FotoDoItem item={i} />
+                </td>
                 <td>
                   <strong>{i.descricao}</strong>
                   <div className="secundario">
@@ -513,7 +564,7 @@ function ListaDeItens({
                         aoAbrir({ tipo: 'desconto_item', variacaoId: i.variacaoId });
                       }}
                     >
-                      Desconto
+                      <Icone nome="porcento" tamanho={16} /> Desconto
                     </Botao>
                     <Botao
                       tipo="discreto"
@@ -522,7 +573,7 @@ function ListaDeItens({
                         aoAbrir({ tipo: 'grade', produtoId: i.produtoId });
                       }}
                     >
-                      Tamanho e cor
+                      <Icone nome="tamanhos" tamanho={16} /> Tamanho e cor
                     </Botao>
                     <Botao
                       tipo="discreto"
@@ -532,7 +583,7 @@ function ListaDeItens({
                         focarBusca();
                       }}
                     >
-                      Tirar
+                      <Icone nome="fechar" tamanho={16} /> Tirar
                     </Botao>
                   </div>
                 </td>
@@ -564,7 +615,7 @@ function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (c
           mudar(item.quantidade - 1);
         }}
       >
-        −
+        <Icone nome="menos" tamanho={18} />
       </Botao>
       <input
         type="text"
@@ -598,7 +649,7 @@ function Quantidade({ item, aoLerCodigo }: { item: ItemRascunho; aoLerCodigo: (c
           mudar(item.quantidade + 1);
         }}
       >
-        +
+        <Icone nome="mais" tamanho={18} />
       </Botao>
     </div>
   );

@@ -21,6 +21,8 @@ export interface SituacaoBackup {
   mensagem: string | null;
   ultimoSucessoEm: string | null;
   pastaLocal: string;
+  /** Pasta dentro dos dados do programa, em uso porque a pastaLocal não aceitou a cópia. */
+  pastaReserva?: string;
   pastasExtras: string[];
   ultimosResultados: ResultadoPasta[];
 }
@@ -31,4 +33,10 @@ export interface CopiaDisponivel {
   criadaEm: string;
   tipo: TipoBackup;
   tamanhoBytes: number;
+}
+
+/** Arquivo que não deu para ler fica fora das cópias, e a tela diz qual é. */
+export interface ListaDeCopias {
+  copias: CopiaDisponivel[];
+  ilegiveis: string[];
 }

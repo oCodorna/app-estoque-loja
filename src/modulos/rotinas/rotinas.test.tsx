@@ -10,6 +10,7 @@ import { dividaDoCliente } from '../../principal/nucleo/crediario';
 import { obterSaldo } from '../../principal/nucleo/estoque';
 import { registrarVenda } from '../../principal/nucleo/vendas';
 import { executarOperacao, montarRegistro } from '../../principal/registro';
+import { esquecer } from '../../tela/guardado';
 import { ProvedorAvisos, ProvedorConfirmacao } from '../../tela/componentes';
 import { modulos } from '../principal';
 import { cancelarBalanco, contarCodigo, criarBalanco } from './principal/balanco';
@@ -131,6 +132,75 @@ describe('condicional', () => {
     expect(await screen.findByText(/Venda nº 1 gravada\. Troco: R\$\s20,00\. Condicional encerrada\./)).toBeTruthy();
     expect(obterSaldo(ctx, blusa)).toEqual({ disponivel: 1, condicional: 0 });
     expect(obterSaldo(ctx, saia)).toEqual({ disponivel: 0, condicional: 0 });
+  });
+
+  describe('acerto com parte devolvida pelo leitor', () => {
+    let vestido: number;
+    let blusa: number;
+    beforeEach(async () => {
+      [vestido, blusa] = [criarPeca(ctx, { nome: 'Vestido', preco: 10000, saldo: 3 }), criarPeca(ctx, { nome: 'Blusa', preco: 10000, saldo: 1 })];
+      const id = criarCondicional(ctx, {
+        pedido: 'pedido-1', clienteId: criarCliente(ctx, 'Ana'), retornoPrevisto: '2030-01-13',
+        itens: [{ variacaoId: vestido, quantidade: 3 }, { variacaoId: blusa, quantidade: 1 }],
+      });
+      abrir(`/rotinas/condicional/${id}`);
+      await userEvent.type(await screen.findByLabelText('Passe o leitor nas peças que voltaram'), `${codigo(blusa)}{Enter}`);
+    });
+    const valor = (rotulo: string) => screen.getByLabelText<HTMLInputElement>(rotulo).value;
+
+    it('"Comprou o resto" não mexe no que voltou e cobra só as três: R$ 300', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Comprou o resto' }));
+      expect([valor('Voltaram: Blusa Azul M'), valor('Comprou: Blusa Azul M'), valor('Comprou: Vestido Azul M')]).toEqual(['1', '', '3']);
+      await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+      const pergunta = within(await screen.findByRole('dialog'));
+      expect(pergunta.getByText(/3 peças vendidas por R\$\s300,00/)).toBeTruthy();
+      expect(pergunta.queryByText(/continua/)).toBeNull();
+      await userEvent.click(pergunta.getByRole('button', { name: 'Gravar acerto' }));
+      await screen.findByText(/Venda nº 1 gravada/);
+      expect(ctx.banco.valor('SELECT total_centavos FROM vendas')).toBe(30000);
+      expect(obterSaldo(ctx, blusa)).toEqual({ disponivel: 1, condicional: 0 });
+    });
+
+    it('"O resto voltou" não mexe no que o cliente comprou', async () => {
+      await userEvent.type(screen.getByLabelText('Comprou: Vestido Azul M'), '1');
+      await userEvent.click(screen.getByRole('button', { name: 'O resto voltou' }));
+      expect([valor('Voltaram: Vestido Azul M'), valor('Comprou: Vestido Azul M'), valor('Voltaram: Blusa Azul M')]).toEqual(['2', '1', '1']);
+    });
+
+    it('ler mais peças iguais do que estão com o cliente avisa', async () => {
+      expect(screen.queryByText(/A leitura a mais não foi marcada/)).toBeNull();
+      await userEvent.type(screen.getByLabelText('Passe o leitor nas peças que voltaram'), `${codigo(blusa)}{Enter}`);
+      expect(await screen.findByText(/Nesta condicional só há 1 peça de Blusa Azul M com o cliente.*A leitura a mais não foi marcada/)).toBeTruthy();
+      expect(valor('Voltaram: Blusa Azul M')).toBe('1');
+    });
+
+    it('a pergunta diz que as peças que continuam não estão sendo cobradas', async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Gravar acerto' }));
+      const pergunta = within(await screen.findByRole('dialog'));
+      expect(pergunta.getByText(/3 peças continuam com o cliente até .* não estão sendo cobradas.*“Comprou o resto”/)).toBeTruthy();
+    });
+  });
+
+  it.each([
+    ['/rotinas/condicional/nova', null],
+    ['/rotinas/fiado', 'Lançar dívida do caderno'],
+  ])('%s: cliente que não existe é cadastrado ali mesmo', async (endereco, botao) => {
+    abrir(endereco);
+    if (botao) await userEvent.click(await screen.findByRole('button', { name: botao }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cadastrar cliente novo' }));
+    const janela = within(await screen.findByRole('dialog', { name: 'Novo cliente' }));
+    await userEvent.type(janela.getByLabelText('Nome'), 'Carla');
+    await userEvent.click(janela.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Novo cliente' })).toBeNull(); });
+    expect(screen.getByText('Carla', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Trocar cliente' })).toBeTruthy();
+    if (botao) {
+      await userEvent.type(screen.getByLabelText('Valor total que falta pagar'), '50');
+      await userEvent.click(screen.getByRole('button', { name: 'Lançar dívida' }));
+      await screen.findByText('Dívida lançada.');
+      expect(dividaDoCliente(ctx, ctx.banco.valor("SELECT id FROM clientes WHERE nome = 'Carla'"))).toBe(5000);
+    }
+    esquecer('rotinas.condicional.nova');
   });
 
   it('gravar sem cliente mostra o que falta', async () => {
@@ -269,6 +339,19 @@ describe('balanço', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Guardar contagem' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sim, são 150' }));
     await waitFor(() => { expect(contada()).toBe(150); });
+  });
+
+  it('a pergunta final diz quantas peças não foram contadas e o que acontece com elas', async () => {
+    const [blusa] = [criarPeca(ctx, { nome: 'Blusa', saldo: 1 }), criarPeca(ctx, { nome: 'Saia', saldo: 2 })];
+    const id = criarBalanco(ctx, {});
+    contarCodigo(ctx, id, codigo(blusa));
+    abrir(`/rotinas/balanco/${id}/revisao`);
+    await userEvent.click(await screen.findByRole('button', { name: 'Acertar estoque e terminar' }));
+    expect(await screen.findByText(/^2 peças não foram contadas e continuam no estoque\. .*“Zerar”/)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    await userEvent.click(screen.getByLabelText(/^Zerar/));
+    await userEvent.click(screen.getByRole('button', { name: 'Acertar estoque e terminar' }));
+    expect(await screen.findByText(/^2 peças não foram contadas e saem do estoque/)).toBeTruthy();
   });
 
   it('peça achada de produto desativado: a tela avisa que ele foi reativado', async () => {

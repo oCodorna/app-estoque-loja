@@ -1,34 +1,26 @@
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import { Botao, EstadoVazio, Pagina, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
+import { Botao, EstadoVazio, Icone, Pagina, Tabela, useAvisos, useConfirmar, type Coluna } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { ProdutoCompleto, ProdutoLinha } from '../contrato';
-import { faixaDePreco, FiltrosProduto, plural, useFiltro } from './comum';
+import { FiltrosProduto, GradeDoProduto, NomeDoProduto, plural, PrecoDoProduto, useFiltro } from './comum';
 import { FormularioProduto } from './FormularioProduto';
 
 const COLUNAS: Coluna<ProdutoLinha>[] = [
   {
     titulo: 'Produto',
     ordenarPor: (p) => p.nome,
-    conteudo: (p) => (
-      <>
-        {p.nome} {p.referencia && <span className="secundario">({p.referencia})</span>}{' '}
-        {!p.ativo && <span className="etiqueta">Desativado</span>}
-      </>
-    ),
+    conteudo: (p) => <NomeDoProduto p={p} />,
   },
   { titulo: 'Categoria', ordenarPor: (p) => p.categoria ?? '', conteudo: (p) => p.categoria ?? '–' },
   { titulo: 'Marca', ordenarPor: (p) => p.marca ?? '', conteudo: (p) => p.marca ?? '–' },
+  { titulo: 'Cores e tamanhos', conteudo: (p) => <GradeDoProduto p={p} /> },
   {
     titulo: 'Preço',
     alinhar: 'direita',
     ordenarPor: (p) => p.precoMinCentavos,
-    conteudo: (p) => (
-      <>
-        {p.emPromocao && <span className="etiqueta">Promoção</span>} {faixaDePreco(p)}
-      </>
-    ),
+    conteudo: (p) => <PrecoDoProduto p={p} />,
   },
-  { titulo: 'Em estoque', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => p.disponivel },
+  { titulo: 'Em estoque', alinhar: 'direita', ordenarPor: (p) => p.disponivel, conteudo: (p) => <b className="estoque-quantos">{p.disponivel}</b> },
 ];
 
 export function TelaProdutos() {
@@ -40,15 +32,15 @@ export function TelaProdutos() {
   return (
     <Pagina
       titulo="Produtos"
+      descricao={produtos.dados && plural(produtos.dados.length, 'produto', 'produtos')}
       acoes={
         <Botao tipo="principal" onClick={() => void navegar('/estoque/produtos/novo')}>
-          Novo produto
+          <Icone nome="mais" /> Novo produto
         </Botao>
       }
     >
       <FiltrosProduto filtro={filtro} aoMudar={setFiltro} opcoes={opcoes.dados} autoFocus />
       {produtos.erro && <p role="alert">{produtos.erro}</p>}
-      {produtos.dados && <p className="secundario">{plural(produtos.dados.length, 'produto', 'produtos')}</p>}
       <Tabela
         rotulo="Produtos"
         linhas={produtos.dados}

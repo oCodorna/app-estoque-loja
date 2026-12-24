@@ -75,6 +75,7 @@ export function plataformaFalsa(partes: Partial<Plataforma> = {}): Plataforma {
     escolherArquivo: async () => null,
     salvarArquivo: async () => null,
     gerarPdf: async () => new Uint8Array(),
+    reduzirImagem: () => null,
     abrirArquivo: async () => undefined,
     ...partes,
   };

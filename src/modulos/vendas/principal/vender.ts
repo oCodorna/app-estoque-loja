@@ -3,19 +3,20 @@ import { lerConfig } from '../../../principal/nucleo/configuracoes';
 import type { Contexto } from '../../../principal/nucleo/contexto';
 import { dividaDoCliente } from '../../../principal/nucleo/crediario';
 import { ErroNegocio } from '../../../principal/nucleo/erros';
+import { comMiniatura } from '../../../principal/nucleo/miniaturas';
 import { conferirParcelasDoFiado, exigirVendedor, registrarVenda, type NovaVenda, type VendaRegistrada } from '../../../principal/nucleo/vendas';
-import type { Peca } from '../../comum/contrato';
+import type { Peca, PecaSemMiniatura } from '../../comum/contrato';
 import type { Confirmacao, GradeProduto, NovaVendaTela, VendaFeita } from '../contrato';
 import { exigirConfirmacao, umaVezPorChave } from './regras';
 
 const COLUNAS_PECA = `
   variacao_id AS variacaoId, produto_id AS produtoId, codigo_barras AS codigoBarras, referencia, descricao,
   produto_nome AS produtoNome, tamanho_id AS tamanhoId, tamanho_nome AS tamanhoNome, cor_id AS corId,
-  cor_nome AS corNome, custo_centavos AS custoCentavos, preco_centavos AS precoCentavos,
+  cor_nome AS corNome, (SELECT hex FROM cores WHERE id = cor_id) AS corHex, custo_centavos AS custoCentavos, preco_centavos AS precoCentavos,
   preco_tabela_centavos AS precoTabelaCentavos, disponivel, condicional`;
 
 export function gradeDoProduto(ctx: Contexto, produtoId: number): GradeProduto {
-  const pecas = ctx.banco.todos<Peca>(
+  const pecas = ctx.banco.todos<PecaSemMiniatura>(
     `SELECT ${COLUNAS_PECA} FROM v_variacoes WHERE produto_id = ? AND ativo ORDER BY cor_id, tamanho_ordem`,
     [produtoId],
   );
@@ -23,7 +24,7 @@ export function gradeDoProduto(ctx: Contexto, produtoId: number): GradeProduto {
   if (!primeira) throw new ErroNegocio('Este modelo não tem peças à venda.', 'nao_encontrado');
   return {
     produtoNome: primeira.produtoNome,
-    pecas,
+    pecas: comMiniatura(ctx, pecas),
     tamanhos: ctx.banco.todos(
       `SELECT DISTINCT t.id, t.nome FROM variacoes v JOIN tamanhos t ON t.id = v.tamanho_id
        WHERE v.produto_id = ? AND v.ativo = 1 ORDER BY t.ordem, t.id`,
@@ -39,10 +40,11 @@ export function gradeDoProduto(ctx: Contexto, produtoId: number): GradeProduto {
 
 export function conferirPecas(ctx: Contexto, variacaoIds: readonly number[]): Peca[] {
   if (variacaoIds.length === 0) return [];
-  return ctx.banco.todos<Peca>(
+  const pecas = ctx.banco.todos<PecaSemMiniatura>(
     `SELECT ${COLUNAS_PECA} FROM v_variacoes WHERE ativo AND variacao_id IN (${variacaoIds.map(() => '?').join(', ')})`,
     variacaoIds,
   );
+  return comMiniatura(ctx, pecas);
 }
 
 export interface OpcoesVenda {

@@ -41,4 +41,21 @@ CREATE TABLE importacoes (
 ) STRICT;
 ${MODELOS_INICIAIS}`,
   },
+  {
+    numero: 500,
+    nome: 'miniaturas',
+    // Tabela à parte: numa coluna depois da foto, o SQLite passaria pela foto inteira para chegar à miniatura.
+    // As fotos que já existem ganham a delas aos poucos (miniaturas.ts), para a atualização não demorar a abrir.
+    aplicar: `
+-- Cópia pequena da foto, em JPEG, para as listas. dados nulo = a foto não pôde ser reduzida.
+CREATE TABLE produto_miniaturas (
+  produto_id INTEGER PRIMARY KEY REFERENCES produto_fotos (produto_id) ON DELETE CASCADE,
+  dados BLOB CHECK (length(dados) <= 20480)
+) STRICT;
+-- Foto trocada: a miniatura antiga não vale mais.
+CREATE TRIGGER trg_produto_fotos_miniatura AFTER UPDATE ON produto_fotos
+BEGIN
+  DELETE FROM produto_miniaturas WHERE produto_id = NEW.produto_id;
+END;`,
+  },
 ];

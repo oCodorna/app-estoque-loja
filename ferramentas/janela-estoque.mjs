@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { _electron } from 'playwright-core';
 import caminhoElectron from 'electron';
 import { defeitos, medirCodigos } from './medir-barras.mjs';
+import { irPeloMenu } from './menu.mjs';
 import { abrirTelaVirtual } from './xvfb.mjs';
 
 const conferir = (condicao, texto) => {
@@ -37,7 +38,7 @@ const fotoInteira = async (nome) => {
   await foto(nome);
   await programa.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setContentSize(1366, 768));
 };
-const menu = (nome) => pagina.getByRole('navigation').getByRole('link', { name: nome, exact: true }).click();
+const menu = (nome) => irPeloMenu(pagina, nome);
 const botao = (nome) => pagina.getByRole('button', { name: nome, exact: true });
 /** O Electron de teste não pode abrir janela do sistema: troca as funções pelo caminho combinado. */
 const janelaDeArquivo = (caminho) =>
@@ -180,6 +181,13 @@ try {
   await botao('Importar 3 peças').click();
   await botao('Importar').click();
   await pagina.getByText('Pronto: 3 peças no estoque.').waitFor();
+  await foto('importar-pronto');
+  await botao('Fazer etiquetas').click();
+  conferir((await pagina.getByLabel('Etiquetas de Macacão Vinho M').inputValue()) === '2', 'da planilha direto para as etiquetas da loja toda');
+  await fotoInteira('etiquetas-loja-toda');
+  await botao('Trazer peças com estoque').click();
+  await foto('etiquetas-trazer');
+  await pagina.keyboard.press('Escape');
   await menu('Importar planilha');
   await botao('Escolher a planilha').click();
   await pagina.getByText(/já foi importada em/).waitFor();
