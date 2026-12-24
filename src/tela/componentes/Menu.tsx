@@ -122,9 +122,15 @@ export function Menu({ telas, loja, backup }: { telas: readonly ModuloTela[]; lo
     const fora = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest('.menu-grupo-aberto')) setAberto(null);
     };
+    // A altura da gaveta foi calculada para a janela de antes: noutra, ela poderia abrir fora da vista.
+    const mudou = () => {
+      setAberto(null);
+    };
     document.addEventListener('pointerdown', fora);
+    window.addEventListener('resize', mudou);
     return () => {
       document.removeEventListener('pointerdown', fora);
+      window.removeEventListener('resize', mudou);
     };
   }, [aberto]);
 

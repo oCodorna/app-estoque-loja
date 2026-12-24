@@ -68,6 +68,7 @@ async function rodar(tipo, lista) {
     pagina.on('pageerror', (e) => erros.push(String(e)));
     pagina.on('console', (m) => m.type() === 'error' && erros.push(m.text()));
     pagina.setDefaultTimeout(8000);
+    const protocolo = await pagina.context().newCDPSession(pagina);
     // Sem animação: a foto não espera nada assentar.
     await pagina.emulateMedia({ reducedMotion: 'reduce' });
     await pagina.getByRole('navigation').waitFor();
@@ -106,8 +107,8 @@ async function rodar(tipo, lista) {
       const foto = async (sufixo) => {
         await pagina.evaluate(() => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); }));
         for (const corte of await medirCortes(pagina)) reclamar(`${sufixo || '700'}: ${corte}`);
-        // A foto do Playwright corta a janela com zoom; a do próprio Electron, não.
-        const png = await programa.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));
+        // Direto pelo protocolo: a foto do Playwright corta a janela com zoom, e o capturePage() do Electron pode devolver o quadro anterior.
+        const { data: png } = await protocolo.send('Page.captureScreenshot', { format: 'png' });
         writeFileSync(join(saida, `${c.nome}${sufixo}.png`), Buffer.from(png, 'base64'));
       };
       try {
