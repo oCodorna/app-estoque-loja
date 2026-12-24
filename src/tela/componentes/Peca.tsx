@@ -142,22 +142,33 @@ export function BolinhasCores({ cores }: { cores: readonly { nome: string; hex: 
 
 export interface TamanhoNaRegua {
   nome: string;
-  quantidade: number;
-  /** Tem, mas menos que o mínimo. */
+  /** Sem ela, a régua mostra só o nome: use quando o assunto é quais tamanhos existem, não quantas peças há. */
+  quantidade?: number;
+  /** Somando as cores, menos que o mínimo. */
   baixo?: boolean;
+  /** No total dá, mas alguma cor está abaixo do mínimo dela. */
+  faltaEmCor?: boolean;
 }
-/** Fita métrica: um risco por tamanho e, embaixo, quantas peças há. */
+/** Fita métrica: um risco por tamanho e, embaixo, quantas peças há. Âmbar é tamanho em falta; o ponto, só uma cor dele. */
 export function Regua({ tamanhos, rotulo }: { tamanhos: readonly TamanhoNaRegua[]; rotulo: string }) {
   return (
     <ul className="regua" aria-label={rotulo}>
       {tamanhos.map((t) => (
-        <li key={t.nome} className={t.quantidade <= 0 ? 'regua-zero' : t.baixo ? 'regua-baixo' : ''}>
+        <li key={t.nome} className={classeNaRegua(t)} title={t.faltaEmCor ? 'Falta em alguma cor' : undefined}>
           <span>{t.nome}</span>
-          <b>{t.quantidade}</b>
+          {t.quantidade !== undefined && <b>{t.quantidade}</b>}
+          {t.faltaEmCor && <span className="so-leitor">Falta em alguma cor</span>}
         </li>
       ))}
     </ul>
   );
+}
+
+function classeNaRegua(t: TamanhoNaRegua): string {
+  if (t.quantidade === undefined) return '';
+  if (t.quantidade <= 0) return 'regua-zero';
+  if (t.baixo) return 'regua-baixo';
+  return t.faltaEmCor ? 'regua-falta' : '';
 }
 
 /** Preço numa etiqueta de papel com furo. Com preço antigo, mostra os dois. */
