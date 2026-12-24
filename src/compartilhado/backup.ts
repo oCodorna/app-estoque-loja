@@ -39,6 +39,18 @@ export interface CopiaDisponivel {
   dataErrada?: boolean;
 }
 
+/** A pasta escolhida tem cópias de outra loja. */
+export interface OutraLoja {
+  /** A mais nova delas com alguma coisa dentro. */
+  copia: CopiaDisponivel;
+  /** Último lançamento que está na cópia. */
+  copiaAte: string;
+  /** Último lançamento dos dados abertos. null = loja vazia. */
+  dadosAte: string | null;
+  /** Falso = os dados abertos são mais novos: restaurar jogaria fora o que já foi feito. */
+  podeRestaurar: boolean;
+}
+
 /** Arquivo que não deu para ler fica fora das cópias, e a tela diz qual é. */
 export interface ListaDeCopias {
   copias: CopiaDisponivel[];

@@ -1,16 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, stat, statfs, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
-import type { CopiaDisponivel, ListaDeCopias, SituacaoBackup, TipoBackup } from '../../compartilhado/backup';
+import type { CopiaDisponivel, ListaDeCopias, OutraLoja, SituacaoBackup, TipoBackup } from '../../compartilhado/backup';
 import { formatarMomento, lerData, somarDias } from '../../compartilhado/datas';
 import { abrirBanco, comoErroSqlite, type Banco } from '../banco/driver';
 import { conferirDono, guardarDanificado, type GerenteBanco } from '../banco/gerente';
+import { codigoDaLoja, lojaVazia, ultimoLancamento } from '../banco/loja';
 import { exigirVersaoConhecida, migracoesAplicadas, type Migracao } from '../banco/migrador';
 import { apagar, apagarSync, renomear } from '../nucleo/disco';
 import { ErroNegocio, traduzirErro } from '../nucleo/erros';
-import { copiasDispensaveis, copiasParaApagar, ehSobra, emOutrasLetras, lerNomeDaCopia, nomeDaCopia } from './arquivos';
-import { escreverEstado, lerEstado, novoLugar, type Estado, type Lugar } from './estado';
+import { copiasDispensaveis, copiasParaApagar, copiasPorFalta, ehSobra, emOutrasLetras, lerNomeDaCopia, nomeDaCopia } from './arquivos';
+import { escreverEstado, existeEstado, lerEstado, novoLugar, type Estado, type Lugar } from './estado';
 
 /** Com gravação nova, faz outra cópia depois deste tempo, assim que o programa ficar parado um instante. */
 const HORAS_ENTRE_COPIAS = 3;
@@ -31,6 +32,9 @@ const OUTRO_NO_LUGAR =
   'O pendrive ou a pasta que está aí não é o que você escolheu. Conecte o de sempre ou, para usar este, clique em "Adicionar pendrive ou pasta" e escolha-o.';
 const SEM_ESPACO =
   'Não há espaço livre nesse lugar. Apague arquivos seus que não usa, mas não os que começam com "estoque-": eles são as cópias.';
+const PEQUENO = 'Este pendrive ficou pequeno para os dados da loja. Use um maior.';
+const LISTA_PERDIDA =
+  'O programa perdeu a lista dos pendrives e pastas que recebem as cópias. Clique em "Adicionar pendrive ou pasta" e escolha de novo.';
 const NAO_TERMINOU = 'A cópia não terminou antes de o programa fechar.';
 const DADOS_DANIFICADOS = 'Os dados deste computador estão danificados. Restaure a última cópia de segurança.';
 
@@ -55,10 +59,10 @@ export interface ServicoBackup {
   /** Cópia só local, antes de atualizar o banco. */
   copiarAntesDeAtualizar(banco: Banco): Promise<void>;
   /**
-   * Se a pasta já tem cópias com dados e a loja está vazia, ou as cópias são de outro computador, não adiciona nem copia:
-   * devolve em `restaurar` a mais recente delas. assimMesmo = a pessoa já viu a pergunta e quer usar a pasta.
+   * Pasta com cópias desta loja, ou sem cópias, entra direto. Se as cópias são de outra, não adiciona nem copia: devolve
+   * `outraLoja` para a tela perguntar. assimMesmo = a pessoa já viu a pergunta e quer usar a pasta.
    */
-  adicionarPasta(pasta: string, assimMesmo?: boolean): Promise<SituacaoBackup & { restaurar?: CopiaDisponivel }>;
+  adicionarPasta(pasta: string, assimMesmo?: boolean): Promise<SituacaoBackup & { outraLoja?: OutraLoja }>;
   removerPasta(pasta: string): SituacaoBackup;
   listar(): Promise<CopiaDisponivel[]>;
   procurar(): Promise<ListaDeCopias>;
@@ -133,8 +137,8 @@ export function criarServicoBackup(dep: {
 
   /** Escolha da pessoa: se não der para gravar, ela precisa saber que não valeu. */
   function gravarLugares(lugares: readonly Lugar[]): void {
-    escreverEstado(dep.arquivoEstado, { ...estado, lugares });
-    gravarEstado({ lugares });
+    escreverEstado(dep.arquivoEstado, { ...estado, lugares, listaPerdida: false });
+    gravarEstado({ lugares, listaPerdida: false });
   }
 
   /** Lugar que a pessoa tirou da lista no meio da cópia não volta. */
@@ -206,6 +210,7 @@ export function criarServicoBackup(dep: {
       };
     }
     if (extras().length === 0) {
+      if (estado.listaPerdida) return { ...base, nivel: 'erro', mensagem: LISTA_PERDIDA };
       return {
         ...base,
         nivel: 'atencao',
@@ -219,7 +224,7 @@ export function criarServicoBackup(dep: {
   /** Cópia pela API do SQLite, conferida e com nome definitivo só no fim: arquivo pela metade nunca parece bom. */
   async function gerarEm(pasta: string, banco: Banco, tipo: TipoBackup): Promise<string> {
     if (pastasLocais.includes(pasta)) await mkdir(pasta, { recursive: true });
-    return comEspaco(pasta, () => gerar(pasta, banco, tipo));
+    return comEspaco(pasta, dep.gerente().caminho, () => gerar(pasta, banco, tipo));
   }
 
   async function gerar(pasta: string, banco: Banco, tipo: TipoBackup): Promise<string> {
@@ -280,16 +285,31 @@ export function criarServicoBackup(dep: {
 
   /**
    * Prepara a pasta e copia. A fila faz uma cópia de cada vez: o que está pela metade é de antes e sai primeiro. Se faltar
-   * espaço, saem também as cópias dispensáveis, e tenta mais uma vez.
+   * espaço, saem as cópias que fazem menos falta, uma a uma, até a nova caber.
    */
-  async function comEspaco<T>(pasta: string, fazer: () => Promise<T>): Promise<T> {
+  async function comEspaco<T>(pasta: string, original: string, fazer: () => Promise<T>): Promise<T> {
     await apagarCopias(pasta, (await lerPasta(pasta)).filter(ehSobra));
-    try {
-      return await fazer();
-    } catch (erro) {
-      if (!semEspaco(erro) || !dep.dataConfiavel()) throw erro;
-      if ((await apagarCopias(pasta, copiasDispensaveis(await lerPasta(pasta), dep.agora()))) === 0) throw erro;
-      return fazer();
+    const livre = () => espaco(pasta).then((e) => e.livre, () => 0);
+    let saem: string[] | null = null;
+    for (;;) {
+      try {
+        return await fazer();
+      } catch (erro) {
+        if (!semEspaco(erro) || !dep.dataConfiavel()) throw erro;
+        saem ??= copiasPorFalta(await lerPasta(pasta), dep.agora());
+        // Tentar de novo custa escrever tudo outra vez: enquanto o Windows disser que ainda não cabe, tira mais uma.
+        const precisa = (await stat(original)).size;
+        let coube = false;
+        while (!coube && saem.length > 0) {
+          const antes = await livre();
+          if ((await apagarCopias(pasta, saem.splice(0, 1))) === 0) continue;
+          const depois = await livre();
+          coube = depois >= precisa || depois <= antes; // não mudou: esse disco não sabe dizer, só tentando
+        }
+        if (coube) continue;
+        if (pastasLocais.includes(pasta)) throw erro;
+        throw new ErroNegocio(PEQUENO, 'disco');
+      }
     }
   }
 
@@ -316,14 +336,14 @@ export function criarServicoBackup(dep: {
 
   /** Sem a marca a cópia vale do mesmo jeito; só não dá para achar a pasta em outra letra. */
   async function marcar(lugar: Lugar, pasta: string): Promise<void> {
-    if (lugar.marcada && (await lerMarca(pasta)) === estado.id) return;
-    if (estado.id === '') gravarEstado({ id: randomUUID() });
+    const codigo = codigoDaLoja(dep.gerente().atual());
+    if (lugar.marca === codigo && (await lerMarca(pasta)) === codigo) return;
     try {
       await writeFile(
         join(pasta, ARQUIVO_MARCA),
-        `O programa Estoque da Loja guarda cópias de segurança aqui. Não apague este arquivo.\r\nCódigo: ${estado.id}\n`,
+        `O programa Estoque da Loja guarda cópias de segurança aqui. Não apague este arquivo.\r\nCódigo: ${codigo}\n`,
       );
-      mudarLugar(lugar, { marcada: true });
+      mudarLugar(lugar, { marca: codigo });
     } catch (erro) {
       dep.registrarErro(`marcar a pasta ${pasta}`, erro);
     }
@@ -335,16 +355,16 @@ export function criarServicoBackup(dep: {
    * assim que ele reaparece. Se não achar, lança a frase para a tela.
    */
   async function localizar(lugar: Lugar): Promise<string> {
-    const { escolhida } = lugar;
+    const { escolhida, marca } = lugar;
     let falha: unknown = null; // leitor de cartão vazio ocupando a letra, por exemplo
     const existe = await stat(escolhida).then((s) => s.isDirectory(), (erro: unknown) => {
       if ((erro as { code?: string }).code !== 'ENOENT') falha = erro;
       return false;
     });
-    if (existe && !lugar.marcada) return escolhida;
+    if (marca === null && existe) return escolhida;
     const deOutro = (pasta: string) => extras().some((l) => l.escolhida !== escolhida && l.atual === pasta);
-    for (const pasta of lugar.marcada ? new Set([escolhida, lugar.atual, ...outrosLugares(escolhida)]) : []) {
-      if (!deOutro(pasta) && (await lerMarca(pasta)) === estado.id) return pasta;
+    for (const pasta of marca !== null ? new Set([escolhida, lugar.atual, ...outrosLugares(escolhida)]) : []) {
+      if (!deOutro(pasta) && (await lerMarca(pasta)) === marca) return pasta;
     }
     if (falha !== null) throw falha;
     // Só a marca foi apagada: as cópias continuam ali.
@@ -357,7 +377,7 @@ export function criarServicoBackup(dep: {
     const destino = join(pasta, basename(arquivo));
     const parcial = `${destino}.parcial`;
     if (!(await stat(pasta)).isDirectory()) throw new ErroNegocio('Não é uma pasta.', 'disco');
-    await comEspaco(pasta, async () => {
+    await comEspaco(pasta, arquivo, async () => {
       try {
         await copyFile(arquivo, parcial);
         if ((await resumo(parcial)) !== (await resumo(arquivo))) {
@@ -442,6 +462,17 @@ export function criarServicoBackup(dep: {
 
   const alguemDevendo = () => localDevendo() || extras().some((l) => l.devendo);
 
+  /** O pendrive ligado agora pode não ser o que recebeu a última cópia: dois que se revezam na mesma letra, por exemplo. */
+  const semAUltima = (pasta: string) =>
+    estado.ultimoArquivo !== null && existsSync(pasta) && !existsSync(join(pasta, basename(estado.ultimoArquivo)));
+
+  async function conferirExtras(): Promise<void> {
+    for (const lugar of extras().filter((l) => !l.devendo)) {
+      const pasta = await localizar(lugar).catch(() => null); // fora do computador, já com a cópia: nada a fazer
+      if (pasta !== null && semAUltima(pasta)) mudarLugar(lugar, { devendo: true });
+    }
+  }
+
   /** Dados que nem dão para copiar direito são guardados do jeito que estão: não podem impedir a restauração. */
   async function guardarAtual(gerente: GerenteBanco): Promise<void> {
     if (gerente.problema() === null) {
@@ -486,21 +517,28 @@ export function criarServicoBackup(dep: {
 
   const adiantada = (momento: string) => lerData(momento).getTime() - lerData(dep.agora()).getTime() > ADIANTADA_MS;
 
-  /** A cópia mais nova da pasta que tem alguma coisa dentro. */
-  async function copiaComDados(pasta: string): Promise<CopiaDisponivel | undefined> {
-    return (await procurar([pasta])).copias.find((c) => {
+  /** null = pode usar a pasta: a cópia mais nova com alguma coisa dentro é desta loja, ou não há nenhuma. */
+  async function deOutraLoja(pasta: string): Promise<OutraLoja | null> {
+    const banco = dep.gerente().atual();
+    const codigo = codigoDaLoja(banco);
+    if ((await lerMarca(pasta)) === codigo) return null;
+    for (const copia of (await procurar([pasta])).copias) {
       try {
-        const copia = abrirBanco(c.caminho, { somenteLeitura: true });
+        const dentro = abrirBanco(copia.caminho, { somenteLeitura: true });
         try {
-          return !lojaVazia(copia);
+          if (lojaVazia(dentro)) continue;
+          if (codigoDaLoja(dentro) === codigo) return null;
+          const copiaAte = ultimoLancamento(dentro, dep.agora());
+          const dadosAte = lojaVazia(banco) ? null : ultimoLancamento(banco, dep.agora());
+          return { copia, copiaAte, dadosAte, podeRestaurar: dadosAte === null || copiaAte > dadosAte };
         } finally {
-          copia.fechar();
+          dentro.fechar();
         }
       } catch (erro) {
-        dep.registrarErro(`ler a cópia ${c.caminho}`, erro);
-        return false;
+        dep.registrarErro(`ler a cópia ${copia.caminho}`, erro);
       }
-    });
+    }
+    return null;
   }
 
   function temGravacaoNova(): boolean {
@@ -566,8 +604,9 @@ export function criarServicoBackup(dep: {
       emFila(async () => {
         if (dep.gerente().problema() !== null) return;
         const feitaHoje = estado.ultimoSucessoEm?.slice(0, 10) === dep.agora().slice(0, 10);
-        if (!feitaHoje) await copiarSemLancar();
-        else if (alguemDevendo()) await copiarSemLancar(true);
+        if (!feitaHoje) return copiarSemLancar();
+        await conferirExtras();
+        if (alguemDevendo()) await copiarSemLancar(true);
       }),
     verificarDuranteODia: (parado) =>
       emFila(async () => {
@@ -584,9 +623,13 @@ export function criarServicoBackup(dep: {
     concluir: () =>
       emFila(async () => {
         if (temGravacaoNova()) return copiar('fechamento');
+        if (dep.gerente().problema() === null) await conferirExtras();
         return alguemDevendo() ? copiar('fechamento', true) : situacao();
       }),
-    copiaPendente: () => naFila > 0 || temGravacaoNova() || (dep.gerente().problema() === null && alguemDevendo()),
+    copiaPendente: () =>
+      naFila > 0 ||
+      temGravacaoNova() ||
+      (dep.gerente().problema() === null && (alguemDevendo() || extras().some((l) => semAUltima(existsSync(l.escolhida) ? l.escolhida : l.atual)))),
     esperarFila: () => emFila(async () => undefined),
     anotarInacabada: () => {
       if (!estado.lugares.some((l) => l.devendo && l.falha === null)) return;
@@ -598,17 +641,13 @@ export function criarServicoBackup(dep: {
       emFila(async () => {
         const pasta = resolve(escolhida);
         const repetida = extras().find((l) => l.atual === pasta || l.escolhida === pasta);
-        const marca = await lerMarca(pasta);
         // Pendrive novo na letra do antigo: escolher de novo é o jeito de dizer que agora é este.
-        const outroNoLugar = repetida?.marcada === true && marca !== estado.id;
+        const outroNoLugar = repetida !== undefined && repetida.marca !== null && (await lerMarca(pasta)) !== repetida.marca;
         if (pastasLocais.includes(pasta) || (repetida && !outroNoLugar)) {
           throw new ErroNegocio('Esta pasta já recebe as cópias.', 'conflito');
         }
-        const outroComputador = marca !== null && marca !== estado.id;
-        if (!assimMesmo && (outroComputador || lojaVazia(dep.gerente().atual()))) {
-          const restauravel = await copiaComDados(pasta);
-          if (restauravel) return { ...situacao(), restaurar: restauravel };
-        }
+        const outraLoja = assimMesmo ? null : await deOutraLoja(pasta);
+        if (outraLoja) return { ...situacao(), outraLoja };
         // O antigo que está hoje em outra letra continua recebendo; o que perdeu a vez para este sai.
         const outros = estado.lugares.flatMap((l) => (l !== repetida ? [l] : l.atual === pasta ? [] : [{ ...l, escolhida: l.atual }]));
         gravarLugares([...outros, novoLugar('extra', pasta)]);
@@ -620,7 +659,7 @@ export function criarServicoBackup(dep: {
     },
     listar,
     procurar: () => procurar(),
-    jaFoiUsado: async () => existsSync(dep.arquivoEstado) || (await listar()).length > 0,
+    jaFoiUsado: async () => existeEstado(dep.arquivoEstado) || (await listar()).length > 0,
     podeComecarDoZero: () => dep.gerente().dadosAusentes(),
     comecarDoZero: () =>
       emFila(async () => {
@@ -647,10 +686,6 @@ const semEspaco = (erro: unknown) =>
 
 /** Conta também o que uma transação desfez: no máximo sai uma cópia a mais. */
 const contarGravacoes = (banco: Banco) => banco.valor<number>('SELECT total_changes()');
-
-/** Computador novo: nada que a pessoa tenha cadastrado ou lançado. */
-const lojaVazia = (banco: Banco) =>
-  ['produtos', 'clientes', 'vendas', 'caixas', 'contas_pagar'].every((t) => banco.um(`SELECT 1 FROM ${t} LIMIT 1`) === undefined);
 
 function integro(banco: Banco): boolean {
   try {

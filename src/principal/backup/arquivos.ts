@@ -83,3 +83,18 @@ export function copiasDispensaveis(nomes: readonly string[], agora: string, rece
   const saem = copias.filter((c) => !manter.has(c.nome)).reverse();
   return [...saem.filter((c) => !ultimasDoDia.has(c.nome)), ...saem.filter((c) => ultimasDoDia.has(c.nome))].map((c) => c.nome);
 }
+
+/**
+ * Pendrive pequeno: a cópia do dia vale mais que o histórico. A ordem em que saem quando nem sem as dispensáveis há lugar:
+ * depois delas, da mais velha para a mais nova (meses, semanas, dias). A mais nova não entra.
+ */
+export function copiasPorFalta(nomes: readonly string[], agora: string): string[] {
+  const dispensaveis = copiasDispensaveis(nomes, agora);
+  const resto = nomes
+    .flatMap((nome) => {
+      const lido = lerNomeDaCopia(nome);
+      return lido && !dispensaveis.includes(nome) ? [{ nome, criadaEm: lido.criadaEm }] : [];
+    })
+    .sort((a, b) => (a.criadaEm < b.criadaEm ? -1 : 1));
+  return [...dispensaveis, ...resto.slice(0, -1).map((c) => c.nome)];
+}

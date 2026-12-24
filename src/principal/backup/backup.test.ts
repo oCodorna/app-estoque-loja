@@ -56,7 +56,7 @@ describe('ida e volta', () => {
     const antes = (await app.backup.listar()).find((c) => c.tipo === 'antes-restaurar');
     await app.backup.restaurar(antes?.caminho ?? '');
     expect(obterSaldo(app.ctx, depois).disponivel).toBe(2);
-    expect(readdirSync(join(raiz, 'dados')).filter((n) => /anterior|restaurar/.test(n))).toEqual([]);
+    expect(readdirSync(join(raiz, 'dados')).filter((n) => /^loja.*(anterior|restaurar)/.test(n))).toEqual([]);
   });
 
   it('a cópia é um arquivo só, íntegro, e inclui o que ainda está no WAL', async () => {
@@ -507,7 +507,7 @@ describe('computador novo', () => {
     const antes = copias('pendrive');
     expect(await app.executar('configuracoes.backup.adicionarPasta', undefined)).toMatchObject({
       ok: true,
-      valor: { pastasExtras: [], restaurar: { criadaEm: '2026-12-23 10:00:00' } },
+      valor: { pastasExtras: [], outraLoja: { copia: { criadaEm: '2026-12-23 10:00:00' }, dadosAte: null, podeRestaurar: true } },
     });
     expect(copias('pendrive')).toEqual(antes);
   });
