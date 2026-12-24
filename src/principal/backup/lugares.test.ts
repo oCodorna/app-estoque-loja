@@ -291,6 +291,12 @@ describe('disco cheio', () => {
     expect(copias('E')).toHaveLength(3);
   });
 
+  it('ordem de saída com cópia do futuro: só a idade conta, e ficam a mais nova de todas e a mais nova até agora', () => {
+    const nomes = ['2026-10-31 09', '2026-11-22 08', '2026-11-22 09', '2026-12-22 18', '2026-12-23 18'].map((d) => nomeDaCopia(`${d}:00:00`, 'diario'));
+    expect(copiasPorFalta(nomes, '2026-11-23 09:00:00')).toEqual([nomes[0], nomes[1], nomes[3]]);
+    expect(copiasDispensaveis(nomes, '2026-11-23 09:00:00')).toEqual([nomes[1]]);
+  });
+
   it('ordem de saída: depois das dispensáveis, da mais velha para a mais nova, que não entra', () => {
     const nomes = ['2026-10-31', '2026-12-21', '2026-12-22'].map((d) => nomeDaCopia(`${d} 09:00:00`, 'diario'));
     const repetida = nomeDaCopia('2026-12-21 08:00:00', 'diario');
@@ -320,7 +326,7 @@ describe('disco cheio', () => {
     const futura = nomeDaCopia('2036-01-01 09:00:00', 'diario');
     const sai = copiasDispensaveis([...nomes, futura], '2026-12-23 19:00:00');
     const ficam = nomes.filter((n) => !sai.includes(n));
-    expect(sai).toContain(futura);
+    expect(sai).not.toContain(futura); // o relógio errado pode ser o daqui
     expect(ficam[0]).toBe('estoque-2026-12-23_180000-fechamento.db');
     expect(ficam.every((n) => n.includes('fechamento'))).toBe(true);
     expect(ficam.filter((n) => n > 'estoque-2026-12-17')).toHaveLength(7);
@@ -339,6 +345,47 @@ describe('disco cheio', () => {
   });
 });
 
+describe('meio do dia com um lugar falhando', () => {
+  /** Uma venda por hora, das 08:30 às 18:30, com os dois relógios do programa. */
+  const diaInteiro = async (antesDe: (hora: string) => void = () => undefined) => {
+    for (let h = 8; h <= 18; h++) {
+      for (const m of ['30', '59']) {
+        momento = `2026-12-24 ${String(h).padStart(2, '0')}:${m}:00`;
+        antesDe(momento.slice(11, 16));
+        if (m === '30') vender();
+        await app.backup.verificarDuranteODia(true);
+        await app.backup.verificarDiaria();
+      }
+    }
+  };
+  const horas = (pasta: string) => copias(pasta).filter((n) => n.includes('2026-12-24')).map((n) => n.slice(19, 23));
+
+  it('um pendrive fora: os outros lugares recebem a cada 3 horas', async () => {
+    mkdirSync(em('F'));
+    await app.backup.adicionarPasta(em('F'));
+    renameSync(em('E'), em('gaveta'));
+    await diaInteiro();
+    expect(horas('F')).toEqual(['0830', '1130', '1430', '1730']);
+    expect(horas('copias')).toEqual(['0830', '1130', '1430', '1730']);
+  });
+
+  it('computador que não aceita cópia: o pendrive recebe a cada 3 horas', async () => {
+    disco.codigo = (acao, c) => (acao === 'criar' && !c.startsWith(em('E')) ? 'EIO' : null);
+    await diaInteiro();
+    expect(horas('E')).toEqual(['0830', '1130', '1430', '1730']);
+  });
+
+  it('o computador volta a aceitar à tarde: o pendrive também recebe a cópia nova', async () => {
+    disco.codigo = (acao, c) => (acao === 'criar' && !c.startsWith(em('E')) ? 'EIO' : null);
+    await diaInteiro((hora) => {
+      if (hora === '12:59') disco.codigo = () => null;
+      if (hora === '13:30') expect(horas('E')).toEqual(['0830', '1130', '1259']); // na mesma hora, sem esperar a próxima vez
+    });
+    expect(horas('copias')).toEqual(['1259', '1559', '1859']);
+    expect(horas('E')).toEqual(['0830', '1130', '1259', '1559', '1859']);
+  });
+});
+
 describe('estado de cada pasta', () => {
   it('clone em outra letra: quando o pendrive escolhido volta, é ele que recebe', async () => {
     cpSync(em('E'), em('D'), { recursive: true });
@@ -352,6 +399,38 @@ describe('estado de cada pasta', () => {
     await app.backup.verificarDiaria();
     expect(situacao()).toMatchObject({ nivel: 'ok', pastasExtras: [em('E')] });
     expect(copias('E')).toContain('estoque-2026-12-25_090000-diario.db');
+  });
+
+  it.each([true, false])('pendrive em "Parar de copiar" (ligado na hora: %s) não recebe no lugar do novo quando as letras mudam', async (ligado) => {
+    mkdirSync(em('F'));
+    await app.backup.adicionarPasta(em('F'));
+    if (!ligado) renameSync(em('E'), em('gaveta'));
+    app.backup.removerPasta(em('E'));
+    renameSync(em(ligado ? 'E' : 'gaveta'), em('D')); // o velho
+    renameSync(em('F'), em('E')); // o novo
+    const antes = copias('D');
+    momento = '2026-12-24 18:00:00';
+    vender();
+    await app.backup.copiar('fechamento');
+    expect(copias('E')).toContain('estoque-2026-12-24_180000-fechamento.db');
+    expect(copias('D')).toEqual(antes);
+    expect(situacao()).toMatchObject({ nivel: 'ok', pastasExtras: [em('E')] });
+  });
+
+  it('dois pendrives da lista trocam de letra: cada um continua sendo o seu', async () => {
+    mkdirSync(em('F'));
+    await app.backup.adicionarPasta(em('F'));
+    renameSync(em('E'), em('x'));
+    renameSync(em('F'), em('E'));
+    momento = '2026-12-24 18:00:00';
+    await app.backup.copiar('manual');
+    expect(situacao().pastasExtras).toContain(em('E'));
+    expect(situacao().ultimosResultados).toContainEqual({ pasta: em('E'), ok: true, mensagem: null, antes: em('F') });
+    expect(situacao().mensagem).toContain('não é o que você escolheu');
+    renameSync(em('x'), em('F'));
+    await app.backup.verificarDiaria();
+    for (const p of ['E', 'F']) expect(copias(p)).toContain('estoque-2026-12-24_180000-manual.db');
+    expect(situacao().nivel).toBe('ok');
   });
 
   it('"Parar de copiar" no meio da cópia: a pasta não volta com aviso nem recebe mais nada', async () => {
@@ -502,6 +581,88 @@ describe('pendrive que vem com cópias', () => {
     expect(produtos()).toEqual(['Teste']);
   });
 
+  it('computador novo um mês atrasado: oferece a última cópia feita e avisa da data', async () => {
+    for (let d = 1; d <= 23; d++) {
+      momento = `2026-12-${String(d).padStart(2, '0')} 18:00:00`;
+      if (d === 1) app.relogio.confirmar();
+      vender(`Dia ${d}`);
+      await app.backup.copiar('fechamento');
+    }
+    momento = '2026-12-05 10:00:00';
+    await computadorNovo();
+    const { outraLoja } = await app.backup.adicionarPasta(em('E'));
+    expect(outraLoja).toMatchObject({
+      copia: { criadaEm: '2026-12-23 18:00:00' }, copiaAte: '2026-12-23 18:00:00', podeRestaurar: true, dataDoComputador: '2026-12-05 10:00:00',
+    });
+    await app.backup.restaurar(outraLoja?.copia.caminho ?? '');
+    expect(produtos()).toContain('Dia 23');
+    expect(app.relogio.conferir().problema?.tipo).toBe('voltou');
+  });
+
+  it.each(['2026-12-23 07:00:00', '2026-12-23 10:30:00'])('computador novo no fuso errado (%s): oferece a do meio-dia, não a da manhã', async (agora) => {
+    momento = '2026-12-23 12:00:00';
+    vender('Da manhã');
+    await app.backup.copiar('manual');
+    momento = agora;
+    await computadorNovo();
+    expect((await app.backup.adicionarPasta(em('E'))).outraLoja?.copia.criadaEm).toBe('2026-12-23 12:00:00');
+  });
+
+  it.each(['2026-12-23 13:00:00', '2026-11-23 18:00:00'])('computador novo com relógio atrasado (%s) e pendrive quase cheio: a última do antigo continua lá', async (agora) => {
+    momento = '2026-12-23 18:00:00';
+    vender('Última do dia');
+    await app.backup.copiar('fechamento');
+    const doAntigo = copias('E');
+    momento = agora;
+    app.gerente.fechar();
+    for (const p of ['dados', 'copias']) rmSync(em(p), { recursive: true });
+    app = await abrir({ espaco: async (p) => ({ livre: p === em('E') ? 1e9 : 50e9, total: 100e9 }) });
+    await app.backup.adicionarPasta(em('E'), true);
+    vender('Aqui');
+    momento = agora.replace(':00:00', ':30:00');
+    await app.backup.copiar('manual');
+    expect(situacao().nivel).toBe('ok');
+    expect(copias('E')).toEqual(expect.arrayContaining(doAntigo));
+    // Sem lugar para a do dia: saem as mais velhas, e a última do antigo ainda fica.
+    const cabem = copias('E').length;
+    disco.codigo = (acao, c) => (acao === 'copiar' && dirname(c) === em('E') && copias('E').length >= cabem ? 'ENOSPC' : null);
+    for (const m of ['40', '50']) {
+      momento = agora.replace(':00:00', `:${m}:00`);
+      await app.backup.copiar('manual');
+      expect(situacao().nivel).toBe('ok');
+      expect(copias('E')).toContain('estoque-2026-12-23_180000-fechamento.db');
+      expect(copias('E')).toContain(nomeDaCopia(momento, 'manual'));
+    }
+  });
+
+  it('computador velho um dia adiantado: oferece a do fechamento, não a da manhã', async () => {
+    momento = '2026-12-25 08:30:00';
+    await app.backup.copiar('diario');
+    vender('Venda do dia');
+    momento = '2026-12-25 18:00:00';
+    await app.backup.copiar('fechamento');
+    momento = '2026-12-25 09:00:00';
+    await computadorNovo();
+    expect((await app.backup.adicionarPasta(em('E'))).outraLoja).toMatchObject({ copia: { criadaEm: '2026-12-25 18:00:00' }, dataDoComputador: momento });
+  });
+
+  it('a pessoa tinha voltado para uma cópia antiga de propósito: a oferecida é a do que ela fez depois', async () => {
+    for (const d of ['24', '25']) {
+      momento = `2026-12-${d} 18:00:00`;
+      vender(`Errada ${d}`);
+      await app.backup.copiar('manual');
+    }
+    momento = '2026-12-26 09:00:00';
+    await app.backup.restaurar(em('E', 'estoque-2026-12-23_090000-manual.db'));
+    vender('Certa');
+    await app.backup.copiar('manual');
+    momento = '2026-12-27 09:00:00';
+    await computadorNovo();
+    const { outraLoja } = await app.backup.adicionarPasta(em('E'));
+    expect(outraLoja?.copia.criadaEm).toBe('2026-12-26 09:00:00');
+    expect(outraLoja?.dataDoComputador).toBeUndefined();
+  });
+
   it('pasta deste mesmo computador volta sem pergunta', async () => {
     app.backup.removerPasta(em('E'));
     expect((await app.backup.adicionarPasta(em('E'))).outraLoja).toBeUndefined();
@@ -536,16 +697,17 @@ describe('pendrive que vem com cópias', () => {
   });
 
   it('restaurar outra loja troca o código da marca, e o pendrive continua recebendo', async () => {
-    const antes = readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8');
+    const codigo = () => /Código: .*/.exec(readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8'))?.[0];
+    const antes = codigo();
     momento = '2026-12-23 12:00:00';
     await computadorNovo();
     vender('Teste');
     await app.backup.adicionarPasta(em('E'), true);
-    expect(readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8')).not.toBe(antes);
+    expect(codigo()).not.toBe(antes);
     await app.backup.restaurar(em('E', 'estoque-2026-12-23_090000-manual.db'));
     momento = '2026-12-24 09:00:00';
     await app.backup.copiar('manual');
     expect(situacao().nivel).toBe('ok');
-    expect(readFileSync(em('E', 'estoque-da-loja.txt'), 'utf8')).toBe(antes);
+    expect(codigo()).toBe(antes);
   });
 });

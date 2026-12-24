@@ -20,6 +20,8 @@ export interface Lugar {
   readonly devendo: boolean;
   /** Código no arquivo de identificação que está lá. null = ainda não tem. */
   readonly marca: string | null;
+  /** Código só deste lugar, no mesmo arquivo: não confunde dois pendrives da mesma loja. null = ainda não tem. */
+  readonly id: string | null;
 }
 
 /**
@@ -49,6 +51,7 @@ const GRAVADO = z.object({
         falha: z.string().nullable(),
         devendo: z.boolean(),
         marca: z.string().nullable().default(null),
+        id: z.string().nullable().default(null),
       }),
     )
     .optional(),
@@ -63,7 +66,7 @@ const GRAVADO = z.object({
 type Gravado = z.infer<typeof GRAVADO>;
 
 export const novoLugar = (tipo: Lugar['tipo'], pasta: string): Lugar => ({
-  tipo, escolhida: pasta, atual: pasta, ultimaBoa: null, falha: null, devendo: tipo !== 'reserva', marca: null,
+  tipo, escolhida: pasta, atual: pasta, ultimaBoa: null, falha: null, devendo: tipo !== 'reserva', marca: null, id: null,
 });
 
 const reservaDo = (arquivo: string) => `${arquivo}.anterior`;

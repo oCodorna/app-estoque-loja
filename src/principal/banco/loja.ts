@@ -24,3 +24,24 @@ export function ultimoLancamento(banco: Banco, agora: string): string {
   );
   return datas.reduce((a, b) => (a > b ? a : b), criadaEm(banco));
 }
+
+/** O último registro de cada tabela: número e hora. */
+export type Avanco = Record<string, { id: number; em: string } | undefined>;
+
+export const avancoDaLoja = (banco: Banco): Avanco =>
+  Object.fromEntries(
+    Object.entries(DATAS).map(([tabela, coluna]) => [tabela, banco.um<{ id: number; em: string }>(`SELECT id, ${coluna} AS em FROM ${tabela} ORDER BY id DESC LIMIT 1`)]),
+  );
+
+/** Os dados têm tudo que havia no outro. */
+export const contem = (banco: Banco, outro: Avanco): boolean =>
+  Object.entries(DATAS).every(([t, coluna]) => {
+    const o = outro[t];
+    return o === undefined || banco.um(`SELECT 1 FROM ${t} WHERE id = ? AND ${coluna} = ?`, [o.id, o.em]) !== undefined;
+  });
+
+/** Têm tudo e mais alguma coisa: foram gravados depois, diga a data o que disser. */
+export function continuaDe(banco: Banco, outro: Avanco): boolean {
+  const meu = avancoDaLoja(banco);
+  return Object.keys(DATAS).some((t) => (meu[t]?.id ?? 0) > (outro[t]?.id ?? 0)) && contem(banco, outro);
+}
