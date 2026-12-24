@@ -787,6 +787,9 @@
   .relatorios-margem {
     width: 3rem;
   }
+  .relatorios-segunda-linha {
+    display: block;
+  }
   /* A descrição quebra antes de os botões descerem para outra linha. */
   .pagina:has(> .relatorios-filtros) > .pagina-cabecalho {
     flex-wrap: nowrap;

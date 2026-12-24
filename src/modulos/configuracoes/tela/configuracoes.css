@@ -77,3 +77,80 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Cópias de segurança: primeiro como está, depois onde fica, por fim como voltar atrás */
+.configuracoes-como-esta {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding: 1.1rem 1.4rem;
+  border-radius: var(--raio-grande);
+}
+.configuracoes-como-esta p {
+  max-width: 60rem;
+}
+.configuracoes-como-esta p:first-child {
+  font: 700 1.5rem/1.25 var(--letra-titulo);
+}
+.configuracoes-como-esta p + p {
+  margin-top: 0.2rem;
+}
+.configuracoes-como-esta-ok {
+  background: var(--sucesso-claro);
+  color: var(--sucesso);
+}
+.configuracoes-como-esta-atencao {
+  background: var(--atencao-clara);
+  color: var(--atencao);
+}
+.configuracoes-como-esta-erro {
+  background: var(--erro-claro);
+  color: var(--erro);
+}
+.configuracoes-parte {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 0.7rem;
+}
+.configuracoes-parte > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+.configuracoes-parte .tabela :is(th, td) {
+  padding-block: 0.45rem;
+}
+.configuracoes-parte .tabela td:last-child {
+  white-space: nowrap;
+}
+.configuracoes-parte .tabela small {
+  display: block;
+  color: var(--texto-fraco);
+}
+.configuracoes-data {
+  font-weight: 650;
+  white-space: nowrap;
+}
+/* Endereço de pasta não tem espaço onde quebrar. */
+.configuracoes-caminho {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.configuracoes-falhou {
+  color: var(--erro);
+  font-weight: 600;
+}
+.configuracoes-mostrar-mais {
+  justify-self: start;
+}
+.configuracoes-do-zero {
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--linha-forte);
+}
+@media (min-width: 1181px) {
+  .configuracoes-parte .tabela .so-na-estreita {
+    display: none;
+  }
+}

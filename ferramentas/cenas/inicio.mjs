@@ -77,6 +77,16 @@ export const cenas = [
   { nome: 'loja-fim', repetir: true, endereco: '#/configuracoes/loja', passos: (a) => a.campo('Desconto alto: acima de (%)').scrollIntoViewIfNeeded() },
   { nome: 'copias', escuro: true, endereco: '#/configuracoes/backup' },
   {
+    // Várias cópias: a lista mostra as mais novas e o resto abre num clique.
+    nome: 'copias-muitas', escuro: true, endereco: '#/configuracoes/backup',
+    passos: async (a) => {
+      for (let i = 0; i < 7; i += 1) await a.chamar('configuracoes.backup.copiarAgora');
+      await a.pagina.reload();
+      await a.pagina.getByRole('table', { name: 'Cópias disponíveis' }).waitFor();
+    },
+  },
+  { nome: 'copias-nenhuma', dados: 'vazia', endereco: '#/configuracoes/backup' },
+  {
     // Peça parada depois de 1 dia: aparecem todos os avisos que a loja inventada consegue ter.
     nome: 'inicio-todos-os-avisos', endereco: '#/',
     passos: async (a) => {
