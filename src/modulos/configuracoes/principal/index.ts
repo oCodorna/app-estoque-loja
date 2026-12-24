@@ -27,8 +27,8 @@ export const configuracoes = definirModulo<ContratoConfiguracoes>({
         return pasta === null ? null : ctx.backup.adicionarPasta(pasta, e?.assimMesmo);
       },
     ),
-    'configuracoes.backup.removerPasta': tarefa(z.object({ pasta: z.string() }), async (ctx, e) =>
-      ctx.backup.removerPasta(e.pasta),
+    'configuracoes.backup.removerPasta': tarefa(z.object({ id: z.string() }), async (ctx, e) =>
+      ctx.backup.removerPasta(e.id),
     ),
     'configuracoes.backup.listar': tarefa(nada, (ctx) => ctx.backup.procurar()),
     'configuracoes.backup.escolherArquivo': tarefa(nada, async (ctx) => {

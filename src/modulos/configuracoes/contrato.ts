@@ -20,7 +20,7 @@ export interface ContratoConfiguracoes {
     { pasta: string; assimMesmo: boolean } | undefined,
     (SituacaoBackup & { outraLoja?: OutraLoja }) | null
   >;
-  'configuracoes.backup.removerPasta': Operacao<{ pasta: string }, SituacaoBackup>;
+  'configuracoes.backup.removerPasta': Operacao<{ id: string }, SituacaoBackup>;
   'configuracoes.backup.listar': Operacao<undefined, ListaDeCopias>;
   /** Abre a janela de escolher arquivo, para cópia guardada em outro lugar. null = cancelou. */
   'configuracoes.backup.escolherArquivo': Operacao<undefined, { caminho: string; nome: string } | null>;

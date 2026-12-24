@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, readdir, stat, statfs, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
@@ -27,7 +27,7 @@ const FOLGA_MAXIMA_POR_DISCO = 5 * 1024 ** 3;
 const ADIANTADA_MS = 2 * 60 * 60 * 1000;
 
 const NAO_ACHEI =
-  'Não achei o lugar escolhido. Se for um pendrive, confira se está conectado. Se estiver, clique em "Adicionar pendrive ou pasta", escolha-o de novo e use "Parar de copiar" no antigo.';
+  'Não achei o lugar escolhido. Se for um pendrive, confira se está conectado. Se estiver, clique em "Adicionar pendrive ou pasta" e escolha-o de novo.';
 const OUTRO_NO_LUGAR =
   'O pendrive ou a pasta que está aí não é o que você escolheu. Conecte o de sempre ou, para usar este, clique em "Adicionar pendrive ou pasta" e escolha-o.';
 const SEM_ESPACO =
@@ -63,7 +63,8 @@ export interface ServicoBackup {
    * `outraLoja` para a tela perguntar. assimMesmo = a pessoa já viu a pergunta e quer usar a pasta.
    */
   adicionarPasta(pasta: string, assimMesmo?: boolean): Promise<SituacaoBackup & { outraLoja?: OutraLoja }>;
-  removerPasta(pasta: string): SituacaoBackup;
+  /** id = o do lugar, em `situacao().lugares`. */
+  removerPasta(id: string): SituacaoBackup;
   listar(): Promise<CopiaDisponivel[]>;
   procurar(): Promise<ListaDeCopias>;
   /** Guarda o estado atual, confere a cópia e só então troca os dados. */
@@ -146,8 +147,8 @@ export function criarServicoBackup(dep: {
   }
 
   /** Lugar que a pessoa tirou da lista no meio da cópia não volta. */
-  function mudarLugar({ escolhida }: Lugar, mudanca: Partial<Lugar>): void {
-    gravarEstado({ lugares: estado.lugares.map((l) => (l.escolhida === escolhida ? { ...l, ...mudanca } : l)) });
+  function mudarLugar({ id }: Lugar, mudanca: Partial<Lugar>): void {
+    gravarEstado({ lugares: estado.lugares.map((l) => (l.id === id ? { ...l, ...mudanca } : l)) });
   }
   const recebeu = (lugar: Lugar) => {
     mudarLugar(lugar, { ultimaBoa: tentouEm, falha: null, devendo: false });
@@ -181,9 +182,10 @@ export function criarServicoBackup(dep: {
       ultimoSucessoEm: estado.ultimoSucessoEm,
       pastaLocal,
       pastasExtras: extras().map((l) => l.atual),
-      ultimosResultados: estado.lugares
-        .filter((l) => l.falha !== null || l.ultimaBoa !== null)
-        .map((l) => ({ pasta: l.atual, ok: l.falha === null, mensagem: l.falha, ...(l.atual === l.escolhida ? {} : { antes: l.escolhida }) })),
+      lugares: estado.lugares.map((l) => ({
+        id: l.id, pasta: l.atual, extra: l.tipo === 'extra', ok: l.falha !== null ? false : l.ultimaBoa !== null ? true : null, mensagem: l.falha,
+        ...(l.atual === l.escolhida ? {} : { antes: l.escolhida }),
+      })),
       ...(reserva && pastaNormal !== null ? { pastaReserva } : {}),
     };
     if (estado.dadosDanificados) return { ...base, nivel: 'erro', mensagem: DADOS_DANIFICADOS };
@@ -360,11 +362,10 @@ export function criarServicoBackup(dep: {
   }
 
   /** Sem a marca a cópia vale do mesmo jeito; só não dá para achar a pasta em outra letra. */
-  async function marcar({ escolhida }: Lugar, pasta: string): Promise<void> {
-    const lugar = extras().find((l) => l.escolhida === escolhida);
+  async function marcar({ id }: Lugar, pasta: string): Promise<void> {
+    const lugar = extras().find((l) => l.id === id);
     if (!lugar) return; // saiu da lista no meio da cópia
     const codigo = codigoDaLoja(dep.gerente().atual());
-    const id = lugar.id ?? randomUUID();
     const marca = lerMarca(pasta);
     if (lugar.marca === codigo && marca.loja === codigo && marca.lugar === id) return;
     try {
@@ -372,7 +373,7 @@ export function criarServicoBackup(dep: {
         join(pasta, ARQUIVO_MARCA),
         `O programa Estoque da Loja guarda cópias de segurança aqui. Não apague este arquivo.\r\nCódigo: ${codigo}\nLugar: ${id}\n`,
       );
-      mudarLugar(lugar, { marca: codigo, id });
+      mudarLugar(lugar, { marca: codigo });
     } catch (erro) {
       dep.registrarErro(`marcar a pasta ${pasta}`, erro);
     }
@@ -392,12 +393,12 @@ export function criarServicoBackup(dep: {
       return false;
     });
     if (marca === null && existe) return escolhida;
-    for (const pasta of id !== null ? new Set([escolhida, lugar.atual, ...outrosLugares(escolhida)]) : []) {
+    for (const pasta of new Set([escolhida, lugar.atual, ...outrosLugares(escolhida)])) {
       if (lerMarca(pasta).lugar === id) return pasta;
     }
     if (falha !== null) throw falha;
     const aqui = lerMarca(escolhida);
-    if (existe && aqui.loja === marca && !extras().some((l) => l.id !== null && l.id === aqui.lugar)) return escolhida;
+    if (existe && aqui.loja === marca && !extras().some((l) => l.id === aqui.lugar)) return escolhida;
     // Só a marca foi apagada: as cópias continuam ali.
     if (existe && aqui.loja === null && (await readdir(escolhida)).some((n) => lerNomeDaCopia(n) !== null)) return escolhida;
     throw new ErroNegocio(existe ? OUTRO_NO_LUGAR : NAO_ACHEI, 'disco');
@@ -482,7 +483,7 @@ export function criarServicoBackup(dep: {
     }
     for (const lugar of extras().filter((l) => l.devendo)) {
       // Pode ter saído da lista enquanto a anterior era copiada.
-      if (!extras().some((l) => l.escolhida === lugar.escolhida)) continue;
+      if (!extras().some((l) => l.id === lugar.id)) continue;
       const feita = await copiarNaExtra(lugar, arquivo, banco, tipo);
       if (arquivo === null && feita !== null) {
         arquivo = feita;
@@ -669,7 +670,8 @@ export function criarServicoBackup(dep: {
         // Conta da última tentativa: se ela falhou, não insiste de minuto em minuto.
         const ultima = tentouNovaEm ?? estado.ultimoSucessoEm;
         const horas = (lerData(dep.agora()).getTime() - lerData(ultima).getTime()) / 3_600_000;
-        if (horas >= (parado ? HORAS_ENTRE_COPIAS : HORAS_ESPERANDO_PARAR)) await copiarSemLancar();
+        // Negativo: acertaram a hora depois dela, e não dá para saber quanto tempo passou.
+        if (horas < 0 || horas >= (parado ? HORAS_ENTRE_COPIAS : HORAS_ESPERANDO_PARAR)) await copiarSemLancar();
       }),
     copiarSeMudou: () =>
       emFila(async () => {
@@ -695,9 +697,16 @@ export function criarServicoBackup(dep: {
     adicionarPasta: (escolhida, assimMesmo = false) =>
       emFila(async () => {
         const pasta = resolve(escolhida);
+        const marca = lerMarca(pasta);
+        const dono = extras().find((l) => l.id === marca.lugar);
+        // O mesmo pendrive em outra letra. Com o da lista ainda no lugar, este é uma pasta copiada dele, e entra como outro.
+        if (dono && ![dono.escolhida, dono.atual].some((p) => p !== pasta && lerMarca(p).lugar === dono.id)) {
+          gravarLugares(estado.lugares.map((l) => (l === dono ? { ...l, escolhida: pasta, atual: pasta } : l)));
+          return copiar('manual');
+        }
         const repetida = extras().find((l) => l.atual === pasta || l.escolhida === pasta);
         // Pendrive novo na letra do antigo: escolher de novo é o jeito de dizer que agora é este.
-        const outroNoLugar = repetida !== undefined && repetida.marca !== null && lerMarca(pasta).loja !== repetida.marca;
+        const outroNoLugar = repetida !== undefined && repetida.marca !== null && marca.loja !== repetida.marca;
         if (pastasLocais.includes(pasta) || (repetida && !outroNoLugar)) {
           throw new ErroNegocio('Esta pasta já recebe as cópias.', 'conflito');
         }
@@ -708,16 +717,14 @@ export function criarServicoBackup(dep: {
         gravarLugares([...outros, novoLugar('extra', pasta)]);
         return copiar('manual');
       }),
-    removerPasta: (pasta) => {
-      const saem = extras().filter((l) => l.atual === pasta || l.escolhida === pasta);
-      gravarLugares(estado.lugares.filter((l) => !saem.includes(l)));
+    removerPasta: (id) => {
+      const sai = extras().find((l) => l.id === id);
+      gravarLugares(estado.lugares.filter((l) => l !== sai));
       // Sem a marca, ele não passa por outro da lista se um dia aparecer na letra dele.
-      for (const l of saem) {
-        try {
-          if (l.id !== null && lerMarca(l.atual).lugar === l.id) apagarSync(join(l.atual, ARQUIVO_MARCA));
-        } catch (erro) {
-          dep.registrarErro(`tirar a marca de ${l.atual}`, erro);
-        }
+      try {
+        if (sai && lerMarca(sai.atual).lugar === id) apagarSync(join(sai.atual, ARQUIVO_MARCA));
+      } catch (erro) {
+        dep.registrarErro(`tirar a marca de ${sai?.atual}`, erro);
       }
       return situacao();
     },
