@@ -21,6 +21,12 @@ Gera, confere o pacote (letras, ícone, nada desta máquina), testa no Wine (do 
 e para com erro se algo reprovar. Com `ESTOQUE_VEZ=<programa>`, cada passo pesado espera a vez. No fim, olhe as páginas dos PDFs.
 As seções abaixo são os passos, um a um.
 
+## Ícone
+```sh
+node empacotamento/gerar-icone.mjs   # recursos/icone.ico, de 16 a 256, e docs/imagens/icone-conferencia.png para olhar
+```
+Serve ao programa, à janela, aos atalhos, ao instalador e ao desinstalador. Só rode de novo se o desenho mudar.
+
 ## Guias em PDF
 ```sh
 node empacotamento/gerar-pdfs.mjs   # docs/GUIA-DA-LOJA.md e docs/MANUAL.md viram PDF em release/

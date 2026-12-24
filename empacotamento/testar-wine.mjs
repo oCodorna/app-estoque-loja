@@ -320,6 +320,9 @@ try {
   const final = JSON.stringify(ler(dados, 'loja.db'));
   const listaCopias = readdirSync(pastaCopias).join();
   const desinstalador = join(programa, `Uninstall ${NOME}.exe`);
+  const ico = readFileSync('empacotamento/recursos/icone.ico');
+  const imagens = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico.subarray(ico.readUInt32LE(18 + i * 16), ico.readUInt32LE(18 + i * 16) + ico.readUInt32LE(14 + i * 16)));
+  conferir([exe, desinstalador].every((f) => { const b = readFileSync(f); return imagens.every((im) => b.includes(im)); }), `o programa e o desinstalador têm o ícone, nos ${imagens.length} tamanhos`);
   rodar(desinstalador, '/S');
   await ate(() => !existsSync(exe) && !existsSync(join(usuario, `Desktop/${NOME}.lnk`)), 'remover o programa e o atalho');
   conferir(true, 'desinstalou o programa e o atalho');
