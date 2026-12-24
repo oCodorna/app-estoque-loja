@@ -37,13 +37,18 @@ export interface Peca {
   tamanhoNome: string;
   corId: number;
   corNome: string;
+  corHex: string | null;
   custoCentavos: number;
   /** Preço que vale agora (promocional, se houver). */
   precoCentavos: number;
   precoTabelaCentavos: number;
   disponivel: number;
   condicional: number;
+  /** Foto pequena do produto, "data:image/jpeg;base64,...". null = sem foto, ou ainda sendo preparada. */
+  miniatura: string | null;
 }
+/** Como sai do banco, antes de juntar a miniatura. */
+export type PecaSemMiniatura = Omit<Peca, 'miniatura'>;
 
 export interface ClienteResumo extends ItemLista {
   telefone: string | null;

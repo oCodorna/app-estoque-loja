@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { BrowserWindow, dialog, shell } from 'electron';
+import { BrowserWindow, dialog, nativeImage, shell } from 'electron';
 import type { OpenDialogOptions } from 'electron';
 import { apagarPasta } from './nucleo/disco';
 import { ErroNegocio } from './nucleo/erros';
@@ -64,6 +64,16 @@ export function criarPlataformaElectron(
           registrarErro('apagar a pasta temporária do PDF', erro);
         });
       }
+    },
+    reduzirImagem: (dados, lado) => {
+      const imagem = nativeImage.createFromBuffer(Buffer.from(dados));
+      if (imagem.isEmpty()) return null;
+      const { width, height } = imagem.getSize();
+      const maior = Math.max(width, height);
+      const medida = (n: number) => Math.max(1, Math.round((n * lado) / maior));
+      const pequena = maior <= lado ? imagem : imagem.resize({ width: medida(width), height: medida(height), quality: 'good' });
+      const jpeg = pequena.toJPEG(75);
+      return jpeg.length > 0 ? jpeg : null;
     },
     abrirArquivo: async (caminho) => {
       const falha = await shell.openPath(caminho);
