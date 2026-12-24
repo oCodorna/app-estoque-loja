@@ -147,7 +147,7 @@ export function TelaCondicional() {
           <div>
             <dt>Situação</dt>
             <dd>
-              <Situacao nivel={c.status === 'encerrada' ? 'certo' : 'neutro'}>{c.status === 'encerrada' ? 'Encerrada' : 'Cancelada'}</Situacao>
+              <Situacao>{c.status === 'encerrada' ? 'Encerrada' : 'Cancelada'}</Situacao>
             </dd>
           </div>
         )}

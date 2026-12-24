@@ -241,7 +241,7 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
   const [parcelas, setParcelas] = useState<number | null>(1);
   const [vencimento, setVencimento] = useState(() => somarMeses(hojeNaTela(), 1));
   const [observacao, setObservacao] = useState('');
-  const [cadastrando, setCadastrando] = useState(false);
+  const [cadastrando, setCadastrando] = useState<string | null>(null);
   const avisos = useAvisos();
   const divisao = valor && parcelas ? dividirEmParcelas(valor, Math.min(parcelas, 60)) : [];
   const [primeira] = divisao;
@@ -268,15 +268,7 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
             </div>
           ) : (
             <div className="rotinas-escolher">
-              <BuscaCliente aoEscolher={setCliente} autoFocus />
-              <Botao
-                tipo="discreto"
-                onClick={() => {
-                  setCadastrando(true);
-                }}
-              >
-                <Icone nome="mais" tamanho={18} /> Cadastrar cliente novo
-              </Botao>
+              <BuscaCliente aoEscolher={setCliente} aoCadastrar={setCadastrando} autoFocus />
             </div>
           )}
           <Formulario
@@ -315,15 +307,16 @@ function DialogoDivida({ aoFechar, aoGravar }: { aoFechar: () => void; aoGravar:
         </div>
       </Dialogo>
       {/* Ao lado, não dentro: Esc no cadastro não fecha a dívida que está sendo lançada. */}
-      {cadastrando && (
+      {cadastrando !== null && (
         <DialogoCliente
           cliente={null}
+          nomeInicial={cadastrando}
           aoFechar={() => {
-            setCadastrando(false);
+            setCadastrando(null);
           }}
           aoSalvar={(id, nome) => {
             setCliente({ id, nome, telefone: null, dividaCentavos: 0, creditoCentavos: 0 });
-            setCadastrando(false);
+            setCadastrando(null);
           }}
         />
       )}

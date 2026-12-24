@@ -60,7 +60,7 @@ export function TelaRevisao() {
   const cores = useCoresDaLoja();
   if (!r) {
     return (
-      <Pagina titulo="Conferir balanço" acoes={<Botao onClick={() => void navegar('/rotinas/balanco')}><Icone nome="direita" className="rotinas-seta-volta" />Voltar à lista</Botao>}>
+      <Pagina titulo="Conferir balanço" acoes={<Botao onClick={() => void navegar('/rotinas/balanco')}><Icone nome="igual" tamanho={18} className="rotinas-seta-volta" />Voltar à lista</Botao>}>
         {revisao.erro && <AvisoFixo nivel="erro">{revisao.erro}</AvisoFixo>}
       </Pagina>
     );
@@ -123,7 +123,7 @@ export function TelaRevisao() {
       acoes={
         <>
           <Botao onClick={() => void navegar(aberto ? `/rotinas/balanco/${id}` : '/rotinas/balanco')}>
-            <Icone nome="direita" className="rotinas-seta-volta" />
+            <Icone nome="igual" tamanho={18} className="rotinas-seta-volta" />
             {aberto ? 'Voltar a contar' : 'Voltar à lista'}
           </Botao>
           <Botao disabled={acao.ocupado} onClick={() => void relatorio()}>

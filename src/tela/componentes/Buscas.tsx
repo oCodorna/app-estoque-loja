@@ -52,7 +52,15 @@ export function BuscaPeca({ aoEscolher, rotulo = 'Peça', autoFocus }: Props<Pec
   );
 }
 
-export function BuscaCliente({ aoEscolher, rotulo = 'Cliente', autoFocus }: Props<ClienteResumo>) {
+export function BuscaCliente({
+  aoEscolher,
+  aoCadastrar,
+  rotulo = 'Cliente',
+  autoFocus,
+}: Props<ClienteResumo> & {
+  /** Mostra "Cadastrar cliente novo". Recebe o nome digitado, ou vazio se era telefone ou CPF. */
+  aoCadastrar?: (nome: string) => void;
+}) {
   return (
     <CampoBusca<ClienteResumo>
       rotulo={rotulo}
@@ -70,6 +78,14 @@ export function BuscaCliente({ aoEscolher, rotulo = 'Cliente', autoFocus }: Prop
         </>
       )}
       aoEscolher={aoEscolher}
+      novo={
+        aoCadastrar && {
+          rotulo: 'Cadastrar cliente novo',
+          aoPedir: (texto) => {
+            aoCadastrar(/\d/.test(texto) ? '' : texto);
+          },
+        }
+      }
     />
   );
 }
