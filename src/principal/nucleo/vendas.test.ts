@@ -277,4 +277,20 @@ describe('configurações', () => {
     }).toThrow(/inválida/);
     expect(lerConfig(ctx, 'loja.nome')).toBe('Bella Moda');
   });
+
+  it.each([
+    ['vendas.prazo_troca_dias', 365, 'Informe até 365 dias.'],
+    ['condicional.prazo_dias', 365, 'Informe até 365 dias.'],
+    ['estoque.dias_peca_parada', 3650, 'Informe até 3650 dias.'],
+    ['crediario.max_parcelas', 60, 'Informe até 60 parcelas.'],
+    ['vendas.desconto_maximo_pontos', 10_000, 'Informe até 100%.'],
+    ['crediario.multa_pontos', 10_000, 'Informe até 100%.'],
+    ['crediario.juros_mes_pontos', 10_000, 'Informe até 100%.'],
+  ] as const)('%s aceita até %i e recusa o seguinte', (chave, maximo, frase) => {
+    gravarConfig(ctx, { [chave]: maximo });
+    expect(() => {
+      gravarConfig(ctx, { [chave]: maximo + 1 });
+    }).toThrow(frase);
+    expect(lerConfig(ctx, chave)).toBe(maximo);
+  });
 });

@@ -438,6 +438,24 @@ it('leitor na quantidade da entrada e do ajuste, e no custo, soma a peça lida',
   expect(quantas).toHaveProperty('value', '1');
 });
 
+it.each([
+  ['/estoque/ajustes', 'Procurar a peça', 'Quantidade de'],
+  ['/estoque/etiquetas', 'Acrescentar peça', 'Etiquetas de'],
+])('quantidade digitada e leitor em seguida em %s: valem as duas coisas', async (caminho, procurar, rotulo) => {
+  const blusa = criarPeca(ctx, { nome: 'Blusa', saldo: 5 });
+  const calca = criarPeca(ctx, { nome: 'Calça', saldo: 5 });
+  const codigo = (v: number) => ctx.banco.valor<string>(CODIGO_SQL, [v]);
+  const u = abrir(caminho);
+  await u.type(await screen.findByLabelText(procurar), `${codigo(blusa)}{Enter}`);
+  const quantas = await screen.findByLabelText(`${rotulo} Blusa Azul M`);
+  await u.clear(quantas);
+  await u.type(quantas, '3');
+  passarTempo(150);
+  await u.keyboard(`${codigo(calca)}{Enter}`);
+  expect(await screen.findByLabelText(`${rotulo} Calça Azul M`)).toHaveProperty('value', '1');
+  expect(quantas).toHaveProperty('value', '3');
+});
+
 it('com a loja inteira, a tela desenha aos poucos e o PDF leva todas', async () => {
   for (let i = 1; i <= 150; i += 1) criarPeca(ctx, { nome: `Peça ${i}`, saldo: 1 });
   let noPdf = 0;
