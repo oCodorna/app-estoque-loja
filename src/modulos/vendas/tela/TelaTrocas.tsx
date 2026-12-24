@@ -117,7 +117,8 @@ export function TelaTroca() {
 }
 
 const MOTIVOS = ['Não serviu', 'Não gostou', 'Defeito', 'Presente repetido', 'Outro motivo'].map((m) => ({ valor: m, rotulo: m }));
-type Destino = 'credito' | FormaReembolso;
+/** "credito" é o cartão de crédito; o crédito para gastar na loja tem nome próprio, para um não virar o outro. */
+type Destino = 'credito_loja' | FormaReembolso;
 
 interface TrocaEmAndamento {
   chave: string;
@@ -198,7 +199,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
           clienteId: venda.clienteId ?? t.cliente?.id ?? null,
           pagamentos,
           fiado,
-          destinoSobra: sobra === 0 || !t.destino ? null : t.destino === 'credito' ? { tipo: 'credito' } : { tipo: 'reembolso', forma: t.destino },
+          destinoSobra: sobra === 0 || !t.destino ? null : t.destino === 'credito_loja' ? { tipo: 'credito' } : { tipo: 'reembolso', forma: t.destino },
           diferencaCentavos: diferenca,
           confirmacoes,
         }),
@@ -226,7 +227,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
           ? 'Escolha o motivo.'
           : sobra > 0 && !t.destino
             ? 'Escolha como devolver o valor ao cliente.'
-            : sobra > 0 && t.destino === 'credito' && !venda.clienteId && !t.cliente
+            : sobra > 0 && t.destino === 'credito_loja' && !venda.clienteId && !t.cliente
               ? 'Escolha o cliente que vai ficar com o crédito.'
               : null;
     if (problema) {
@@ -258,7 +259,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
           {naoPago > 0 && <p>{formatarDinheiro(naoPago)} não voltam, porque o cliente não chegou a pagar.</p>}
           {sobra > 0 && t.destino && (
             <p>
-              {t.destino === 'credito'
+              {t.destino === 'credito_loja'
                 ? `${formatarDinheiro(sobra)} ficam como crédito do cliente.`
                 : `Devolva ${formatarDinheiro(sobra)} em ${rotuloForma(t.destino).toLowerCase()}.`}
             </p>
@@ -424,7 +425,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
             rotulo={`Como devolver ${formatarDinheiro(sobra)}?`}
             valor={t.destino}
             opcoes={[
-              { valor: 'credito' as Destino, rotulo: 'Crédito para usar na loja' },
+              { valor: 'credito_loja' as Destino, rotulo: 'Crédito para usar na loja' },
               ...FORMAS_REEMBOLSO.map((f) => ({
                 valor: f as Destino,
                 rotulo: f === 'dinheiro' ? 'Dinheiro de volta' : f === 'pix' ? 'Pix' : `Estorno no ${rotuloForma(f).toLowerCase()} (na maquininha)`,
@@ -435,7 +436,7 @@ function FormularioTroca({ venda, aoMudarVenda }: { venda: VendaDetalhe; aoMudar
             }}
           />
         )}
-        {sobra > 0 && t.destino === 'credito' && !venda.clienteId && (
+        {sobra > 0 && t.destino === 'credito_loja' && !venda.clienteId && (
           <EscolhaCliente
             cliente={t.cliente}
             aoMudar={(cliente) => {
