@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatarDinheiro } from '../../../compartilhado/dinheiro';
 import {
   AcoesDoFormulario,
@@ -16,7 +16,7 @@ import {
 } from '../../../tela/componentes';
 import { chamar, useConsulta } from '../../../tela/ponte';
 import type { Arredondamento } from '../calculos';
-import type { LinhaRemarcacao, PedidoRemarcacao, RegraRemarcacao } from '../contrato';
+import type { FiltroProdutos, LinhaRemarcacao, PedidoRemarcacao, RegraRemarcacao } from '../contrato';
 import { CampoPorcentagem, FiltrosProduto, Grupo, NomeDoProduto, plural, PrecoDoProduto, useFiltro } from './comum';
 import { ListaDeProdutos, useListaDeProdutos, type ColunaDeProduto } from './ListaDeProdutos';
 
@@ -57,8 +57,29 @@ export function TelaRemarcacao() {
   const [previa, setPrevia] = useState<{ pedido: PedidoRemarcacao; linhas: LinhaRemarcacao[] } | null>(null);
 
   const quantos = lista.totais?.produtos ?? 0;
-  /** Só dá para dizer que o filtro inteiro está marcado quando ele inteiro já foi lido. */
-  const todosMarcados = quantos > 0 && lista.linhas?.length === quantos && lista.linhas.every((p) => marcados.has(p.id));
+  /**
+   * O botão desmarca quando o filtro inteiro está marcado. As linhas chegam aos poucos: se todas as que chegaram estão
+   * marcadas e ainda faltam outras, lê os números de todas para saber.
+   */
+  const lidasMarcadas = !lista.carregando && quantos > 0 && (lista.linhas?.every((p) => marcados.has(p.id)) ?? false);
+  const faltaLer = (lista.linhas?.length ?? 0) < quantos;
+  const chaveDoFiltro = lista.filtro;
+  const [doFiltro, setDoFiltro] = useState<{ chave: string; ids: number[] } | null>(null);
+  const conferir = lidasMarcadas && faltaLer && doFiltro?.chave !== chaveDoFiltro;
+  useEffect(() => {
+    if (!conferir) return;
+    let vale = true;
+    chamar('estoque.produtos.listar', JSON.parse(chaveDoFiltro) as FiltroProdutos).then(
+      (todos) => {
+        if (vale) setDoFiltro({ chave: chaveDoFiltro, ids: todos.map((p) => p.id) });
+      },
+      () => undefined, // o botão continua marcando
+    );
+    return () => {
+      vale = false;
+    };
+  }, [conferir, chaveDoFiltro]);
+  const todosMarcados = lidasMarcadas && (!faltaLer || (doFiltro?.chave === chaveDoFiltro && doFiltro.ids.every((id) => marcados.has(id))));
   const marcar = (ids: number[], sim: boolean) => {
     setMarcados((antes) => {
       const novos = new Set(antes);

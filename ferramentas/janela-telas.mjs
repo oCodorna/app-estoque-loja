@@ -21,9 +21,8 @@
 //     papel: '#conteudo',                          // imagem do manual: só este pedaço, em docs/imagens, sem as outras variantes
 //     dados: 'vazia' }                              // loja nova, sem nada (o padrão é a loja inventada)
 // Em `a`: pagina (Playwright), chamar(operacao, entrada), botao(nome), campo(rotulo), dialogo(), tecla(t), texto(t),
-// escolherPasta(caminho): responde à janela do Windows;
-// arquivo(caminho): o que as janelas de salvar e abrir do sistema devolvem;
-// evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'.
+// evento(nome, dados): o que o processo principal avisa à tela, como 'programa:fechando'; escolherPasta(caminho): responde à janela do Windows;
+// arquivo(caminho): o que as janelas de salvar e abrir do sistema devolvem.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';

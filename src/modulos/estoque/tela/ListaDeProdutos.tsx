@@ -16,6 +16,8 @@ interface Lida {
   totais: TotaisProdutos;
 }
 interface Lugar {
+  /** Filtro a que a linha e a rolagem se referem. */
+  filtro: string;
   ordem: Ordem;
   lida: Lida | null;
   rolagem: number;
@@ -23,7 +25,7 @@ interface Lugar {
 }
 /** Como cada lista estava, para abrir um produto, voltar e continuar do mesmo lugar. Só até fechar o programa. */
 const lugares = new Map<string, Lugar>();
-const NO_COMECO: Lugar = { ordem: { ordem: 'nome', sentido: 'crescente' }, lida: null, rolagem: 0, linha: 0 };
+const NO_COMECO: Lugar = { filtro: '', ordem: { ordem: 'nome', sentido: 'crescente' }, lida: null, rolagem: 0, linha: 0 };
 const lugarDe = (tela: string) => lugares.get(tela) ?? NO_COMECO;
 const lembrar = (tela: string, parte: Partial<Lugar>) => lugares.set(tela, { ...lugarDe(tela), ...parte });
 
@@ -31,7 +33,12 @@ const rolagem = () => document.getElementById('conteudo');
 
 /** Lista de produtos lida aos poucos, com a ordem e os totais do serviço, para a loja de milhares de produtos abrir na hora. */
 export function useListaDeProdutos(tela: string, filtro: FiltroProdutos) {
-  const [ordem, setOrdem] = useState(() => lugarDe(tela).ordem);
+  const chaveDoFiltro = JSON.stringify(filtro);
+  const [ordem, setOrdem] = useState(() => {
+    // Voltou com outro filtro: o lugar lembrado era de outra lista.
+    if (lugarDe(tela).filtro !== chaveDoFiltro) lembrar(tela, { linha: 0, rolagem: 0 });
+    return lugarDe(tela).ordem;
+  });
   const [lida, setLida] = useState(() => lugarDe(tela).lida);
   const [erro, setErro] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
@@ -40,7 +47,7 @@ export function useListaDeProdutos(tela: string, filtro: FiltroProdutos) {
   const buscandoMais = useRef(false);
   useEffect(() => {
     agora.current = { chave, lida };
-    lembrar(tela, { ordem, lida });
+    lembrar(tela, { filtro: chaveDoFiltro, ordem, lida });
   });
 
   useEffect(() => {
@@ -123,6 +130,7 @@ export function useListaDeProdutos(tela: string, filtro: FiltroProdutos) {
 
   return {
     tela,
+    filtro: chaveDoFiltro,
     ordem,
     linhas: lida?.linhas,
     totais: lida?.totais,
@@ -171,11 +179,21 @@ export function ListaDeProdutos({
 }) {
   const { tela, ordem, linhas, totais, carregando, buscarMais } = lista;
   const [ativa, setAtiva] = useState(() => lugarDe(tela).linha);
+  /** Busca ou filtro novo: a seta para baixo entra na primeira linha, e não onde a pessoa estava na lista anterior. */
+  const [filtro, setFiltro] = useState(lista.filtro);
+  if (filtro !== lista.filtro) {
+    setFiltro(lista.filtro);
+    setAtiva(0);
+  }
   const corpo = useRef<HTMLTableSectionElement>(null);
   const mais = useRef<HTMLButtonElement>(null);
   const quantas = linhas?.length ?? 0;
   const comFoco = Math.min(ativa, Math.max(0, quantas - 1));
   const faltam = (totais?.produtos ?? 0) - quantas;
+
+  useEffect(() => {
+    lembrar(tela, { linha: ativa });
+  }, [tela, ativa]);
 
   useLayoutEffect(() => {
     const area = rolagem();
@@ -260,7 +278,6 @@ export function ListaDeProdutos({
               tabIndex={i === comFoco ? 0 : -1}
               className={p.ativo ? undefined : 'estoque-inativo'}
               onFocus={() => {
-                lembrar(tela, { linha: i });
                 setAtiva(i);
               }}
               onKeyDown={(e) => {

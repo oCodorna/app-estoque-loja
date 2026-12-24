@@ -284,6 +284,13 @@ export interface ItemEntrada {
   quantidade: number;
   custoCentavos: number;
 }
+/** As contas a pagar como a pessoa montou, para a entrada que fica para terminar depois. */
+export interface ContasGuardadas {
+  vezes: number;
+  primeiroVencimento: string;
+  /** null = divididas pelo programa. */
+  parcelas: ParcelaCompra[] | null;
+}
 export interface EntradaParaSalvar {
   id?: number | null;
   fornecedorId?: number | null;
@@ -293,6 +300,8 @@ export interface EntradaParaSalvar {
   descontoCentavos: number;
   observacao?: string | null;
   itens: ItemEntrada[];
+  /** Só enquanto não foi concluída. null = sem contas a pagar. */
+  contas?: ContasGuardadas | null;
 }
 export interface ParcelaCompra {
   vencimento: string;
@@ -312,6 +321,7 @@ export interface EntradaCompleta {
   confirmadaEm: string | null;
   canceladaEm: string | null;
   motivoCancelamento: string | null;
+  contasGuardadas: ContasGuardadas | null;
   itens: (ItemEntrada & { produtoId: number; produtoNome: string; corNome: string; tamanhoNome: string; descricao: string })[];
   contas: { id: number; parcela: number; vencimento: string; valorCentavos: number; status: 'aberta' | 'paga' | 'cancelada' }[];
 }

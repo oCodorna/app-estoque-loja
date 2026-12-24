@@ -100,7 +100,7 @@ function CarregarEntrada({ id }: { id: number }) {
       </Pagina>
     );
   }
-  if (entrada.dados.status === 'rascunho') return <FormularioEntrada rascunho={entrada.dados} produtoInicial={null} />;
+  if (entrada.dados.status === 'rascunho') return <FormularioEntrada rascunho={entrada.dados} produtoInicial={null} aoConcluir={entrada.recarregar} />;
   return <DetalheEntrada entrada={entrada.dados} aoMudar={entrada.recarregar} />;
 }
 
