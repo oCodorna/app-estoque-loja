@@ -19,6 +19,12 @@ const lerPe = (arquivo) => {
 ok('identidade não mudou', cfg.appId === 'br.com.estoquedaloja' && pkg.name === 'estoque-loja' && pkg.productName === 'Estoque da Loja');
 ok('desinstalar não apaga os dados', cfg.nsis.deleteAppDataOnUninstall === false);
 
+// A lista que o instalador usa para conferir a extração tem que ser a deste pacote.
+const lista = fs.readFileSync(path.join(__dirname, '.tmp/arquivos-do-programa.nsh'), 'utf8');
+const naLista = [...lista.matchAll(/conferirArquivo "(.+)" (\d+)/g)];
+ok('instalador confere espaço e cada arquivo', cfg.nsis.include?.endsWith('instalador.nsh') && naLista.length > 20
+  && naLista.every(([, f, bytes]) => fs.statSync(path.join(saida, 'win-unpacked', f.replaceAll('\\', '/'))).size === Number(bytes)), `${naLista.length} arquivos`);
+
 const nome = `Estoque-da-Loja-Instalador-${pkg.version}.exe`;
 const inst = fs.readFileSync(path.join(saida, nome));
 const i = inst.indexOf(Buffer.from('efbeadde4e756c6c736f6674496e7374', 'hex')); // marca do NSIS
