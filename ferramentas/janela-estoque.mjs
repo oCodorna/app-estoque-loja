@@ -1,5 +1,5 @@
 // node ferramentas/janela-estoque.mjs — abre o programa compilado com a loja fictícia e usa o módulo Estoque de verdade:
-// produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/telas-estoque.
+// produto novo, entrada, etiquetas em PDF, ajuste, remarcação e planilha. Imagens e PDFs em .cache/telas-modulo-estoque.
 // Antes: npm run build e npm run dados:ficticios.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ const conferir = (condicao, texto) => {
 };
 const base = resolve('.dados-dev/loja.db');
 if (!existsSync('out/main/index.js') || !existsSync(base)) throw new Error('Rode "npm run build" e "npm run dados:ficticios" antes.');
-const saida = resolve('.cache/telas-estoque');
+const saida = resolve('.cache/telas-modulo-estoque');
 rmSync(saida, { recursive: true, force: true });
 mkdirSync(saida, { recursive: true });
 const dados = mkdtempSync(join(tmpdir(), 'estoque-modulo-'));

@@ -6,7 +6,7 @@ export { Campo, CampoCaixa, CampoData, CampoNumero, CampoSelecao, CampoTexto, Ca
 export { CampoBusca } from './CampoBusca';
 export { CampoDinheiro } from './CampoDinheiro';
 export { Dialogo, ProvedorConfirmacao, useConfirmar } from './Dialogo';
-export { EstadoVazio } from './EstadoVazio';
+export { EstadoErro, EstadoVazio } from './EstadoVazio';
 export { AcoesDoFormulario, Formulario } from './Formulario';
 export { codigoDesconhecido, codigoRepetido, useFilaDeLeitura } from './leitor';
 export { Icone, type NomeIcone } from './Icone';
