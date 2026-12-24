@@ -448,6 +448,7 @@ function CancelarConta({ conta, aoVoltar, aoGravar }: PropsModo) {
     <Formulario
       aoCancelar={aoVoltar}
       textoSalvar="Cancelar esta conta"
+      textoCancelar="Voltar"
       aoSalvar={async () => {
         await chamar('rotinas.contas.cancelar', { id: conta.id, motivo });
         avisos.sucesso('Conta cancelada.');

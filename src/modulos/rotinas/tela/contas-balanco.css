@@ -79,6 +79,10 @@
   color: var(--texto-fraco);
 }
 
+.rotinas-por-mes ~ .tabela-area th {
+  white-space: nowrap;
+}
+
 /* Janelas de conta */
 .dialogo .rotinas-secao {
   gap: 1.2rem;
