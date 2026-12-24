@@ -8,7 +8,9 @@ const situacao = (nivel: SituacaoBackup['nivel']) => ({ nivel, mensagem: nivel =
 const dep = {
   dadosAbertos: () => true,
   copiar: vi.fn(async () => situacao('ok')),
-  temGravacaoNova: vi.fn(() => true),
+  esperarFila: vi.fn(async () => undefined),
+  copiaPendente: vi.fn(() => true),
+  anotarInacabada: vi.fn(),
   avisarTela: vi.fn(),
   perguntar: vi.fn(async () => true),
   sair: vi.fn(),
@@ -16,7 +18,8 @@ const dep = {
 beforeEach(() => {
   vi.resetAllMocks();
   dep.copiar.mockResolvedValue(situacao('ok'));
-  dep.temGravacaoNova.mockReturnValue(true);
+  dep.esperarFila.mockResolvedValue(undefined);
+  dep.copiaPendente.mockReturnValue(true);
 });
 
 describe('Windows desligando', () => {
@@ -29,7 +32,7 @@ describe('Windows desligando', () => {
   it('sem nada novo, ou desligamento forçado, não segura', () => {
     expect(criarEncerramento(dep).desligar(['critical', 'logoff'])).toBe(false);
     expect(criarEncerramento(dep).desligar(['close-app'])).toBe(false);
-    dep.temGravacaoNova.mockReturnValue(false);
+    dep.copiaPendente.mockReturnValue(false);
     expect(criarEncerramento(dep).desligar(['shutdown'])).toBe(false);
     expect(dep.copiar).not.toHaveBeenCalled();
   });

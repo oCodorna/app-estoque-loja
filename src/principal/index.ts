@@ -33,7 +33,7 @@ function criarJanela(aplicacao: Aplicacao): void {
     minHeight,
     show: false,
     title: 'Estoque da Loja',
-    backgroundColor: '#f4f5f7',
+    backgroundColor: '#f3f2f0',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -70,8 +70,12 @@ function criarJanela(aplicacao: Aplicacao): void {
 const encerrar = (aplicacao: Aplicacao) =>
   criarEncerramento({
     dadosAbertos: () => aplicacao.gerente.problema() === null,
-    copiar: () => aplicacao.backup.copiar('fechamento'),
-    temGravacaoNova: () => aplicacao.backup.temGravacaoNova(),
+    esperarFila: () => aplicacao.backup.esperarFila(),
+    copiar: () => aplicacao.backup.concluir(),
+    copiaPendente: () => aplicacao.backup.copiaPendente(),
+    anotarInacabada: () => {
+      aplicacao.backup.anotarInacabada();
+    },
     avisarTela: (fechando) => {
       avisarTela('programa:fechando', fechando);
     },
