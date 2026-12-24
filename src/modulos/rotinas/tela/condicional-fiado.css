@@ -44,7 +44,7 @@
   align-items: baseline;
   gap: 0.6rem;
 }
-.rotinas-quem-observacao dd {
+.rotinas-quem .rotinas-quem-observacao dd {
   font-weight: 400;
 }
 .rotinas-quem dt {
@@ -374,8 +374,8 @@ p.rotinas-restante-nada {
 }
 
 /* Diálogos */
-/* Receber com duas formas passa da altura da janela: o botão continua à vista. */
-.dialogo .formulario:has(.rotinas-receber) .acoes {
+/* Diálogo mais alto que a janela (letra grande, duas formas): o botão continua à vista. */
+.dialogo :is(.formulario:has(.rotinas-receber), .rotinas-divida .formulario) .acoes {
   position: sticky;
   bottom: -1.5rem;
   z-index: 1;
@@ -466,6 +466,20 @@ p.rotinas-restante-nada {
 }
 
 @media (max-width: 1180px) {
+  /* Os dois totais e a barra na mesma linha: a lista de quem deve começa mais alto. */
+  .rotinas-cartoes:has(> .rotinas-proporcao) {
+    display: grid;
+    grid-template-columns: repeat(2, 13rem) minmax(0, 1fr);
+  }
+  .rotinas-cartoes > .rotinas-proporcao {
+    grid-column: auto;
+    min-width: 0;
+    padding-inline: 0.8rem 0;
+  }
+  /* "Forma de pagamento" ocupa duas linhas; os campos continuam alinhados. */
+  .papel .rotinas-forma {
+    align-items: end;
+  }
   .rotinas-quem {
     margin-left: -1rem;
     clip-path: inset(-0.5rem -0.5rem -0.5rem 0.6rem);
